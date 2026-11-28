@@ -117,7 +117,7 @@ export default function StaffSchedule() {
       <div className="s-card flex items-center justify-between" style={{ padding: "9px 10px" }}>
         <button
           onClick={() => moveMonth(-1)}
-          className="flex h-8 w-8 items-center justify-center rounded-full"
+          className="flex h-11 w-11 items-center justify-center rounded-full"
           style={{ background: "var(--s-bg)" }}
           data-testid="button-prev-month"
           aria-label="이전 달"
@@ -130,7 +130,7 @@ export default function StaffSchedule() {
           className="text-center"
           disabled={isThisMonth}
         >
-          <div className="text-[15px] font-semibold tracking-tight">
+          <div className="staff-month-title">
             {cursor.y}년 {cursor.m + 1}월
           </div>
           <div className="s-k" style={{ marginTop: 1 }}>
@@ -140,7 +140,7 @@ export default function StaffSchedule() {
 
         <button
           onClick={() => moveMonth(1)}
-          className="flex h-8 w-8 items-center justify-center rounded-full"
+          className="flex h-11 w-11 items-center justify-center rounded-full"
           style={{ background: "var(--s-bg)" }}
           data-testid="button-next-month"
           aria-label="다음 달"

@@ -1,3 +1,4 @@
+import "./staff-editorial.css";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -81,25 +82,25 @@ export function StaffLayout({
   }, [isLoading, isError, staff, navigate, location]);
 
   if (isError) {
-    return <div className="staff-ui min-h-screen p-4"><div className="mx-auto max-w-xl"><StaffQueryError retry={refetch} /></div></div>;
+    return <div className="staff-ui staff-editorial min-h-screen p-4"><div className="mx-auto max-w-xl"><StaffQueryError retry={refetch} /></div></div>;
   }
 
   if (isLoading || !staff) {
     return (
-      <div className="staff-ui flex min-h-screen items-center justify-center">
+      <div className="staff-ui staff-editorial flex min-h-screen items-center justify-center">
         <Loader2 className="h-5 w-5 animate-spin" style={{ color: "var(--s-muted)" }} />
       </div>
     );
   }
 
   return (
-    <div className="staff-ui min-h-screen staff-safe-bottom">
+    <div className="staff-ui staff-editorial min-h-screen staff-safe-bottom">
       <div className="mx-auto max-w-xl">
         {/* 헤더 — 선 없이 여백으로만 구분 */}
         <header className="flex items-start justify-between px-4 pb-1 pt-5">
           <div className="min-w-0">
             <div className="s-k">{greeting ? "안녕하세요" : subtitle || title}</div>
-            <h1 className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">
+            <h1 className="staff-page-title mt-0.5">
               {greeting ? `${staff.name} 님` : title}
             </h1>
           </div>
@@ -128,7 +129,7 @@ export function StaffLayout({
             <div className="s-card p-2 max-h-[70vh] overflow-y-auto">
               <div className="flex items-center justify-between px-3 pt-2 pb-1">
                 <span className="s-k">더보기</span>
-                <button onClick={() => setMoreOpen(false)} aria-label="닫기" className="p-1">
+                <button onClick={() => setMoreOpen(false)} aria-label="닫기" className="grid min-h-11 min-w-11 place-items-center">
                   <X className="h-4 w-4" strokeWidth={1.6} />
                 </button>
               </div>

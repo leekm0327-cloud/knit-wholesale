@@ -1,3 +1,4 @@
+import "@/components/staff-editorial.css";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -50,13 +51,13 @@ export default function StaffLogin() {
   }
 
   return (
-    <div className="staff-ui flex min-h-screen flex-col justify-center px-5">
+    <div className="staff-ui staff-editorial staff-entry flex min-h-screen flex-col justify-center px-5">
       <div className="mx-auto w-full max-w-sm">
         <div className="mb-6 px-1">
           <div className="s-k" style={{ letterSpacing: "0.08em" }}>
             KNIT STAFF
           </div>
-          <h1 className="mt-1 text-[22px] font-semibold tracking-tight">직원 로그인</h1>
+          <h1 className="staff-page-title mt-1">직원 로그인</h1>
           <p className="mt-1 text-[12.5px]" style={{ color: "var(--s-muted)" }}>
             니트커피 내부 관리 시스템
           </p>

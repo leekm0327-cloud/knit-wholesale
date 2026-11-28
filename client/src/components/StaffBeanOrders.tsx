@@ -67,7 +67,7 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
       }
     }finally{lock.current=false;setBusy(false);}
   }
-  return <section className="s-card"><h2 className="text-base font-semibold">매장 원두 주문</h2>
+  return <section className="s-card staff-order-sheet"><h2 className="staff-section-title">매장 원두 주문</h2>
     <p className="s-label mt-2">매장 내부 계정으로 접수합니다. 관리자가 확인한 뒤 일반 도매 주문과 같은 출고 절차를 진행합니다.</p>
     {q.isError?<StaffQueryError retry={q.refetch}/>:q.isLoading?<p>불러오는 중…</p>:(!q.data?.configured&&!awaitingRetry)?<p role="status">관리자가 배송지와 연락처가 있는 매장 내부 계정 한 곳을 설정하면 주문할 수 있습니다.</p>:<form onSubmit={e=>{e.preventDefault();void send();}}>
       <p className="s-label mt-3">품목별 포장 단위 기준 · 합계 최소 5개</p>
@@ -80,12 +80,12 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
           <button className="s-pill line !px-0 w-11 h-11" type="button" aria-label={p.name+' 수량 늘리기'} onClick={()=>adjust(p.id,1)} disabled={busy||review||awaitingRetry||Number(amounts[p.id])>=1000}>+</button>
         </div>
       </div>)}
-      <div className="flex flex-wrap items-center justify-between gap-2 my-3" aria-live="polite"><strong>합계 {Number.isFinite(qty)?qty:0}개</strong><small>{qty>=5&&valid?'주문 가능':'합계 5개와 품목별 최소 수량을 확인해 주세요.'}</small></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 my-3 staff-order-totals" aria-live="polite"><span>합계 <strong className="staff-total-number">{Number.isFinite(qty)?qty:0}개</strong></span><small>{qty>=5&&valid?'주문 가능':'합계 5개와 품목별 최소 수량을 확인해 주세요.'}</small></div>
       {error&&<p role="alert" className="text-sm my-2">{error}</p>}
       {notice&&<p role="status" className="text-sm my-2">{notice}</p>}
       {review ? <section aria-labelledby="staff-bean-review" className="mb-3 rounded-xl border p-3">
         <h3 ref={reviewHeading} className="font-semibold" id="staff-bean-review" tabIndex={-1}>관리자에게 보낼 요청</h3>
-        <ul className="my-2 text-sm">{items.map(i=><li key={i.productId}>{available.find(p=>p.id===i.productId)?.name} · <strong>{i.qty}개</strong></li>)}</ul>
+        <ul className="my-2 text-sm">{items.map(i=><li key={i.productId}>{available.find(p=>p.id===i.productId)?.name} · <strong className="staff-qty-number">{i.qty}개</strong></li>)}</ul>
         <p className="text-sm mb-3">요청을 보낸 뒤 관리자가 확인해야 출고 절차가 진행돼요.</p>
         <div className="flex flex-wrap gap-2"><button className="s-pill line" type="button" onClick={editReview}>수량 수정</button><button className="s-pill" type="submit">요청 보내기</button></div>
       </section> : <button ref={reviewTrigger} className="s-pill w-full" type="submit" disabled={busy||(!awaitingRetry&&(!valid||qty<5))}>{busy?'접수 중…':awaitingRetry?'같은 요청 결과 확인':`관리자에게 요청 (${qty}개)`}</button>}

@@ -88,7 +88,7 @@ export default function StaffHome() {
       >
         <div>
           <div className="s-k">{fmtToday(data?.today ?? "")}</div>
-          <div className="mt-0.5 text-[19px] font-semibold tracking-wide">
+          <div className="staff-shift-title mt-0.5">
             {data?.shift ? (data.shift.position ? slotLabel(data.shift.position).toUpperCase() : "근무") : "휴무"}
           </div>
         </div>
