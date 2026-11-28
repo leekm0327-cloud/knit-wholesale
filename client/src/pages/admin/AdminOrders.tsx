@@ -1,6 +1,9 @@
 import { useTodayTarget } from '@/lib/today-target';
 import {OrderTaxLink} from '@/components/OrderTaxLink';
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { adminOrderReviewKey, adminOrderState, effectiveOrderDate, emptyOrderView, filterAdminOrders, kstOrderDate, orderConfirmDescription, orderItems, orderShop, orderViewHref, orderViewParams, readOrderView, type OrderView } from "@/lib/admin-order-view";
+import "./admin-order-ux.css";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -19,156 +22,122 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { won, fmtDate } from "@/lib/format";
-import type { Order, OrderItem } from "@shared/schema";
+import { won } from "@/lib/format";
+import type { Order } from "@shared/schema";
 import { CheckCircle2, RotateCcw, Plus, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-const DAY = 1000 * 60 * 60 * 24;
-
-// 유효 주문 일자: 관리자가 지정한 ecountDate(YYYY-MM-DD)가 있으면 그 값을, 없으면 생성일(createdAt)
-function effectiveOrderTs(o: Order): number {
-  const ed = (o as any).ecountDate;
-  if (typeof ed === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ed)) {
-    const t = new Date(ed + "T00:00:00").getTime();
-    if (!Number.isNaN(t)) return t;
-  }
-  return o.createdAt;
-}
-
 export default function AdminOrders() {
   const [, navigate] = useLocation();
-  const todayTarget = useTodayTarget('orders');
-  const { data: orders, isLoading } = useQuery<Order[]>({
+  useTodayTarget('orders');
+  const { data: orders, isLoading, isError, refetch } = useQuery<Order[]>({
     queryKey: ["/api/admin/orders"],
     refetchInterval: 30000,
   });
 
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState(todayTarget ? "pending" : "all");
-  const [dateRange, setDateRange] = useState("all");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [view, setView] = useState(() => readOrderView(window.location.search));
+  const {query, status: statusFilter, range: dateRange, from: fromDate, to: toDate, quick: quickOnly, sample: sampleOnly} = view;
+  const set = (patch: Partial<OrderView>) => setView(current => ({ ...current, ...patch }));
+  const change = set;
+  useEffect(() => {
+    // Persist filters for refresh/back without adding a history entry per keystroke.
+    const url = new URL(window.location.href);
+    if (url.hash !== "#/admin/orders") return;
+    for (const k of ["orderStatus","orderRange","orderFrom","orderTo","orderSearch","orderQuick","orderSample","fromOrderList"]) url.searchParams.delete(k);
+    orderViewParams(view).forEach((value, key) => url.searchParams.set(key, value));
+    window.history.replaceState(window.history.state, "", url);
+  }, [view]);
+  useEffect(() => {
+    const restore = () => { if (window.location.hash === "#/admin/orders") setView(readOrderView(window.location.search)); };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   const { toast } = useToast();
-  const [quickOnly, setQuickOnly] = useState(false);
-  const [sampleOnly, setSampleOnly] = useState(false);
-
+  const [confirmation, setConfirmation] = useState<Order | null>(null);
+  const toggleLock = useRef(false);
+  const dialogReturnFocus = useRef<HTMLButtonElement | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
 
-  // 처리완료 전환은 클라리멘토 자동발주로 이어지므로 확인을 받고, 중복 클릭도 막는다.
   async function toggleStatus(o: Order) {
-    if (togglingId) return;
+    if (toggleLock.current) return;
+    toggleLock.current = true;
     const next = o.status === "pending" ? "done" : "pending";
-    const msg =
-      next === "done"
-        ? `${o.orderNo} 주문을 '처리완료'로 바꿀까요?\n공장(클라리멘토) 자동발주가 생성됩니다.`
-        : `${o.orderNo} 주문을 '접수됨'으로 되돌릴까요?`;
-    if (!confirm(msg)) return;
     setTogglingId(o.id);
     try {
-      await apiRequest("PATCH", `/api/admin/orders/${o.id}`, { status: next });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/orders"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
-      toast({ title: next === "done" ? "처리완료로 변경했습니다." : "접수됨으로 되돌렸습니다." });
+      const refreshed = await refetch();
+      const latest = refreshed.data?.find(item=>item.id===o.id);
+      if (refreshed.isError || !latest || adminOrderReviewKey(latest)!==adminOrderReviewKey(o)) {
+        setConfirmation(null);
+        toast({variant:"destructive",title:refreshed.isError?"최신 주문을 확인하지 못했습니다.":"주문 검토 내용이 바뀌었습니다.",description:"목록에서 품목·주문 상태를 다시 확인해 주세요."});
+        return;
+      }
+      const response = await apiRequest("PATCH", `/api/admin/orders/${o.id}`, { status: next });
+      const updated: Order = await response.json();
+      void queryClient.invalidateQueries({ queryKey: ["/api/admin/orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["/api/admin/operations/tasks"] });
+      setConfirmation(null);
+      toast({
+        title: next === "done" ? "주문 접수를 확정했습니다." : "주문을 다시 확인할 상태로 돌렸습니다.",
+        description: next === "done" ? (updated.autoPurchaseId ? "공장 발주 기록이 연결되어 있습니다. 실제 출고 여부는 별도로 확인하세요." : "연결된 공장 발주가 없습니다. 주문 상세에서 발주 대상을 확인하세요.") : "이미 등록된 발주·송장과 발송된 알림은 자동 취소되지 않습니다.",
+      });
     } catch (e: any) {
-      toast({ variant: "destructive", title: "상태 변경 실패", description: e?.message ?? "" });
+      setConfirmation(null);
+      void refetch();
+      toast({ variant: "destructive", title: "접수 확정 결과를 확인하지 못했습니다.", description: e?.message ?? "목록을 새로 확인한 후 다시 진행하세요." });
     } finally {
+      toggleLock.current = false;
       setTogglingId(null);
     }
   }
 
-  const filtered = useMemo(() => {
-    if (!orders) return [];
-    const q = query.trim().toLowerCase();
-    const now = Date.now();
-    return orders.filter((o) => {
-      // 퀵 요청만 보기
-      if (quickOnly && o.quickRequest !== 1) return false;
-      // 샘플 주문만 보기
-      if (sampleOnly && o.isSample !== 1) return false;
-      // 검색: 주문번호 + 상품명 + 거래처명
-      if (q) {
-        const inOrderNo = o.orderNo.toLowerCase().includes(q);
-        let inItems = false;
-        try {
-          const items: OrderItem[] = JSON.parse(o.items);
-          inItems = items.some((it) => it.name.toLowerCase().includes(q));
-        } catch {
-          inItems = false;
-        }
-        let inCustomer = false;
-        try {
-          const snap = JSON.parse(o.customerSnapshot);
-          inCustomer = String(snap.businessName ?? "").toLowerCase().includes(q);
-        } catch {
-          inCustomer = false;
-        }
-        if (!inOrderNo && !inItems && !inCustomer) return false;
-      }
-      // 상태
-      if (statusFilter !== "all" && o.status !== statusFilter) return false;
-      // 기간 (유효 주문 일자 기준)
-      const ts = effectiveOrderTs(o);
-      if (dateRange === "1w" && ts < now - 7 * DAY) return false;
-      if (dateRange === "1m" && ts < now - 30 * DAY) return false;
-      if (dateRange === "3m" && ts < now - 90 * DAY) return false;
-      if (dateRange === "custom") {
-        if (fromDate) {
-          const fromTs = new Date(fromDate + "T00:00:00").getTime();
-          if (!Number.isNaN(fromTs) && ts < fromTs) return false;
-        }
-        if (toDate) {
-          const toTs = new Date(toDate + "T23:59:59").getTime();
-          if (!Number.isNaN(toTs) && ts > toTs) return false;
-        }
-      }
-      return true;
-    }).sort((a, b) => effectiveOrderTs(b) - effectiveOrderTs(a));
-  }, [orders, query, statusFilter, dateRange, fromDate, toDate, quickOnly, sampleOnly]);
+  const filtered = useMemo(() => filterAdminOrders(orders || [],view), [orders,view]);
 
   return (
     <AdminLayout>
-      <OrderTaxLink/>
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto max-w-5xl admin-order-list">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="eyebrow">Orders</div>
-            <h1 className="font-display mt-1 text-xl font-semibold text-foreground">주문 관리</h1>
+            <h1 id="admin-order-list-title" tabIndex={-1} className="font-display mt-1 text-xl font-semibold text-foreground">주문 관리</h1>
           </div>
-          <Button variant="outline" onClick={() => navigate("/admin/roastery-shipping")}>로스터리 출고 검토</Button>
+          <div className="admin-order-actions"><Button variant="outline" onClick={() => navigate("/admin/roastery-shipping")}>로스터리 출고 검토</Button>
           <Button onClick={() => navigate("/admin/orders/new")} data-testid="button-admin-order-new">
             <Plus className="mr-1.5 h-4 w-4" />
             대리 주문 입력
-          </Button>
+          </Button><OrderTaxLink/></div>
         </div>
 
-        <ItemPeriodSummary endpoint="/api/admin/orders/item-summary" qtyLabel="주문 수량" amountLabel="주문 금액" />
+        <p className="admin-order-hint">접수 확정은 주문 확인 단계입니다. 송장과 실제 출고는 출고 화면에서 따로 확인하세요.</p>
 
-        <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="admin-order-filters">
           <Input
+            aria-label="주문번호, 상품명, 거래처명 검색"
+            maxLength={180}
             placeholder="주문번호, 상품명, 거래처명 검색"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="max-w-xs"
+            onChange={(e) => change({query:e.target.value})}
+            className="admin-order-search"
             data-testid="input-admin-order-search"
           />
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-32" data-testid="select-admin-order-status">
+          <Select value={statusFilter} onValueChange={(status:OrderView["status"]) => change({status})}>
+            <SelectTrigger className="admin-order-select" aria-label="주문 상태" data-testid="select-admin-order-status">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">전체 상태</SelectItem>
-              <SelectItem value="pending">접수</SelectItem>
-              <SelectItem value="done">처리완료</SelectItem>
-              <SelectItem value="cancelled">취소됨</SelectItem>
+              <SelectItem value="pending">확정 대기</SelectItem>
+              <SelectItem value="done">접수 확정</SelectItem>
+              <SelectItem value="cancelled" disabled={dateRange === "received"}>취소됨</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={dateRange} onValueChange={setDateRange}>
-            <SelectTrigger className="w-32" data-testid="select-admin-order-range">
+          <Select value={dateRange} onValueChange={(range:OrderView["range"]) => change(range === "received" ? {range,from:kstOrderDate(Date.now()),to:"",status:"all"} : {range,from:"",to:""})}>
+            <SelectTrigger className="admin-order-select" aria-label="주문 기간" data-testid="select-admin-order-range">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">전체 기간</SelectItem>
+              <SelectItem value="received">{dateRange === "received" && fromDate !== kstOrderDate(Date.now()) ? `${fromDate || "오늘"} 접수` : "오늘 접수"}</SelectItem>
               <SelectItem value="1w">최근 1주</SelectItem>
               <SelectItem value="1m">최근 1개월</SelectItem>
               <SelectItem value="3m">최근 3개월</SelectItem>
@@ -176,44 +145,47 @@ export default function AdminOrders() {
             </SelectContent>
           </Select>
           {dateRange === "custom" && (
-            <div className="flex items-center gap-1.5">
+            <div className="admin-order-dates">
               <Input
                 type="date"
+                aria-label="시작일"
                 value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="w-[150px]"
+                onChange={(e) => change({from:e.target.value})}
+                className="admin-order-date"
                 data-testid="input-admin-order-from"
               />
               <span className="text-xs text-muted-foreground">~</span>
               <Input
                 type="date"
+                aria-label="종료일"
                 value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className="w-[150px]"
+                onChange={(e) => change({to:e.target.value})}
+                className="admin-order-date"
                 data-testid="input-admin-order-to"
               />
             </div>
           )}
-          <label className="flex cursor-pointer items-center gap-2 pl-1 text-sm text-muted-foreground">
+          <label className="admin-order-check flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
             <Checkbox
               checked={quickOnly}
-              onCheckedChange={(v) => setQuickOnly(v === true)}
+              onCheckedChange={(v) => change({quick:v === true})}
               data-testid="checkbox-quick-only"
             />
             퀵 요청만 보기
           </label>
-          <label className="flex cursor-pointer items-center gap-2 pl-1 text-sm text-muted-foreground">
+          <label className="admin-order-check flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
             <Checkbox
               checked={sampleOnly}
-              onCheckedChange={(v) => setSampleOnly(v === true)}
+              onCheckedChange={(v) => change({sample:v === true})}
               data-testid="checkbox-sample-only"
             />
             샘플 주문만 보기
           </label>
         </div>
 
+        <div className="admin-order-results"><span aria-live="polite">{orders && !isError ? `${filtered.length}건${dateRange === "received" ? " · 취소 제외" : ""}` : ""}</span>{orderViewParams(view).size > 0 && <Button variant="ghost" size="sm" onClick={() => setView(emptyOrderView)}>필터 초기화</Button>}</div>
         <Card className="overflow-hidden">
-          {isLoading || !orders ? (
+          {isError ? <div className="p-5" role="alert">주문을 불러오지 못했습니다. <Button variant="outline" size="sm" onClick={() => refetch()}>다시 시도</Button></div> : isLoading || !orders ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
@@ -224,28 +196,27 @@ export default function AdminOrders() {
           ) : (
             <div className="divide-y">
               {filtered.map((o) => {
-                const items: OrderItem[] = JSON.parse(o.items);
-                let snap: any = {};
-                try { snap = JSON.parse(o.customerSnapshot); } catch { snap = {}; }
+                const items = orderItems(o);
+                const shop = orderShop(o);
                 const cancelled = o.status === "cancelled";
                 return (
                   <div
                     key={o.id}
-                    className={`flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between ${cancelled ? "opacity-50 grayscale" : ""}`}
+                    className={`flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between ${cancelled ? "admin-order-cancelled" : ""}`}
                     data-testid={`row-admin-order-${o.id}`}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
                       {cancelled ? (
                         <Badge className="shrink-0 bg-gray-200 text-[11px] text-gray-500 hover:bg-gray-200">취소됨</Badge>
                       ) : o.status === "done" ? (
-                        <Badge variant="secondary" className="shrink-0 text-[11px]">처리완료</Badge>
+                        <Badge variant="secondary" className="shrink-0 text-[11px]">{adminOrderState(o)}</Badge>
                       ) : (
-                        <Badge className="shrink-0 bg-destructive text-[11px] text-destructive-foreground hover:bg-destructive">미처리</Badge>
+                        <Badge className="admin-order-wait shrink-0 text-[11px]">{adminOrderState(o)}</Badge>
                       )}
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-display text-sm font-semibold tabular text-foreground">{o.orderNo}</span>
-                          <span className="truncate text-sm text-muted-foreground">{snap.businessName}</span>
+                          <span className="break-words text-sm text-muted-foreground">{shop || "거래처 정보 없음"}</span>
                           {o.quickRequest === 1 && (
                             <Badge variant="outline" className="shrink-0 border-foreground text-[10px] text-foreground">퀵</Badge>
                           )}
@@ -260,28 +231,26 @@ export default function AdminOrders() {
 
                         </div>
                         <div className="truncate text-xs text-muted-foreground">
-                          {items[0]?.name}{items.length > 1 ? ` 외 ${items.length - 1}건` : ""} · {fmtDate(effectiveOrderTs(o))}
+                          {items[0]?.name || "품목 확인 필요"}{items.length > 1 ? ` 외 ${items.length - 1}건` : ""} · {(dateRange === "received" ? kstOrderDate(o.createdAt) : effectiveOrderDate(o)).replaceAll("-",".")}
                         </div>
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                       <span className="text-sm font-semibold tabular text-foreground">{won(o.totalAmount)}</span>
                       {!cancelled && (
                         <Button
-                          variant="ghost"
+                          variant={o.status === "pending" ? "default" : "ghost"}
                           size="sm"
-                          onClick={() => toggleStatus(o)}
-                          disabled={togglingId === o.id}
+                          onClick={e => { dialogReturnFocus.current=e.currentTarget; setConfirmation(o); }}
+                          disabled={togglingId !== null}
                           data-testid={`button-admin-toggle-${o.id}`}
-                          title={o.status === "pending" ? "처리완료로 변경 (자동발주 생성)" : "접수됨으로 되돌리기"}
-                          aria-label={o.status === "pending" ? `${o.orderNo} 처리완료로 변경` : `${o.orderNo} 접수됨으로 되돌리기`}
+                          aria-label={o.status === "pending" ? `${o.orderNo} 접수 확정` : `${o.orderNo} 접수 대기로 되돌리기`}
                         >
                           {togglingId === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : o.status === "pending" ? <CheckCircle2 className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+                          {o.status === "pending" ? "접수 확정" : "확정 되돌리기"}
                         </Button>
                       )}
-                      <Button variant="outline" size="sm" onClick={() => navigate(`/admin/orders/${o.id}`)} data-testid={`button-admin-detail-${o.id}`}>
-                        상세
-                      </Button>
+                      <Button asChild variant="outline" size="sm"><a href={orderViewHref(view,o.id)} aria-label={`${o.orderNo} 상세`} data-testid={`button-admin-detail-${o.id}`}>상세</a></Button>
                     </div>
                   </div>
                 );
@@ -289,6 +258,22 @@ export default function AdminOrders() {
             </div>
           )}
         </Card>
+        <details className="admin-order-rollup"><summary>기간별 품목 집계</summary><ItemPeriodSummary endpoint="/api/admin/orders/item-summary" qtyLabel="주문 수량" amountLabel="주문 금액" /></details>
+        <AlertDialog open={!!confirmation} onOpenChange={(open) => { if (!open && !toggleLock.current) setConfirmation(null); }}>
+          {confirmation && <AlertDialogContent className="admin-order-confirm" onCloseAutoFocus={e=>{
+            e.preventDefault();
+            if (dialogReturnFocus.current?.isConnected) dialogReturnFocus.current.focus();
+            else document.getElementById("admin-order-list-title")?.focus();
+          }}>
+            <AlertDialogHeader><AlertDialogTitle>{confirmation.status === "pending" ? "이 주문의 접수를 확정할까요?" : "접수 확정을 되돌릴까요?"}</AlertDialogTitle>
+              <AlertDialogDescription>{orderConfirmDescription(confirmation)}</AlertDialogDescription></AlertDialogHeader>
+            <div className="admin-order-receipt"><strong>{orderShop(confirmation) || "거래처 정보 없음"}</strong><span>{confirmation.orderNo} · {won(confirmation.totalAmount)}</span>
+              <ul>{orderItems(confirmation).map((item,index)=><li key={index}>{item.name} <b>× {item.qty}</b></li>)}</ul>
+              {confirmation.note && <p>거래처 요청: {confirmation.note}</p>}{confirmation.quickRequest===1&&<p>퀵 배송 요청</p>}{confirmation.desiredDate&&<p>희망 납품일 {confirmation.desiredDate}</p>}
+            </div>
+            <AlertDialogFooter><AlertDialogCancel disabled={togglingId !== null}>닫기</AlertDialogCancel><Button disabled={togglingId !== null} onClick={() => toggleStatus(confirmation)}>{togglingId !== null ? "확인 중…" : confirmation.status === "pending" ? "주문 접수 확정" : "확정 되돌리기"}</Button></AlertDialogFooter>
+          </AlertDialogContent>}
+        </AlertDialog>
       </div>
     </AdminLayout>
   );

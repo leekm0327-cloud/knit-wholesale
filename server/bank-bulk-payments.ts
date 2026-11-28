@@ -43,7 +43,7 @@ export function reviewBulkPayments(db: Database.Database, environment: BankEnvir
     } else if (suggestion?.kind !== 'customer') {
       item.reason = suggestion?.kind === 'ambiguous' ? '이전 연결이 서로 달라요. 거래처를 개별 확인해 주세요.' : '추천 근거가 없어 거래처를 개별 확인해야 합니다.';
     } else {
-      item.customerId = suggestion.customerId; item.customerName = suggestion.name;
+      item.customerId = suggestion.customerId; item.customerName = suggestion.name; item.historyCount = suggestion.count;
       // This detects stale previews; owner authorization is enforced separately on both routes.
       item.snapshot = createHash('sha256').update(JSON.stringify({ environment, row, customerId: item.customerId, name: item.customerName })).digest('hex');
       if (duplicate.get(dateOf(row.at), row.deposit, suggestion.customerId)) {

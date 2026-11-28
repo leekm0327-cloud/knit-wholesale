@@ -31,7 +31,9 @@ function destination(db:Database.Database) {
     throw new OrderInputError(409,'관리자가 배송지와 연락처가 등록된 매장 내부 계정 한 곳을 설정해야 합니다.');
   return candidates[0];
 }
-export function registerStaffBeanOrders(app:Express,db:Database.Database,staff:RequestHandler) {
+export type StaffBeanStage = 'awaiting_approval'|'approved'|'partial_registered'|'shipping_registered'|'shipping_review'|'cancelled';
+type RecentOrder = {id:number;orderNo:string;status:string;createdAt:number};
+export function registerStaffBeanOrders(app:Express,db:Database.Database,staff:RequestHandler,getStage?:(order:RecentOrder)=>StaffBeanStage) {
   initStaffBeanOrders(db);
   const base='/api/staff/bean-orders';
   const wrap=(fn:(req:any,res:any,me:{id:number;name:string})=>void):RequestHandler=>(req,res,next)=>{
@@ -50,10 +52,13 @@ export function registerStaffBeanOrders(app:Express,db:Database.Database,staff:R
     try {destination(db);configured=true;} catch(e) {if(!(e instanceof OrderInputError))throw e;}
     const products=(db.prepare(productQuery+' ORDER BY p.sort_order,p.id').all() as {id:number;name:string;minQty:number}[])
       .map(({id,name,minQty})=>({id,name,minQty}));
-    const recent=db.prepare(`SELECT o.order_no AS orderNo,o.status, s.created_at AS createdAt
+    const recent=db.prepare(`SELECT o.id,o.order_no AS orderNo,o.status, s.created_at AS createdAt
       FROM staff_bean_orders s JOIN orders o ON o.id=s.order_id WHERE s.staff_id=?
-      ORDER BY s.created_at DESC,s.order_id DESC LIMIT 10`).all(me.id);
-    res.json({configured,products,recent});
+      ORDER BY s.created_at DESC,s.order_id DESC LIMIT 10`).all(me.id) as RecentOrder[];
+    const visibleRecent = recent.map(({id,orderNo,status,createdAt}) => ({
+      orderNo,status,createdAt,...(getStage ? {stage:getStage({id,orderNo,status,createdAt})} : {}),
+    }));
+    res.json({configured,products,recent:visibleRecent});
   }));
   app.post(base,staff,wrap((req,res,me)=>{
     const parsed=requestSchema.safeParse(req.body);

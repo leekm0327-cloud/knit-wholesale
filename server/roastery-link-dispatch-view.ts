@@ -15,7 +15,7 @@ function renderEditor(o,d) {
   const canEditParcel=o.editable && !hasHistory;
   let label=labels[o.status]||'확인 필요';
   if (hasHistory && o.status!=='cancelled') {
-    label=info.status==='complete'?'출고 완료':info.status==='review_required'?'주문 변경 · 관리자 확인':'부분출고';
+    label=info.status==='complete'?'전량 출고 등록':info.status==='review_required'?'주문 변경 · 관리자 확인':'부분출고 등록';
   }
   panel.append(el('strong',label,'state'));
   if(hasHistory && o.status!=='cancelled') {
@@ -36,7 +36,7 @@ function renderEditor(o,d) {
   const locked=!!(d.saving||d.pending||d.legPending||d.saved);
   if(d.confirmClose && (canShip||d.legPending?.action==='close_partial')){
     const confirm=el('div',null,'leg-form');
-    confirm.append(el('b','이 주문의 출고를 마감할까요?'),el('p','지금까지 등록한 출고 내역으로 완료 처리합니다.'));
+    confirm.append(el('b','이 주문의 출고를 마감할까요?'),el('p','지금까지 등록한 기록으로 마감합니다. 택배사 집하는 별도로 확인해 주세요.'));
     const buttons=el('div',null,'dispatch-choices');
     const back=el('button','돌아가기');back.disabled=locked;back.onclick=()=>{d.confirmClose=false;d.message='';render();};
     const close=el('button',d.saving?'저장 중…':d.legPending?'저장 결과 확인':'마감 확정');
@@ -106,7 +106,7 @@ function renderEditor(o,d) {
     if(canShip && d.completion==='partial' && !hasHistory) {
       form.append(el('small','부분출고 알림톡을 사용 중이면 이번 저장 시 거래처에 한 번 안내합니다.','muted'));
     }
-    const button=el('button',d.saving?'저장 중…':(d.legPending||d.pending)?'저장 결과 확인':d.completion==='partial'?'부분출고 저장':hasHistory||!parcel||d.extraTrackings.length?'출고 완료 저장':'송장 입력');
+    const button=el('button',d.saving?'저장 중…':(d.legPending||d.pending)?'저장 결과 확인':d.completion==='partial'?'부분출고 저장':hasHistory||!parcel||d.extraTrackings.length?'출고 기록 저장':'송장 저장');
     button.type='submit';button.disabled=!!(d.saving||d.saved);form.append(button);
     form.onsubmit=e=>{
       e.preventDefault();
@@ -142,7 +142,7 @@ async function saveLeg(o,d,close=false){
     o.dispatch=result.dispatch;o.editable=false;
     drafts.delete(o.id);d.saved=true;
     await load();
-    if(secret)feedback.textContent=o.storeName+(close?' 출고를 마감했습니다.':' 출고를 저장했습니다.');
+    if(secret)feedback.textContent=o.storeName+(close?' 출고 기록을 마감했습니다.':' 출고 기록을 저장했습니다. 택배사 집하는 별도 확인해 주세요.');
   }catch(e){
     if(e.status&&e.status<500){d.legPending=null;d.message=e.message;if(e.status===409)await load();}
     else d.message='저장 결과를 확인할 수 없습니다. 같은 버튼으로 다시 확인하세요.';

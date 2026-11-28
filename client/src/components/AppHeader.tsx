@@ -7,7 +7,8 @@ import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
 import { apiRequest } from "@/lib/queryClient";
 import { useChatAlert } from "@/hooks/use-chat-alert";
-import { ShoppingBag, LogOut, ClipboardList, User, BookOpen, MessageSquare, HelpCircle, Gift, Newspaper, Wrench, MessagesSquare } from "lucide-react";
+import { ChevronDown, ShoppingBag, LogOut, User, MessagesSquare } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 export function AppHeader() {
   const { user, logout } = useAuth();
@@ -30,62 +31,47 @@ export function AppHeader() {
     onClick: () => navigate("/chat"),
   });
 
-  // 네비게이션 항목 (데스크톱 = 텍스트 / 모바일 = 아이콘, 로고 아래 별도 행)
-  const navItems = [
-    { href: "/catalog", label: "Catalog", icon: BookOpen, active: location === "/catalog" },
-    { href: "/orders", label: "Orders", icon: ClipboardList, active: location === "/orders" },
-    { href: "/sample", label: "Sample", icon: Gift, active: location === "/sample" },
-    { href: "/visit-setup", label: "Setup", icon: Wrench, active: location.startsWith("/visit-setup") },
-    { href: "/board", label: "Board", icon: MessageSquare, active: location.startsWith("/board") },
-    { href: "/news", label: "News", icon: Newspaper, active: location.startsWith("/news") },
-    { href: "/help", label: "Help", icon: HelpCircle, active: location.startsWith("/help") },
+  const mainNav = [
+    { href: "/catalog", label: "상품 발주", active: location === "/catalog" || location.startsWith("/products/") },
+    { href: "/orders", label: "주문 내역", active: location.startsWith("/orders") || location.startsWith("/invoice/") },
+    { href: "/statement", label: "거래내역서", active: location.startsWith("/statement") },
   ];
-
-  const navLink = (active: boolean) =>
-    `font-ui text-xs font-semibold uppercase tracking-[0.12em] transition-colors ${
-      active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-    }`;
-
-  const testId = (href: string) => `link-${href.slice(1)}`;
-
+  const supportNav = [
+    { href: "/sample", label: "샘플 신청" },
+    { href: "/visit-setup", label: "커피 세팅" },
+    { href: "/board", label: "게시판" },
+    { href: "/news", label: "니트커피 소식" },
+    { href: "/help", label: "도움말" },
+  ];
+  const iconClass = "relative inline-flex min-h-11 min-w-11 items-center justify-center text-muted-foreground hover:text-foreground";
   return (
     <>
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
-      {/* 상단 행: 모바일 = 로고 + 액션 / 데스크톱 = 메뉴 + 로고 + 액션 */}
-      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-5 sm:grid sm:grid-cols-3 sm:px-10">
-        {/* 데스크톱 좌측 메뉴 (모바일 숨김) */}
-        <nav className="hidden items-center gap-5 sm:flex">
-          {navItems.map((n) => (
-            <button
-              key={n.href}
-              onClick={() => navigate(n.href)}
-              data-testid={testId(n.href)}
-              className={navLink(n.active)}
-            >
-              {n.label}
-            </button>
-          ))}
+      <div className="mx-auto flex min-h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
+        <Link href="/catalog" data-testid="link-home" aria-label="니트커피 상품 발주" className="inline-flex min-h-11 shrink-0 items-center">
+          <Wordmark size={28} />
+        </Link>
+        <nav aria-label="거래처 메뉴" className="hidden items-center gap-1 sm:flex lg:gap-4">
+          {mainNav.map(n => <Link key={n.href} href={n.href} aria-current={n.active ? "page" : undefined}
+            data-testid={`link-${n.href.slice(1)}`} className={`inline-flex min-h-11 items-center whitespace-nowrap border-b-2 px-2 text-sm font-semibold ${n.active ? "border-current text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{n.label}</Link>)}
+          <DropdownMenu>
+            <DropdownMenuTrigger className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap px-2 text-sm font-semibold text-muted-foreground hover:text-foreground">파트너 지원 <ChevronDown size={14} aria-hidden="true" /></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {supportNav.map(n => <DropdownMenuItem key={n.href} asChild><Link href={n.href} data-testid={`link-${n.href.slice(1)}`} className="min-h-10">{n.label}</Link></DropdownMenuItem>)}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </nav>
-
-        {/* 로고: 모바일 = 좌측 / 데스크톱 = 중앙 */}
-        <div className="flex justify-start sm:justify-center">
-          <Link href="/catalog" data-testid="link-home" className="-m-1 p-1">
-            <Wordmark size={28} />
-          </Link>
-        </div>
-
-        {/* 우측 액션 */}
-        <div className="flex items-center justify-end gap-3 sm:gap-4">
+        <div className="flex items-center justify-end">
           <button
             onClick={() => navigate("/chat")}
             aria-label="니트커피 문의"
             data-testid="link-chat"
-            className="relative text-muted-foreground transition-colors hover:text-foreground"
+            className={iconClass}
           >
             <MessagesSquare className="h-[18px] w-[18px]" />
             {chatUnreadCount > 0 && (
               <span
-                className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 font-ui text-[10px] font-bold text-background"
+                className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 font-ui text-[10px] font-bold text-background"
                 data-testid="badge-chat-unread"
               >
                 {chatUnreadCount}
@@ -97,7 +83,7 @@ export function AppHeader() {
             onClick={() => navigate("/account")}
             aria-label="내 정보"
             data-testid="link-account"
-            className="text-muted-foreground transition-colors hover:text-foreground"
+            className={iconClass}
           >
             <User className="h-[18px] w-[18px]" />
           </button>
@@ -105,13 +91,13 @@ export function AppHeader() {
           <button
             onClick={() => navigate("/cart")}
             data-testid="button-cart"
-            aria-label="장바구니"
-            className="relative text-muted-foreground transition-colors hover:text-foreground"
+            aria-label={count > 0 ? `장바구니, ${count}개` : "장바구니"}
+            className={iconClass}
           >
             <ShoppingBag className="h-[18px] w-[18px]" />
             {count > 0 && (
               <span
-                className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 font-ui text-[10px] font-bold text-background"
+                className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 font-ui text-[10px] font-bold text-background"
                 data-testid="badge-cart-count"
               >
                 {count}
@@ -126,7 +112,7 @@ export function AppHeader() {
             }}
             aria-label="로그아웃"
             data-testid="button-logout"
-            className="hidden text-muted-foreground transition-colors hover:text-foreground sm:block"
+            className="relative hidden min-h-11 min-w-11 items-center justify-center text-muted-foreground hover:text-foreground sm:inline-flex"
           >
             <LogOut className="h-[18px] w-[18px]" />
           </button>
@@ -134,7 +120,7 @@ export function AppHeader() {
       </div>
 
       {user && (
-        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-border px-5 py-1.5 text-center font-ui text-[11px] tracking-wide text-muted-foreground sm:px-10">
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-border px-5 py-1.5 text-center font-ui text-xs text-muted-foreground sm:px-10">
           <span>
             <span className="font-semibold text-foreground">{user.businessName}</span> · {user.managerName}님으로 로그인됨
           </span>

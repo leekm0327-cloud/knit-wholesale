@@ -60,7 +60,22 @@ export function confirmCustomerOrder(db: BetterSQLite3Database, customerId: numb
     const quickRequest = todayPending?.quickRequest === 1 || input.quickRequest ? 1 : 0;
     const desiredDate = todayPending?.desiredDate ?? ""; // historical records remain intact
     const delivery = { businessName: customer.businessName, managerName: customer.managerName, phone: customer.phone, defaultAddress: customer.defaultAddress };
-    const quote = { items: newItems, delivery, note, quickRequest, supplyAmount, vat, totalAmount, discountAmount,
+    let previousAddress: string | null = null;
+    if (todayPending) {
+      try { const address = JSON.parse(todayPending.customerSnapshot)?.defaultAddress; if (typeof address === "string") previousAddress = address; } catch { /* historical order */ }
+    }
+    const mergeSummary = todayPending ? {
+      previousTotal: todayPending.totalAmount,
+      addedAmount: totalAmount - todayPending.totalAmount,
+      previousQty: existingItems.reduce((s, i) => s + Number(i.qty || 0), 0),
+      addedQty: newItems.reduce((s, i) => s + i.qty, 0),
+      previousBeanQty: existingBeanQty,
+      addedBeanQty: beanQty,
+      previousAddress,
+      previousQuick: todayPending.quickRequest === 1,
+      previousNote: prevNote,
+    } : null;
+    const quote = { items: newItems, delivery, note, quickRequest, supplyAmount, vat, totalAmount, discountAmount, mergeSummary,
       mergeOrderNo: todayPending?.orderNo ?? null, existingItems, finalItems: mergedItems,
       totalQty: mergedItems.reduce((s, i) => s + i.qty, 0), missingAddress: !customer.defaultAddress.trim(),
       priceChanges: newItems.filter((i, n) => i.unitPrice !== input.items[n].unitPrice).map(i => i.name) };

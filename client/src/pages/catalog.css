@@ -124,3 +124,12 @@
 .catalog-compact .catalog-news-header{align-items:start;flex-direction:column;gap:6px}
 .catalog-compact .catalog-news-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Reordering and product anchors are primary tools, not editorial microcopy. */
+.catalog-compact [data-testid=card-reorder-last]{padding:12px 16px;gap:10px 16px}
+.catalog-compact :is([data-testid=button-reorder-last],[data-testid=link-catalog-visit-setup],[data-testid=button-catalog-recipe], [data-testid=anchor-bar] button){min-height:44px}
+.catalog-compact :is(a,button,input):focus-visible{outline:2px solid #8a5b2c;outline-offset:3px}
+@media(max-width:639px){
+.catalog-compact [data-testid=card-reorder-last]{padding:12px}
+.catalog-compact .qty-control input{font-size:16px}
+}

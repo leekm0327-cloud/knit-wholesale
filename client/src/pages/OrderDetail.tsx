@@ -1,4 +1,4 @@
-import {CustomerShipping} from '@/components/CustomerShipping';
+import {CustomerShipping, CustomerOrderState} from '@/components/CustomerShipping';
 import type {CustomerShipping as Shipping} from '@shared/shipping';
 import "./order-history.css";
 import { LoadError } from "@/components/LoadError";
@@ -11,7 +11,6 @@ import { Invoice } from "@/components/Invoice";
 import { OrderItemsEditor } from "@/components/OrderItemsEditor";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -31,11 +30,10 @@ import { reorderItems } from "@/lib/reorder";
 import type { Order, OrderItem, Product } from "@shared/schema";
 import { ArrowLeft, Pencil, XCircle, FileText, Loader2, RotateCcw } from "lucide-react";
 
-const STATUS_LABEL: Record<string, string> = {
-  pending: "접수",
-  done: "처리완료",
-  cancelled: "취소됨",
-};
+function readOrderItems(value: string): OrderItem[] {
+  try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed.filter(x => x && typeof x.name === "string") : []; }
+  catch { return []; }
+}
 
 export default function OrderDetail() {
   const [, params] = useRoute("/orders/:id");
@@ -49,10 +47,11 @@ export default function OrderDetail() {
   });
 
   // #2 이전 주문 다시 담기 — 현재 상품 정보(가격/품절) 기준으로 담기 위해 상품 목록 조회
-  const { data: products, isLoading: productsLoading, isFetching: productsFetching, isError: productsError, refetch: retryProducts } = useQuery<Product[]>({ queryKey: ["/api/products"] });
-  const { add } = useCart();
+  const { data: products, isFetching: productsFetching, isError: productsError, refetch: retryProducts } = useQuery<Product[]>({ queryKey: ["/api/products"], staleTime: 0 });
+  const { add, setReorderNotice } = useCart();
   const reordering = useRef(false);
 
+  const [reorderError, setReorderError] = useState("");
   const [editing, setEditing] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -62,20 +61,13 @@ export default function OrderDetail() {
     if (!order || isError || productsFetching || productsError || !products || reordering.current) return;
     reordering.current = true;
     const r = reorderItems(order, products, add);
-    if (!r) {
+    setReorderError("");
+    if (!r || r.added === 0) {
       reordering.current = false;
-      toast({ title: "불러오기 실패", description: "주문 품목을 읽을 수 없습니다.", variant: "destructive" });
+      setReorderError(r?.skipped.join(" / ") || "주문 품목을 읽을 수 없습니다.");
       return;
     }
-    if (r.added === 0) {
-      reordering.current = false;
-      toast({ title: "담을 수 있는 품목이 없습니다", description: "주문 품목이 모두 품절이거나 판매 종료되었습니다.", variant: "destructive" });
-      return;
-    }
-    toast({
-      title: "장바구니에 담았습니다",
-      description: `${r.added}개 품목을 다시 담았습니다.` + (r.skipped.length > 0 ? ` (품절/종료 제외: ${r.skipped.join(", ")})` : ""),
-    });
+    setReorderNotice({ ...r, orderNo: order.orderNo });
     navigate("/cart");
   }
 
@@ -96,13 +88,13 @@ export default function OrderDetail() {
   }
 
   return (
-    <div className="order-history order-detail min-h-screen bg-background">
+    <div className="partner-editorial order-history order-detail min-h-screen bg-background">
       <AppHeader />
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => navigate("/orders")}
-            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+            className="flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
             data-testid="link-back-orders"
           >
             <ArrowLeft className="h-4 w-4" /> 주문 내역
@@ -132,28 +124,16 @@ export default function OrderDetail() {
           <Skeleton className="h-[500px] w-full rounded-none" />
         ) : (
           <>
+            {reorderError && <p className="reorder-error" role="alert">{reorderError}</p>}
             {productsError && <div className="reorder-error" role="alert">상품 정보를 불러오지 못했습니다. 다시 담기는 잠시 사용할 수 없습니다.<button disabled={productsFetching} data-testid="button-retry-products" onClick={() => retryProducts()}>다시 시도</button></div>}
             <Card className="order-summary mb-6 flex flex-wrap items-center justify-between gap-3 p-5">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-display text-base font-semibold tabular text-foreground">
-                    {fmtDate(order.createdAt)} · {order.orderNo}
-                  </span>
-                  {order.status === "cancelled" ? (
-                    <Badge className="bg-gray-200 text-[11px] text-gray-500 hover:bg-gray-200">
-                      취소됨
-                    </Badge>
-                  ) : order.status === "done" ? (
-                    <Badge variant="secondary" className="text-[11px]">처리완료</Badge>
-                  ) : (
-                    <Badge className="bg-foreground text-[11px] text-background hover:bg-foreground">
-                      접수됨
-                    </Badge>
-                  )}
+                  <h1 className="font-display text-base font-semibold tabular text-foreground">{order.orderNo}</h1>
+                  <CustomerOrderState status={order.status} shipping={order.shipping} sample={order.isSample === 1} />
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {STATUS_LABEL[order.status] ?? order.status} · 합계{" "}
-                  {new Intl.NumberFormat("ko-KR").format(order.totalAmount)}원
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {fmtDate(order.createdAt)} · 합계 {won(order.totalAmount)}
                   {order.desiredDate ? ` · 희망 배송일 ${order.desiredDate}` : ""}
                 </p>
               </div>
@@ -177,6 +157,9 @@ export default function OrderDetail() {
             </Card>
 
             <CustomerShipping shipping={order.shipping} />
+            {!order.shipping && order.status !== "cancelled" && <p className="mb-5 text-sm text-muted-foreground">
+              {order.status === "pending" ? "주문을 받았습니다. 준비가 시작되기 전까지 주문 내역을 수정하거나 취소할 수 있습니다." : "배송 정보가 등록되면 이곳에서 확인할 수 있습니다."}
+            </p>}
             {editing ? (
               <OrderItemsEditor
                 order={order}
@@ -185,8 +168,8 @@ export default function OrderDetail() {
                 onCancel={() => setEditing(false)}
               />
             ) : (
-              <div className={order.status === "cancelled" ? "opacity-50 grayscale" : ""}>
-                <section className="order-quick" aria-label="주문 상품"><h2>주문 상품 <span className="text-xs text-muted-foreground">· 금액은 공급가 기준</span></h2>{(JSON.parse(order.items) as OrderItem[]).map((it,i)=><div className="quick-item" key={i}><span>{it.name}</span><strong>{it.qty} EA</strong><span>{won(it.amount)}</span></div>)}<div className="quick-total"><span>주문 합계 <span className="text-xs text-muted-foreground">(부가세 포함)</span></span><strong>{won(order.totalAmount)}</strong></div><p>다시 담기는 현재 판매 상품과 적용 단가를 기준으로 합니다.</p></section><details className="invoice-fold"><summary>배송 정보 · 요청사항 · 거래명세서</summary><Invoice order={order} /></details>
+              <div>
+                <section className="order-quick" aria-label="주문 상품"><h2>주문 상품 <span className="text-xs text-muted-foreground">· 금액은 공급가 기준</span></h2>{readOrderItems(order.items).map((it,i)=><div className="quick-item" key={i}><span>{it.name}</span><strong>{it.qty} EA</strong><span>{won(it.amount)}</span></div>)}<div className="quick-total"><span>주문 합계 <span className="text-xs text-muted-foreground">(부가세 포함)</span></span><strong>{won(order.totalAmount)}</strong></div><p>다시 담기는 현재 판매 상품과 적용 단가를 기준으로 합니다.</p></section><details className="invoice-fold"><summary>배송 정보 · 요청사항 · 거래명세서</summary><Invoice order={order} /></details>
               </div>
             )}
           </>

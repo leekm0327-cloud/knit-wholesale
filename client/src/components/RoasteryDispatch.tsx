@@ -111,7 +111,7 @@ export default function RoasteryDispatch({ dispatch, disabled, orderNo, initialT
 
   if (mode === 'close') return <section className="dispatch-form" aria-label="출고 마감 확인">
     <strong>이 주문의 출고를 마감할까요?</strong>
-    <p>지금까지 등록한 출고 내역으로 완료 처리합니다.</p>
+    <p>지금까지 등록한 기록으로 마감합니다. 택배사 집하 여부는 별도로 확인해 주세요.</p>
     {error && <p role="alert" className="ship-warning">{error}</p>}
     <div className="dispatch-actions">
       <button type="button" disabled={locked} onClick={() => open('default')}>돌아가기</button>
@@ -164,7 +164,7 @@ export default function RoasteryDispatch({ dispatch, disabled, orderNo, initialT
       <div className="dispatch-actions">
         {!defaultMode && <button type="button" disabled={locked} onClick={() => open('default')}>취소</button>}
         <button type="submit" className="ship-primary" disabled={disabled || saving}>
-          {saving ? '저장 중…' : singlePending || lastRequest.current ? '저장 결과 확인' : mode === 'partial' ? '부분출고 저장' : defaultMode && numbers.length === 1 ? '송장 저장' : '출고 완료'}
+          {saving ? '저장 중…' : singlePending || lastRequest.current ? '저장 결과 확인' : mode === 'partial' ? '부분출고 저장' : defaultMode && numbers.length === 1 ? '송장 저장' : '출고 기록 저장'}
         </button>
       </div>
     </form>}

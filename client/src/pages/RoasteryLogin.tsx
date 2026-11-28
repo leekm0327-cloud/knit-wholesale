@@ -8,5 +8,14 @@ export default function RoasteryLogin(){
   const user=await r.json();if(user.role!=='roastery')throw Error('로스터리 전용 계정이 필요합니다.');
   queryClient.clear();queryClient.setQueryData(['/api/auth/me'],user);setPassword('');
  }catch(e:any){setError(e.message||'로그인하지 못했습니다.');}finally{lock.current=false;setBusy(false);}}
- return <main className="roastery"><h1>클라리멘토 송장 입력</h1><p>이 주소를 즐겨찾기에 저장해 계속 이용하세요. 클라리멘토 전용 아이디로 로그인합니다.</p><form className="ship-panel ship-fields" onSubmit={submit}><label>아이디<input type="text" autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/></label><label>비밀번호<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button disabled={busy}>{busy?'로그인 중…':'로그인'}</button></form>{error&&<p role="alert">{error}</p>}<p>비밀번호 변경이 필요하거나 접근이 중지된 경우 니트커피 담당자에게 문의해 주세요. 비밀번호는 브라우저에 별도로 저장하지 않습니다.</p></main>;
+ return <main className="roastery roastery-login">
+  <header className="ship-heading"><p className="ship-kicker">KNIT COFFEE · FULFILLMENT</p><h1>클라리멘토 송장 입력</h1><p>이 주소를 즐겨찾기에 저장하면 다음에도 바로 열 수 있어요.</p></header>
+  <form className="ship-panel ship-fields" onSubmit={submit}>
+   <label>클라리멘토 아이디<input type="text" autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/></label>
+   <label>비밀번호<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+   {error&&<p className="ship-error" role="alert">{error}</p>}
+   <button className="ship-primary" disabled={busy}>{busy?'로그인 중…':'출고 작업 열기'}</button>
+  </form>
+  <p className="ship-muted">비밀번호 변경이나 접근 권한이 필요하면 니트커피 담당자에게 문의해 주세요.</p>
+ </main>;
 }

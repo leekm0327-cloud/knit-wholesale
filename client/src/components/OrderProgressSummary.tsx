@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { adminOrderState } from '@/lib/admin-order-view';
 import { won } from '@/lib/format';
 import type { CustomerBalance, Order, Payment } from '@shared/schema';
 import type { OrderInvoiceSummary } from '@shared/order-summary';
@@ -13,7 +14,7 @@ const invoiceLabels: Record<string, string> = {
 };
 const ineligibleLabels = {
   cancelled: '취소된 주문', sample: '샘플 주문', internal: '매장 내부 주문',
-  nonpositive: '발행 대상 아님', pending: '주문 처리 후 발행 가능',
+  nonpositive: '발행 대상 아님', pending: '주문 접수 확정 후 발행 가능',
 };
 const actionStyle = 'inline-flex items-center gap-1 text-xs font-medium underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4';
 
@@ -55,7 +56,7 @@ export function OrderProgressSummary({ order }: { order: Order }) {
     <div className="grid divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
       <div className="flex min-w-0 flex-col items-start gap-2 p-4">
         <h3 className="text-xs text-muted-foreground">주문 처리</h3>
-        <p className="text-base font-semibold">{order.status === 'cancelled' ? '취소됨' : order.status === 'done' ? '처리 완료' : '처리 대기'}</p>
+        <p className="text-base font-semibold">{adminOrderState(order)}</p>
         <p className="text-xs text-muted-foreground">주문 금액 {won(order.totalAmount)}</p>
         <button className={`${actionStyle} mt-auto pt-2`} onClick={() => {
           const panel = document.getElementById('order-management');
@@ -80,7 +81,7 @@ export function OrderProgressSummary({ order }: { order: Order }) {
           : !tax ? <p className="text-sm text-muted-foreground">불러오는 중…</p>
           : <>
             <p className="text-base font-semibold">{taxLabel}</p>
-            <p className="text-xs leading-relaxed text-muted-foreground">{tax.draftId ? '이 주문에 연결된 운영 발행 기록' : tax.eligible ? '기존 발행 여부 확인 후 진행하세요.' : tax.reason === 'nonpositive' ? '합계가 0원 이하인 주문이에요.' : '처리 완료된 유상 외부 주문 기준'}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{tax.draftId ? '이 주문에 연결된 운영 발행 기록' : tax.eligible ? '기존 발행 여부 확인 후 진행하세요.' : tax.reason === 'nonpositive' ? '합계가 0원 이하인 주문이에요.' : '접수 확정된 유상 외부 주문 기준'}</p>
             {(tax.draftId || tax.eligible) && <a className={`${actionStyle} mt-auto pt-2`} href={invoiceUrl}>{tax.draftId ? '연결된 문서 보기' : '세금계산서 준비'} <ArrowUpRight className="h-3 w-3" /></a>}
           </>}
       </div>

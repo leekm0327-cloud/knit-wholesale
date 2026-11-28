@@ -1,15 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { StackedLogo } from "@/components/Logo";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Card } from "@/components/ui/card";
-import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
 import { Loader2, CheckCircle2, ArrowLeft } from "lucide-react";
+import "./landing.css";
 import { INQUIRY_TYPES, type InquiryType } from "@shared/schema";
 
 const TYPE_OPTIONS: { value: InquiryType; title: string; desc: string }[] = [
@@ -46,158 +41,132 @@ const EMPTY = {
 
 export default function Inquiry() {
   const [, navigate] = useLocation();
-  const { toast } = useToast();
   const [inquiryType, setInquiryType] = useState<InquiryType>(initialType);
   const [form, setForm] = useState(EMPTY);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
-
+  const [unregisteredName, setUnregisteredName] = useState(false);
+  const [error, setError] = useState("");
+  const submitting = useRef(false);
+  const doneHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (done) doneHeading.current?.focus(); }, [done]);
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const showVolume = inquiryType !== "consulting";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.businessName.trim() || !form.phone.trim() || !form.message.trim()) {
-      toast({ title: "필수 항목을 입력해 주세요.", description: "상호 · 연락처 · 문의 내용은 필수입니다.", variant: "destructive" });
+    if (submitting.current) return;
+    if ((!unregisteredName && !form.businessName.trim()) || !form.phone.trim() || !form.message.trim()) {
+      setError("상호 또는 ‘상호 미정’을 선택하고 연락처와 문의 내용을 입력해 주세요.");
       return;
     }
+    submitting.current = true;
+    setError("");
     setLoading(true);
     try {
       await apiRequest("POST", "/api/inquiry", {
         ...form,
+        businessName: unregisteredName ? "상호 미정" : form.businessName.trim(),
         volume: showVolume ? form.volume : "",
         inquiryType,
       });
       setDone(true);
-    } catch (err: any) {
-      toast({ title: "문의 접수 실패", description: errMsg(err), variant: "destructive" });
+    } catch (err) {
+      setError(errMsg(err));
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-background px-4 py-12">
-      <div className="mb-8 flex flex-col items-center text-center">
-        <StackedLogo size={80} className="mb-5" />
-        <p className="eyebrow mb-3">Get in touch</p>
-        <h1 className="font-display text-3xl font-medium tracking-tight text-foreground">니트커피 문의하기</h1>
-        <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground break-keep">
-          원두 납품과 카페 컨설팅 모두 이곳에서 문의하실 수 있습니다.<br />
-          남겨 주시면 담당자가 확인 후 연락드립니다.
-        </p>
-      </div>
+    <main className="knit-public">
+      <div className="public-form-wrap">
+        <header className="public-form-heading">
+          <StackedLogo size={64} />
+          <p className="public-kicker">KNIT COFFEE / CONTACT</p>
+          <h1>니트커피 문의하기</h1>
+          <p>원두 납품과 카페 컨설팅을 문의할 수 있습니다. 아직 매장 이름을 정하지 않았어도 괜찮습니다.</p>
+        </header>
 
-      {done ? (
-        <Card className="flex w-full max-w-md flex-col items-center gap-4 p-10 text-center" data-testid="card-inquiry-done">
-          <CheckCircle2 className="h-12 w-12 text-teal-600" />
-          <h2 className="font-display text-xl font-semibold text-foreground">문의가 접수되었습니다</h2>
-          <p className="text-sm leading-relaxed text-muted-foreground break-keep">
-            남겨주신 연락처로 영업일 기준 1일 안에 연락드리겠습니다.
-            {form.email.trim() ? <><br />접수 확인 메일을 {form.email.trim()} 으로 보내드렸습니다.</> : null}
-          </p>
-          {inquiryType !== "consulting" && (
-            <div className="w-full rounded-lg border border-border bg-muted/30 px-4 py-3 text-left text-xs leading-relaxed text-muted-foreground break-keep">
-              기다리시는 동안 <span className="font-medium text-foreground">무료 원두 샘플</span>(블렌드 2종, 각 500g)을 먼저 받아보실 수 있습니다. 거래처 가입 후 바로 신청됩니다.
+        {done ? (
+          <div className="public-form-card public-finish" data-testid="card-inquiry-done">
+            <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
+            <h2 tabIndex={-1} ref={doneHeading}>문의가 접수되었습니다</h2>
+            <p>담당자가 확인한 뒤 남겨주신 연락처로 연락드립니다.</p>
+            {form.email.trim() && <p className="public-note">이메일을 입력하셨다면 받은편지함에서 접수 안내를 확인해 주세요.</p>}
+            {inquiryType !== "consulting" && <p className="public-note">승인된 거래처라면 블렌드 최대 2종을 각 500g씩 무료로 신청할 수 있습니다.</p>}
+            <div className="public-actions">
+              {inquiryType !== "consulting" ? (
+                <button type="button" className="public-btn" onClick={() => { try { sessionStorage.setItem("knit.sampleIntent", "1"); } catch {} navigate("/register"); }} data-testid="button-go-register">가입하고 샘플 자격 확인</button>
+              ) : <Link href="/login" className="public-btn" data-testid="button-go-home">처음으로</Link>}
+              <button type="button" className="public-btn secondary" onClick={() => { setForm(EMPTY); setUnregisteredName(false); setDone(false); }}>추가 문의하기</button>
             </div>
-          )}
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            {inquiryType !== "consulting" ? (
-              <Button
-                onClick={() => { try { sessionStorage.setItem("knit.sampleIntent", "1"); } catch {} navigate("/register"); }}
-                data-testid="button-go-register"
-              >
-                가입하고 무료 샘플 받기
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={() => navigate("/")} data-testid="button-go-home">처음으로</Button>
-            )}
-            <Button variant="ghost" onClick={() => { setForm(EMPTY); setDone(false); }}>
-              추가 문의하기
-            </Button>
           </div>
-        </Card>
-      ) : (
-        <Card className="w-full max-w-md p-7 sm:p-8">
-          <form onSubmit={submit} className="space-y-5">
-            <div className="space-y-2">
-              <Label className="text-xs">어떤 문의인가요? <span className="text-teal-600">*</span></Label>
-              <div className="grid grid-cols-1 gap-2">
-                {TYPE_OPTIONS.map((o) => {
-                  const active = inquiryType === o.value;
-                  return (
-                    <button
-                      key={o.value}
-                      type="button"
-                      onClick={() => setInquiryType(o.value)}
-                      aria-pressed={active}
-                      data-testid={`button-inq-type-${o.value}`}
-                      className={`rounded-md border px-4 py-3 text-left transition-colors break-keep ${
-                        active
-                          ? "border-teal-600 bg-teal-600/5 ring-1 ring-teal-600/30"
-                          : "border-border hover:bg-muted/50"
-                      }`}
-                    >
-                      <div className={`text-sm font-medium ${active ? "text-teal-700 dark:text-teal-400" : "text-foreground"}`}>
-                        {o.title}
-                      </div>
-                      <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{o.desc}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label className="text-xs">상호(업체명) <span className="text-teal-600">*</span></Label>
-                <Input value={form.businessName} onChange={(e) => set("businessName", e.target.value)} placeholder="예: 니트커피" data-testid="input-inq-business" />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">담당자명</Label>
-                <Input value={form.contactName} onChange={(e) => set("contactName", e.target.value)} placeholder="예: 홍길동" data-testid="input-inq-contact" />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">연락처 <span className="text-teal-600">*</span></Label>
-                <Input value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="예: 010-1234-5678" data-testid="input-inq-phone" />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">이메일</Label>
-                <Input value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="예: hello@cafe.com" data-testid="input-inq-email" />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">지역</Label>
-                <Input value={form.region} onChange={(e) => set("region", e.target.value)} placeholder="예: 서울 성수동" data-testid="input-inq-region" />
-              </div>
-              {showVolume && (
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label className="text-xs">예상 월 물량</Label>
-                  <Input value={form.volume} onChange={(e) => set("volume", e.target.value)} placeholder="예: 월 20kg 내외" data-testid="input-inq-volume" />
+        ) : (
+          <div className="public-form-card">
+            <form onSubmit={submit} aria-busy={loading}>
+              <fieldset>
+                <legend>어떤 문의인가요?</legend>
+                <div className="public-choice-grid">
+                  {TYPE_OPTIONS.map((o) => (
+                    <label key={o.value}>
+                      <input type="radio" name="inquiryType" value={o.value} checked={inquiryType === o.value} onChange={() => setInquiryType(o.value)} data-testid={`button-inq-type-${o.value}`} />
+                      <span><strong>{o.title}</strong><small>{o.desc}</small></span>
+                    </label>
+                  ))}
                 </div>
-              )}
-              {/* 스팸 봇 방지용 함정 칸 — 사람에게는 보이지 않는다. 값이 차 있으면 서버가 조용히 버린다. */}
-              <div className="absolute -left-[9999px] top-0 h-0 w-0 overflow-hidden" aria-hidden="true">
-                <label htmlFor="inq-website">Website</label>
-                <input id="inq-website" name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => set("website", e.target.value)} />
-              </div>
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label className="text-xs">문의 내용 <span className="text-teal-600">*</span></Label>
-                <Textarea value={form.message} onChange={(e) => set("message", e.target.value)} rows={5} placeholder={MESSAGE_PLACEHOLDER[inquiryType]} data-testid="textarea-inq-message" />
-              </div>
-            </div>
-            <Button type="submit" className="w-full" size="lg" disabled={loading} data-testid="button-submit-inquiry">
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              문의 보내기
-            </Button>
-          </form>
-        </Card>
-      )}
+              </fieldset>
 
-      <p className="mt-6 text-center text-xs text-muted-foreground">
-        <Link href="/login" className="inline-flex items-center gap-1 hover:text-foreground" data-testid="link-back-login">
-          <ArrowLeft className="h-3 w-3" /> 로그인으로 돌아가기
-        </Link>
-      </p>
-    </div>
+              <div className="public-form-grid public-form-block">
+                <div className="public-field span-all">
+                  <label htmlFor="inq-business">상호(업체명) <small>필수</small></label>
+                  <input id="inq-business" name="organization" maxLength={120} autoComplete="organization" value={form.businessName} onChange={e => set("businessName", e.target.value)} placeholder={unregisteredName ? "상호 미정" : "예: 니트커피"} disabled={unregisteredName} required={!unregisteredName} data-testid="input-inq-business" />
+                  <label className="public-check">
+                    <input type="checkbox" checked={unregisteredName} onChange={e => setUnregisteredName(e.target.checked)} />
+                    <span>아직 매장 이름이 정해지지 않았어요</span>
+                  </label>
+                </div>
+                <div className="public-field">
+                  <label htmlFor="inq-contact">담당자명 <small>선택</small></label>
+                  <input id="inq-contact" name="name" maxLength={80} autoComplete="name" value={form.contactName} onChange={e => set("contactName", e.target.value)} placeholder="예: 홍길동" data-testid="input-inq-contact" />
+                </div>
+                <div className="public-field">
+                  <label htmlFor="inq-phone">연락처 <small>필수</small></label>
+                  <input id="inq-phone" name="phone" maxLength={60} type="tel" autoComplete="tel" value={form.phone} onChange={e => set("phone", e.target.value)} placeholder="예: 010-1234-5678" required data-testid="input-inq-phone" />
+                </div>
+                <div className="public-field">
+                  <label htmlFor="inq-email">이메일 <small>선택</small></label>
+                  <input id="inq-email" name="email" maxLength={120} type="email" autoComplete="email" value={form.email} onChange={e => set("email", e.target.value)} placeholder="예: hello@cafe.com" data-testid="input-inq-email" />
+                </div>
+                <div className="public-field">
+                  <label htmlFor="inq-region">지역 <small>선택</small></label>
+                  <input id="inq-region" name="region" maxLength={120} value={form.region} onChange={e => set("region", e.target.value)} placeholder="예: 서울 성수동" data-testid="input-inq-region" />
+                </div>
+                {showVolume && (
+                  <div className="public-field span-all">
+                    <label htmlFor="inq-volume">예상 월 물량 <small>선택</small></label>
+                    <input id="inq-volume" name="volume" maxLength={120} value={form.volume} onChange={e => set("volume", e.target.value)} placeholder="예: 월 20kg 내외" data-testid="input-inq-volume" />
+                  </div>
+                )}
+                <div className="public-honeypot" aria-hidden="true">
+                  <label htmlFor="inq-website">Website</label>
+                  <input id="inq-website" name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={e => set("website", e.target.value)} />
+                </div>
+                <div className="public-field span-all">
+                  <label htmlFor="inq-message">문의 내용 <small>필수</small></label>
+                  <textarea id="inq-message" name="message" maxLength={3000} value={form.message} onChange={e => set("message", e.target.value)} rows={5} placeholder={MESSAGE_PLACEHOLDER[inquiryType]} required data-testid="textarea-inq-message" />
+                </div>
+              </div>
+              {error && <p className="public-error" role="alert">{error}</p>}
+              <button type="submit" className="public-btn full" disabled={loading} data-testid="button-submit-inquiry">
+                {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{loading ? "접수 중…" : "문의 보내기"}
+              </button>
+            </form>
+          </div>
+        )}
+        <Link href="/login" className="public-back" data-testid="link-back-login"><ArrowLeft size={15} aria-hidden="true" /> 도매 소개로 돌아가기</Link>
+      </div>
+    </main>
   );
 }

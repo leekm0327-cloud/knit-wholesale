@@ -3,6 +3,7 @@ import StaffSupplyPicker from "@/components/StaffSupplyPicker";
 import { appendSupplyText, type SupplySelection } from "@/lib/supply-catalog";
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useLocation } from 'wouter';
 import { StaffLayout, useStaff } from '@/components/StaffLayout';
 import StaffQueryError from '@/components/StaffQueryError';
 import StaffBeanStock from '@/components/StaffBeanStock';
@@ -38,7 +39,11 @@ function SupplyBoard({ me }: {
     };
 }) {
     const { toast } = useToast();
-    const [tab, setTab] = useState('ordered'), [month, setMonth] = useState(today().slice(0, 7)), [filter, setFilter] = useState(''), [search, setSearch] = useState(''), [busy, setBusy] = useState(false);
+    const [location, navigate] = useLocation();
+    const area = location.endsWith('/stock') ? 'stock' : location.endsWith('/bean-orders') ? 'bean-orders' : 'ordered';
+    const [supplyTab, setSupplyTab] = useState('ordered');
+    const tab = area === 'ordered' ? supplyTab : area;
+    const [month, setMonth] = useState(today().slice(0, 7)), [filter, setFilter] = useState(''), [search, setSearch] = useState(''), [busy, setBusy] = useState(false);
     const draftKey = `knit.supplyDraft:${me.id}`;
     const [form, setForm] = useState<Form | null>(() => { try {
         const v = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
@@ -56,9 +61,9 @@ function SupplyBoard({ me }: {
     catch { } }, [form, draftKey]);
     useEffect(() => { if (!form)
         return; const guard = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard); }, [!!form]);
-    const q = useQuery<SupplyRecord[]>({ queryKey: ['supply-board', month], queryFn: async () => { const res = await apiRequest('GET', `/api/staff/supply-board?month=${month}`); return res.json(); } });
-    const v = useQuery<SupplyVendor[]>({ queryKey: ['/api/staff/supply-vendors'] });
-    const t = useQuery<SupplyTemplate[]>({ queryKey: ['/api/staff/supply-templates'] });
+    const q = useQuery<SupplyRecord[]>({ queryKey: ['supply-board', month], enabled: area === 'ordered', queryFn: async () => { const res = await apiRequest('GET', `/api/staff/supply-board?month=${month}`); return res.json(); } });
+    const v = useQuery<SupplyVendor[]>({ queryKey: ['/api/staff/supply-vendors'], enabled: area === 'ordered' });
+    const t = useQuery<SupplyTemplate[]>({ queryKey: ['/api/staff/supply-templates'], enabled: area === 'ordered' });
     const invalidate = () => { queryClient.invalidateQueries({ queryKey: ['supply-board'] }); queryClient.invalidateQueries({ queryKey: ['/api/staff/supply-orders'] }); };
     function close() { if (!busy && confirm('작성 중인 내용을 닫을까요? 저장하지 않은 입력은 지워집니다.'))
         setForm(null); }
@@ -103,10 +108,10 @@ function SupplyBoard({ me }: {
     const paid = shown.filter(r => !['needed', 'cancelled', 'refunded'].includes(r.status));
     const update = (patch: Partial<Form>) => setForm(f => f ? { ...f, ...patch } : f);
     return <>
- <div className="s-seg mb-3">{[['ordered', '발주 관리'], ['stock', '원두 재고'], ['bean-orders','매장 원두 주문']].map(([id, label]) => <button key={id} className={(tab === 'stock' || tab === 'bean-orders' ? tab : 'ordered') === id ? 'on' : ''} disabled={busy} onClick={() => { if (form && id !== 'ordered') {
+ <div className="s-seg mb-3" role="group" aria-label="발주 및 재고 메뉴">{[['ordered', '발주 관리'], ['stock', '원두 재고'], ['bean-orders','매장 원두 주문']].map(([id, label]) => <button key={id} aria-pressed={area === id} className={area === id ? 'on' : ''} disabled={busy} onClick={() => { if (form && id !== 'ordered') {
         toast({ title: '작성 중인 기록을 먼저 저장하거나 닫아주세요.' });
         return;
-    } setTab(id); }}>{label}</button>)}</div>
+    } navigate(id === 'ordered' ? '/staff/supply' : '/staff/supply/' + id); }}>{label}</button>)}</div>
  {tab === 'bean-orders' ? <StaffBeanOrders staffId={me.id} /> : tab === 'stock' ? <StaffBeanStock /> : <>
  {!form ? <div className="grid grid-cols-2 gap-2 mb-3"><button className="s-pill" onClick={() => start(empty())}>결제한 발주 기록</button><button className="s-pill line" onClick={() => start(empty('needed'))}>발주 필요 추가</button></div> : <div className="s-card" data-testid="supply-form"><div className="flex justify-between items-center mb-4"><h2 className="text-base font-semibold">{form.convert ? '발주 완료 기록' : form.id ? '기록 수정' : form.status === 'needed' ? '발주할 것 남기기' : '결제한 발주 기록'}</h2><button className="s-pill line" onClick={close} disabled={busy}>닫기</button></div>
  <fieldset disabled={busy} className="space-y-4">
@@ -120,7 +125,7 @@ function SupplyBoard({ me }: {
  <details open={!!form.destination || !!form.expectedDate || !!form.link || !!form.note}><summary className="text-sm cursor-pointer min-h-9">배송지 · 구매 링크 · 메모 (선택)</summary><div className="space-y-3 mt-2"><div><label className="s-label">배송지</label><input className="s-input" maxLength={100} value={form.destination} onChange={e => update({ destination: e.target.value })} placeholder="예: 매장 / 아뜰리에"/></div><div><label className="s-label">도착 예정일</label><input className="s-input" type="date" value={form.expectedDate} onChange={e => update({ expectedDate: e.target.value })}/></div><div><label className="s-label">구매 링크</label><input className="s-input" type="url" value={form.link} onChange={e => update({ link: e.target.value })} placeholder="https://"/></div><div><label className="s-label">규격 · 전달사항</label><textarea className="s-input" rows={2} maxLength={1000} value={form.note} onChange={e => update({ note: e.target.value })}/></div></div></details>
  <button className="s-pill wide" onClick={save}>{busy ? '저장 중…' : '저장'}</button><p className="text-xs" style={{ color: 'var(--s-muted)' }}>저장 전에는 다른 직원에게 보이지 않아요.</p>
  </fieldset></div>}
- <div className="s-seg mt-4">{[['needed', '발주 필요'], ['ordered', '입고 대기'], ['all', '전체 기록']].map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}{id !== 'all' && !q.isLoading && !q.isError ? ` ${all.filter(r => id === 'needed' ? r.status === 'needed' : active(r)).length}` : ''}</button>)}</div>
+ <div className="s-seg mt-4">{[['needed', '발주 필요'], ['ordered', '입고 대기'], ['all', '전체 기록']].map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => setSupplyTab(id)}>{label}{id !== 'all' && !q.isLoading && !q.isError ? ` ${all.filter(r => id === 'needed' ? r.status === 'needed' : active(r)).length}` : ''}</button>)}</div>
  <div className="s-card mt-3 space-y-2">{tab === 'all' && <div><label className="s-label" htmlFor="supply-month">조회 월</label><input id="supply-month" className="s-input" type="month" value={month} onChange={e => { if (e.target.value)
             setMonth(e.target.value); }}/></div>}<div className="grid grid-cols-2 gap-2"><input className="s-input" aria-label="발주 검색" placeholder="품목 · 작성자 검색" value={search} onChange={e => setSearch(e.target.value)}/><select className="s-input" aria-label="구입처 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">모든 구입처</option>{Array.from(new Set(all.map(r => r.vendor).filter(Boolean))).sort().map(x => <option key={x}>{x}</option>)}</select></div></div>
  {q.isError ? <StaffQueryError retry={q.refetch}/> : q.isLoading ? <p className="s-empty">기록을 불러오는 중…</p> : <>

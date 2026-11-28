@@ -58,7 +58,7 @@ export default function BankQuickActions({ row, live, customers, categories, onC
         {busy ? '처리 중…' : `${live ? '' : '테스트 '}${expense ? '비용' : '수금'} 반영`}
       </button>
     </div>}
-    {recommended && <p className="bank-customer-hint">추천 · {recommended.name} <span>(이전 수금 {recommended.count}건)</span></p>}
+    {recommended && <p className="bank-customer-hint">추천 · {recommended.name} <span>같은 조회 계좌·적요의 이전 수금 {recommended.count}건. 현재 입금 금액과 용도는 직접 확인해 주세요.</span></p>}
     {suggestion?.kind === 'ambiguous' && <p className="bank-customer-hint is-ambiguous">이전 연결이 서로 달라요. 거래처를 직접 선택해 주세요.</p>}
     <div className="bank-quick-tools">
       {!row.posted && singleDirection && (!expense || allowed) && <details className="bank-quick-options">

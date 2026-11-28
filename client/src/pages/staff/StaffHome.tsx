@@ -11,7 +11,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errMsg } from "@/lib/format";
 import { type StaffHome as StaffHomeData } from "@shared/schema";
-import { LogIn, LogOut, Loader2, ChevronRight, AlertCircle, Check } from "lucide-react";
+import { LogIn, LogOut, Loader2, ChevronRight, AlertCircle, Check, Package, ShoppingBasket } from "lucide-react";
 
 function hhmm(ts: number | null | undefined): string {
   if (!ts) return "--:--";
@@ -268,6 +268,20 @@ export default function StaffHome() {
           </span>
         </button>
       </div>
+
+      <section aria-labelledby="staff-stock-shortcuts">
+        <h2 className="s-sect" id="staff-stock-shortcuts">매장 원두</h2>
+        <div className="staff-stock-shortcuts">
+          <button type="button" className="s-card" onClick={() => navigate("/staff/supply/stock")} data-testid="link-bean-stock">
+            <Package aria-hidden="true" size={18} />
+            <strong>재고 기록</strong><small>남은 원두 수량 입력</small>
+          </button>
+          <button type="button" className="s-card" onClick={() => navigate("/staff/supply/bean-orders")} data-testid="link-bean-orders">
+            <ShoppingBasket aria-hidden="true" size={18} />
+            <strong>매장 원두 주문</strong><small>요청 보내기·진행 확인</small>
+          </button>
+        </div>
+      </section>
 
       {/* 공지 */}
       <div className="s-sect flex items-baseline justify-between">

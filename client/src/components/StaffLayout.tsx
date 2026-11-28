@@ -93,7 +93,7 @@ export function StaffLayout({
   }
 
   return (
-    <div className="staff-ui min-h-screen pb-24">
+    <div className="staff-ui min-h-screen staff-safe-bottom">
       <div className="mx-auto max-w-xl">
         {/* 헤더 — 선 없이 여백으로만 구분 */}
         <header className="flex items-start justify-between px-4 pb-1 pt-5">
@@ -105,7 +105,7 @@ export function StaffLayout({
           </div>
           <button
             onClick={() => navigate("/staff/me")}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
             style={{ background: "var(--s-surface)", boxShadow: "0 1px 3px rgba(0,0,0,.05)" }}
             data-testid="button-open-profile"
             aria-label="내 정보"
@@ -147,7 +147,7 @@ export function StaffLayout({
                     style={active ? { background: "var(--s-accent-soft)" } : undefined}
                     data-testid={`more-staff-${m.label}`}
                   >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--s-bg)" }}>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--s-bg)" }}>
                       <Icon className="h-4 w-4" strokeWidth={1.6} />
                     </span>
                     <span className="min-w-0">
@@ -170,7 +170,7 @@ export function StaffLayout({
                 style={{ borderTop: "1px solid var(--s-hair)", borderRadius: 0 }}
                 data-testid="more-staff-logout"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--s-bg)" }}>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--s-bg)" }}>
                   <LogOut className="h-4 w-4" strokeWidth={1.6} />
                 </span>
                 <span className="text-[14px]" style={{ color: "var(--s-muted)" }}>로그아웃</span>
@@ -181,7 +181,7 @@ export function StaffLayout({
       )}
 
       {/* 하단 알약 내비 — 4개 + 더보기 */}
-      <nav className="s-navwrap">
+      <nav className="s-navwrap" aria-label="직원 메뉴">
         <div className="s-nav" style={{ gridTemplateColumns: `repeat(${TABS.length + 1}, 1fr)` }}>
           {TABS.map((t) => {
             const active = location === t.href;
@@ -190,6 +190,7 @@ export function StaffLayout({
               <button
                 key={t.href}
                 onClick={() => { setMoreOpen(false); navigate(t.href); }}
+                aria-current={active ? "page" : undefined}
                 className={active ? "on" : ""}
                 data-testid={`tab-staff-${t.label}`}
               >
@@ -200,7 +201,8 @@ export function StaffLayout({
           })}
           <button
             onClick={() => setMoreOpen((v) => !v)}
-            className={moreOpen || MORE_PATHS.has(location) ? "on" : ""}
+            aria-expanded={moreOpen}
+            className={moreOpen || MORE_PATHS.has(location) || location.startsWith("/staff/supply/") ? "on" : ""}
             data-testid="tab-staff-more"
           >
             <MoreHorizontal className="h-4 w-4" strokeWidth={moreOpen ? 2 : 1.6} />

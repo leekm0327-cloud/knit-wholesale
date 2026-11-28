@@ -1,6 +1,8 @@
 import { OrderPurchaseCheck } from "@/components/OrderPurchaseCheck";
 import {OrderProgressSummary} from '@/components/OrderProgressSummary';
-import { useState, useEffect } from "react";
+import { adminOrderReviewKey, adminOrderState, orderConfirmDescription, orderItems, orderShop, orderViewHref, readOrderView } from "@/lib/admin-order-view";
+import "./admin-order-ux.css";
+import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -48,7 +50,7 @@ export default function AdminOrderDetail() {
   const { toast } = useToast();
   const id = params?.id;
 
-  const { data: order, isLoading } = useQuery<Order & { dispatch?: DispatchSummary | null; shipping?: Shipping | null }>({
+  const { data: order, isLoading, isError, refetch } = useQuery<Order & { dispatch?: DispatchSummary | null; shipping?: Shipping | null }>({
     queryKey: ["/api/orders", id],
     enabled: !!id,
     staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always',
@@ -58,6 +60,11 @@ export default function AdminOrderDetail() {
   const [adminMemo, setAdminMemo] = useState("");
   const [ecountDate, setEcountDate] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmStatus, setConfirmStatus] = useState<Order|null>(null);
+  const [checkingStatus,setCheckingStatus]=useState(false);
+  const checkStatusLock=useRef(false);
+  const savingLock = useRef(false);
+  const [returnList] = useState(() => new URLSearchParams(window.location.search).get("fromOrderList") === "1" ? orderViewHref(readOrderView(window.location.search)) : null);
   const [editing, setEditing] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -123,17 +130,23 @@ export default function AdminOrderDetail() {
     }
   }, [order]);
 
-  async function patch(body: any, msg: string) {
+  async function patch(body: any, msg: string): Promise<void> {
+    if (savingLock.current) return;
+    savingLock.current = true;
     setSaving(true);
     try {
-      await apiRequest("PATCH", `/api/admin/orders/${id}`, body);
+      const response = await apiRequest("PATCH", `/api/admin/orders/${id}`, body);
+      const updated: Order = await response.json();
       queryClient.invalidateQueries({ queryKey: ["/api/orders", id] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/orders"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
-      toast({ title: msg });
+      if (body.status) void queryClient.invalidateQueries({ queryKey: ["/api/admin/operations/tasks"] });
+      toast({ title: msg, description: body.status === "pending" ? "이미 등록되거나 발송된 내역은 그대로입니다." : body.status === "done" && !body.skipAutoPurchase ? updated.autoPurchaseId ? "공장 발주 기록이 연결되어 있습니다." : "연결된 공장 발주가 없습니다. 아래에서 발주 대상을 확인하세요." : undefined });
     } catch (err: any) {
-      toast({ title: "저장 실패", description: errMsg(err), variant: "destructive" });
+      toast({ title: "저장 결과를 확인하지 못했습니다.", description: errMsg(err), variant: "destructive" });
+      if (body.status) void refetch();
     } finally {
+      savingLock.current = false;
       setSaving(false);
     }
   }
@@ -143,22 +156,41 @@ export default function AdminOrderDetail() {
       <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
           <button
-            onClick={() => navigate("/admin")}
+            onClick={() => returnList ? window.location.assign(returnList) : navigate("/admin")}
             className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
             data-testid="link-back-dashboard"
           >
-            <ArrowLeft className="h-4 w-4" /> 대시보드
+            <ArrowLeft className="h-4 w-4" /> {returnList ? "이전 주문 목록" : "운영 홈"}
           </button>
           <Button variant="outline" onClick={() => window.print()} data-testid="button-print">
             <Printer className="mr-1.5 h-4 w-4" /> 거래명세서 인쇄/PDF
           </Button>
         </div>
 
-        {isLoading || !order ? (
+        {isError ? <div className="p-5" role="alert">주문을 불러오지 못했습니다. <Button variant="outline" onClick={() => refetch()}>다시 시도</Button></div> : isLoading || !order ? (
           <Skeleton className="h-[600px] w-full rounded-none" />
         ) : (
           <>
             <OrderProgressSummary key={order.id} order={order}/>
+            <AlertDialog open={!!confirmStatus} onOpenChange={open => { if (!open && !savingLock.current && !checkStatusLock.current) setConfirmStatus(null); }}>
+              {confirmStatus&&<AlertDialogContent className="admin-order-confirm" onCloseAutoFocus={e=>{e.preventDefault();document.querySelector<HTMLButtonElement>('[data-testid="button-toggle-status"]')?.focus();}}>
+                <AlertDialogHeader><AlertDialogTitle>{confirmStatus.status === "pending" ? "이 주문의 접수를 확정할까요?" : "접수 확정을 되돌릴까요?"}</AlertDialogTitle><AlertDialogDescription>{orderConfirmDescription(confirmStatus,autoPurchase)}</AlertDialogDescription></AlertDialogHeader>
+                <div className="admin-order-receipt"><strong>{orderShop(confirmStatus) || "거래처 정보 없음"}</strong><span>{confirmStatus.orderNo}</span><ul>{orderItems(confirmStatus).map((item,index)=><li key={index}>{item.name} <b>× {item.qty}</b></li>)}</ul>{confirmStatus.note && <p>거래처 요청: {confirmStatus.note}</p>}{confirmStatus.quickRequest===1&&<p>퀵 배송 요청</p>}{confirmStatus.desiredDate&&<p>희망 납품일 {confirmStatus.desiredDate}</p>}</div>
+                <AlertDialogFooter><AlertDialogCancel disabled={saving||checkingStatus}>닫기</AlertDialogCancel><Button disabled={saving||checkingStatus} onClick={async () => {
+                  if(checkStatusLock.current||savingLock.current)return;
+                  checkStatusLock.current=true;setCheckingStatus(true);
+                  try {
+                    const refreshed=await refetch();
+                    if(refreshed.isError||!refreshed.data||adminOrderReviewKey(refreshed.data)!==adminOrderReviewKey(confirmStatus)){
+                      toast({variant:"destructive",title:refreshed.isError?"최신 주문을 확인하지 못했습니다.":"주문 검토 내용이 바뀌었습니다.",description:"품목과 상태를 다시 검토해 주세요."});
+                      return;
+                    }
+                    const confirming=confirmStatus.status==="pending";
+                    await patch(confirming ? { status: "done", skipAutoPurchase: !autoPurchase } : { status: "pending" }, confirming ? "주문 접수를 확정했습니다." : "주문을 확정 대기로 돌렸습니다.");
+                  } finally {checkStatusLock.current=false;setCheckingStatus(false);setConfirmStatus(null);}
+                }}>{saving||checkingStatus ? "확인 중…" : confirmStatus.status === "pending" ? "주문 접수 확정" : "확정 되돌리기"}</Button></AlertDialogFooter>
+              </AlertDialogContent>}
+            </AlertDialog>
             <OrderPurchaseCheck orderId={order.id} version={JSON.stringify([order.items,(order as any).ecountDate,order.status])}/>
             {/* 관리 패널 */}
             <Card id="order-management" tabIndex={-1} className="no-print mb-6 scroll-mt-4 p-5">
@@ -183,9 +215,9 @@ export default function AdminOrderDetail() {
                   {order.status === "cancelled" ? (
                     <Badge className="bg-gray-200 text-gray-500 hover:bg-gray-200">취소됨</Badge>
                   ) : order.status === "done" ? (
-                    <Badge variant="secondary">처리완료</Badge>
+                    <Badge variant="secondary">{adminOrderState(order)}</Badge>
                   ) : (
-                    <Badge className="bg-destructive text-destructive-foreground hover:bg-destructive">미처리</Badge>
+                    <Badge className="bg-destructive text-destructive-foreground hover:bg-destructive">{adminOrderState(order)}</Badge>
                   )}
                 </div>
               </div>
@@ -193,24 +225,14 @@ export default function AdminOrderDetail() {
               <div className="mb-4 flex flex-wrap gap-2">
                 <Button
                   variant={order.status === "pending" ? "default" : "outline"}
-                  onClick={async () => {
-                    const goingToDone = order.status === "pending";
-                    await patch(
-                      goingToDone
-                        ? { status: "done", skipAutoPurchase: !autoPurchase }
-                        : { status: "pending" },
-                      "상태 변경됨",
-                    );
-                    // #4 처리완료로 변경 시 카카오톡 발주 형식 자동 복사
-                    if (goingToDone) await copyKakao(order, { silent: true });
-                  }}
+                  onClick={() => setConfirmStatus(order)}
                   disabled={saving || order.status === "cancelled"}
                   data-testid="button-toggle-status"
                 >
                   {order.status === "pending" ? (
-                    <><CheckCircle2 className="mr-1.5 h-4 w-4" /> 처리완료로 변경</>
+                    <><CheckCircle2 className="mr-1.5 h-4 w-4" /> 주문 접수 확정</>
                   ) : (
-                    <><RotateCcw className="mr-1.5 h-4 w-4" /> 미처리로 되돌리기</>
+                    <><RotateCcw className="mr-1.5 h-4 w-4" /> 접수 확정 되돌리기</>
                   )}
                 </Button>
                 {/* #4 카톡 발주 형식 수동 복사 */}
@@ -240,7 +262,7 @@ export default function AdminOrderDetail() {
                 </Button>
               </div>
 
-              {/* A-3: 처리완료 처리 시 공장 자동발주 옵션 (미처리 주문에만 노출) */}
+              {/* A-3: 접수 확정 시 공장 자동발주 시도 옵션 (미처리 주문에만 노출) */}
               {order.status === "pending" && (
                 <div className="mb-4 space-y-1">
                   <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-foreground">
@@ -251,10 +273,10 @@ export default function AdminOrderDetail() {
                       className="h-4 w-4 accent-foreground"
                       data-testid="checkbox-auto-purchase"
                     />
-                    처리완료 처리 시 공장 자동발주
+                    접수 확정 시 공장 자동발주 시도
                   </label>
                   <p className="pl-6 text-[11px] leading-relaxed text-muted-foreground">
-                    체크 시 이 주문의 원두 품목이 대표 공급처(클라리멘토)에 자동으로 발주 등록되어 공장 채무에 반영됩니다.
+                    조건이 맞는 원두 품목만 대표 공급처(클라리멘토) 발주 기록에 자동 등록됩니다. 실제 인계나 알림 수신 여부와는 별개입니다.
                   </p>
                 </div>
               )}
@@ -347,7 +369,7 @@ export default function AdminOrderDetail() {
           <AlertDialogHeader>
             <AlertDialogTitle>주문을 취소하시겠습니까?</AlertDialogTitle>
             <AlertDialogDescription>
-              취소된 주문은 회색으로 표시되며 되돌릴 수 없습니다.
+              이 주문을 취소하면 되돌릴 수 없습니다. 확정된 공장 발주, 등록된 송장, 발송된 안내는 별도로 확인해 주세요.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

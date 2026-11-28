@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {apiRequest} from '@/lib/queryClient';
 import StaffQueryError from '@/components/StaffQueryError';
@@ -6,8 +6,14 @@ import StaffQueryError from '@/components/StaffQueryError';
 const endpoint='/api/staff/bean-orders';
 type Item={productId:number;qty:number};
 type Product={id:number;name:string;minQty:number};
-type Result={configured:boolean;products:Product[];recent:{orderNo:string;status:string;createdAt:number}[]};
-const statusLabels:Record<string,string>={pending:'확인 대기',done:'처리완료',cancelled:'취소'};
+type Result={configured:boolean;products:Product[];recent:{orderNo:string;status:string;createdAt:number;stage?:string}[]};
+const statusLabels:Record<string,string>={
+  awaiting_approval:'관리자 확인 대기',pending:'관리자 확인 대기',
+  approved:'관리자 확인 완료',done:'관리자 확인 완료',
+  partial_registered:'일부 출고 등록',shipping_registered:'출고 정보 등록',
+  shipping_review:'출고 정보 확인 중',cancelled:'취소됨',
+};
+const koreaDate=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 
 type Pending={requestId:string;items:Item[]};
 function restored(key:string):Pending|null{
@@ -20,6 +26,11 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
   const [amounts,setAmounts]=useState<Record<number,string>>(()=>Object.fromEntries((initialPending?.items??[]).map(i=>[i.productId,String(i.qty)])));
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [awaitingRetry,setAwaitingRetry]=useState(!!initialPending);
+  const [review,setReview]=useState(false);
+  const reviewHeading=useRef<HTMLHeadingElement>(null);
+  const reviewTrigger=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{if(review) reviewHeading.current?.focus();},[review]);
+  const editReview=()=>{setReview(false);requestAnimationFrame(()=>reviewTrigger.current?.focus());};
   const lock=useRef(false);
   const pending=useRef<Pending|null>(initialPending);
   const clearPending=()=>{pending.current=null;setAwaitingRetry(false);try{sessionStorage.removeItem(retryKey);}catch{/* unavailable */}};
@@ -34,15 +45,15 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
   const qty=items.reduce((sum,item)=>sum+item.qty,0);
   async function send(){
     if(lock.current||(!pending.current&&(!valid||qty<5||!q.data?.configured)))return;
-    if(!pending.current&&!window.confirm('매장 원두 주문을 접수할까요? 일반 도매 주문처럼 관리자가 확인한 뒤 처리합니다.'))return;
+    if(!pending.current&&!review){setReview(true);return;}
     lock.current=true;
-    setBusy(true);setError('');setNotice('');
+    setReview(false);setBusy(true);setError('');setNotice('');
     try{
       pending.current??={requestId:crypto.randomUUID(),items};
       try{sessionStorage.setItem(retryKey,JSON.stringify(pending.current));}catch{/* unavailable */}
       const r=await apiRequest('POST',endpoint,pending.current);
       const order=await r.json();
-      clearPending();setAmounts({});setNotice(order.orderNo+' 주문이 접수되었습니다. 관리자 확인 대기 중입니다.');
+      clearPending();setAmounts({});setNotice(order.orderNo+' 요청을 접수했어요. 아래 최근 요청에서 진행 상태를 확인할 수 있어요.');
       void q.refetch();
     }catch(e){
       const msg=e instanceof Error?e.message:'주문 결과를 확인하지 못했습니다.';
@@ -64,16 +75,21 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
       {available.map(p=><div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center py-2 border-b border-[var(--s-hair)]">
         <label htmlFor={`bean-order-qty-${p.id}`}>{p.name}{p.minQty>1&&<small className="block">최소 {p.minQty}개</small>}</label>
         <div className="flex items-center gap-1">
-          <button className="s-pill line !px-0 w-10 h-11" type="button" aria-label={p.name+' 수량 줄이기'} onClick={()=>adjust(p.id,-1)} disabled={busy||awaitingRetry||!(Number(amounts[p.id])>0)}>−</button>
-          <input id={`bean-order-qty-${p.id}`} className="s-input !px-1 w-[50px] h-11 text-center" type="number" min={0} max={1000} step={1} inputMode="numeric" aria-label={p.name+' 수량'} placeholder="0" value={amounts[p.id]??''} disabled={busy||awaitingRetry} onChange={e=>{const value=e.target.value;setAmounts(old=>({...old,[p.id]:value}));}}/>
-          <button className="s-pill line !px-0 w-10 h-11" type="button" aria-label={p.name+' 수량 늘리기'} onClick={()=>adjust(p.id,1)} disabled={busy||awaitingRetry||Number(amounts[p.id])>=1000}>+</button>
+          <button className="s-pill line !px-0 w-11 h-11" type="button" aria-label={p.name+' 수량 줄이기'} onClick={()=>adjust(p.id,-1)} disabled={busy||review||awaitingRetry||!(Number(amounts[p.id])>0)}>−</button>
+          <input id={`bean-order-qty-${p.id}`} className="s-input !px-1 !w-[50px] min-w-0 h-11 text-center" type="number" min={0} max={1000} step={1} inputMode="numeric" aria-label={p.name+' 수량'} placeholder="0" value={amounts[p.id]??''} disabled={busy||review||awaitingRetry} onChange={e=>{const value=e.target.value;setAmounts(old=>({...old,[p.id]:value}));}}/>
+          <button className="s-pill line !px-0 w-11 h-11" type="button" aria-label={p.name+' 수량 늘리기'} onClick={()=>adjust(p.id,1)} disabled={busy||review||awaitingRetry||Number(amounts[p.id])>=1000}>+</button>
         </div>
       </div>)}
-      <div className="flex items-center justify-between my-3" aria-live="polite"><strong>합계 {Number.isFinite(qty)?qty:0}개</strong><small>{qty>=5&&valid?'주문 가능':'합계 5개와 품목별 최소 수량을 확인해 주세요.'}</small></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 my-3" aria-live="polite"><strong>합계 {Number.isFinite(qty)?qty:0}개</strong><small>{qty>=5&&valid?'주문 가능':'합계 5개와 품목별 최소 수량을 확인해 주세요.'}</small></div>
       {error&&<p role="alert" className="text-sm my-2">{error}</p>}
       {notice&&<p role="status" className="text-sm my-2">{notice}</p>}
-      <button className="s-pill" type="submit" disabled={busy||(!awaitingRetry&&(!valid||qty<5))}>{busy?'접수 중…':awaitingRetry?'같은 주문 다시 확인':`주문 접수 (${qty}개)`}</button>
+      {review ? <section aria-labelledby="staff-bean-review" className="mb-3 rounded-xl border p-3">
+        <h3 ref={reviewHeading} className="font-semibold" id="staff-bean-review" tabIndex={-1}>관리자에게 보낼 요청</h3>
+        <ul className="my-2 text-sm">{items.map(i=><li key={i.productId}>{available.find(p=>p.id===i.productId)?.name} · <strong>{i.qty}개</strong></li>)}</ul>
+        <p className="text-sm mb-3">요청을 보낸 뒤 관리자가 확인해야 출고 절차가 진행돼요.</p>
+        <div className="flex flex-wrap gap-2"><button className="s-pill line" type="button" onClick={editReview}>수량 수정</button><button className="s-pill" type="submit">요청 보내기</button></div>
+      </section> : <button ref={reviewTrigger} className="s-pill w-full" type="submit" disabled={busy||(!awaitingRetry&&(!valid||qty<5))}>{busy?'접수 중…':awaitingRetry?'같은 요청 결과 확인':`관리자에게 요청 (${qty}개)`}</button>}
     </form>}
-    {!!q.data?.recent.length&&<div className="mt-4"><h3 className="font-semibold">내 최근 원두 주문</h3><ul>{q.data.recent.map(o=><li key={o.orderNo} className="text-sm">{o.orderNo} · {statusLabels[o.status]??o.status}</li>)}</ul></div>}
+    {!!q.data?.recent.length&&<div className="mt-4"><h3 className="font-semibold">내 최근 원두 요청</h3><ul className="staff-bean-history">{q.data.recent.map(o=><li key={o.orderNo} className="text-sm"><span className="tabular-nums">{o.orderNo}<time dateTime={new Date(o.createdAt).toISOString()}>{koreaDate.format(o.createdAt)}</time></span><strong>{statusLabels[o.stage??o.status]??'관리자 확인 필요'}</strong></li>)}</ul><p className="s-label mt-2">출고 정보 등록은 택배 집하나 매장 입고 확인과 달라요.</p></div>}
   </section>;
 }

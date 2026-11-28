@@ -18,7 +18,7 @@ export default function InvoicePage() {
   });
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background partner-editorial partner-invoice">
       <div className="no-print">
         <AppHeader />
       </div>

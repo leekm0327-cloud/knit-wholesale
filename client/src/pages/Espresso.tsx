@@ -1,35 +1,21 @@
 import { Link } from "wouter";
 import { StackedLogo } from "@/components/Logo";
 import { EspressoLogCharts } from "@/components/EspressoLogCharts";
+import "./landing.css";
 
 export default function Espresso() {
   return (
-    <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-3xl px-5 py-12 sm:px-6 sm:py-16">
-        <div className="mb-10 flex flex-col items-center text-center">
-          <StackedLogo />
-          <p className="eyebrow mt-6">Espresso Extraction Log</p>
-          <h1 className="font-display mt-3 break-keep text-3xl font-semibold tracking-tight text-foreground">
-            에스프레소 추출 가이드
-          </h1>
-          <p className="mt-3 max-w-lg break-keep text-[15px] leading-relaxed text-muted-foreground">
-            니트커피는 매 세팅마다 추출 데이터를 기록하고 관리합니다.
-            실제 매장에서 쌓인 추출 기록을 집계해 보여드립니다.
-          </p>
-        </div>
-
+    <main className="knit-public">
+      <div className="public-form-wrap wide">
+        <header className="public-form-heading">
+          <StackedLogo size={64} />
+          <p className="public-kicker">KNIT COFFEE / FROM THE BAR</p>
+          <h1>매장에서 쌓은 에스프레소 추출 기록</h1>
+          <p>니트커피 바리스타가 세팅마다 측정한 추출 기록을 모아 보여드립니다. 매장 환경에 맞는 레시피를 고민할 때 참고하세요.</p>
+        </header>
         <EspressoLogCharts />
-
-        <div className="mt-12 border-t border-border pt-8 text-center">
-          <Link
-            href="/login"
-            className="text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-            data-testid="link-back-login"
-          >
-            로그인 / 주문하러 가기
-          </Link>
-        </div>
+        <Link href="/login" className="public-back" data-testid="link-back-login">← 도매 소개 및 거래처 로그인</Link>
       </div>
-    </div>
+    </main>
   );
 }

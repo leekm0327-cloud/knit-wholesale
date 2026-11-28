@@ -1,6 +1,6 @@
 import { productDetailKind } from "@shared/product-detail-kind";
 import "./catalog.css";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { AppHeader } from "@/components/AppHeader";
@@ -11,11 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useCart } from "@/lib/cart";
+import { useAuth } from "@/lib/auth";
 import { won } from "@/lib/format";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Product, Order } from "@shared/schema";
 import { reorderItems, lastRealOrder, summarizeItems } from "@/lib/reorder";
-import { Plus, Minus, ShoppingCart, Star, ChevronDown, RotateCcw } from "lucide-react";
+import { Plus, Minus, Star, ChevronDown } from "lucide-react";
 import { fmtDate } from "@/lib/format";
 
 // ③ 소식 카드 요약 타입
@@ -134,7 +135,12 @@ function getCoffeeInfo(product: Product): {
 }
 
 export default function Catalog() {
-  const { data: products, isLoading, isError, refetch } = useQuery<Product[]>({ queryKey: ["/api/products"] });
+  const { user } = useAuth();
+  return <CatalogDesk key={user?.id ?? "no-user"} />;
+}
+
+function CatalogDesk() {
+  const { data: products, isLoading, isError, isFetching, refetch } = useQuery<Product[]>({ queryKey: ["/api/products"], staleTime: 0 });
   // 카테고리(순서·표시 여부)는 관리자 설정을 따른다.
   const { data: categoryRows } = useQuery<any[]>({ queryKey: ["/api/product-categories"] });
   const CATEGORY_ORDER = useMemo(() => {
@@ -148,29 +154,39 @@ export default function Catalog() {
   const { data: newsList } = useQuery<NewsSummary[]>({ queryKey: ["/api/news"] });
   const topNews = (newsList ?? []).slice(0, 4);
   const [qtyMap, setQtyMap] = useState<Record<number, number>>({});
-  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
-  const { add, items: cartItems } = useCart();
+  const [mode, setMode] = useState<"frequent" | "all" | null>(null);
+  const [search, setSearch] = useState("");
+  const [replaceArmed, setReplaceArmed] = useState(false);
+  const advancing = useRef(false);
+  const { add, items: cartItems, setReorderNotice, supplyAmount: cartSupply } = useCart();
   const { toast } = useToast();
   const [, navigate] = useLocation();
   // 지난 주문 그대로 담기 — 매주 같은 걸 시키는 도매 특성상 가장 빠른 발주 경로
   const { data: myOrders } = useQuery<Order[]>({ queryKey: ["/api/orders/mine"] });
   const lastOrder = useMemo(() => lastRealOrder(myOrders), [myOrders]);
+  const [reorderError, setReorderError] = useState("");
+  const [draftNotice, setDraftNotice] = useState<ReturnType<typeof useCart>["reorderNotice"]>(null);
+  const frequentIds = useMemo(() => {
+    const ids = new Set<number>();
+    const recent = (myOrders ?? []).filter(o => lastRealOrder([o])).sort((a,b)=>b.createdAt-a.createdAt).slice(0, 6);
+    for (const o of recent) reorderItems(o, products, p => ids.add(p.productId));
+    for (const p of products ?? []) if ((p as Product & {isFavorite?: boolean}).isFavorite && p.available !== 0 && p.hidden !== 1) ids.add(p.id);
+    return ids;
+  }, [myOrders, products]);
+  const activeMode = mode ?? (frequentIds.size ? "frequent" : "all");
   function reorderLast() {
-    if (!lastOrder) return;
-    const r = reorderItems(lastOrder, products, add);
-    if (!r || r.added === 0) {
-      toast({ title: "담을 수 있는 품목이 없습니다", description: "지난 주문 품목이 품절이거나 판매 종료되었습니다.", variant: "destructive" });
-      return;
-    }
-    toast({
-      title: "장바구니에 담았습니다",
-      description: `지난 주문 ${r.added}개 품목을 담았습니다.` + (r.skipped.length ? ` (제외: ${r.skipped.join(", ")})` : "") + " 수량은 장바구니에서 고칠 수 있습니다.",
-    });
-    navigate("/cart");
+    if (!lastOrder || !products || isFetching || isError) return;
+    const next: Record<number, number> = {};
+    const r = reorderItems(lastOrder, products, (item, qty) => { next[item.productId] = (next[item.productId] || 0) + qty; });
+    if (!r || r.added === 0) { setReorderError(r?.skipped.join(" / ") || "지난 주문의 상품 정보를 읽을 수 없습니다."); return; }
+    if (Object.values(qtyMap).some(q => q > 0) && !replaceArmed) { setReplaceArmed(true); return; }
+    setReplaceArmed(false);setReorderError("");setSearch("");setMode("all");setQtyMap(next);
+    setDraftNotice({ ...r, orderNo: lastOrder.orderNo });
   }
 
   function setQty(productId: number, qty: number) {
-    setQtyMap((prev) => ({ ...prev, [productId]: Math.max(0, qty) }));
+    setReplaceArmed(false);
+    setQtyMap((prev) => ({ ...prev, [productId]: Math.min(999, Math.max(0, Math.trunc(qty) || 0)) }));
   }
 
   // #1 즐겨찾기 토글 — 낙관적 업데이트 후 서버 반영
@@ -193,36 +209,27 @@ export default function Catalog() {
     }
   }
 
-  // 카테고리별 그룹핑
+  const available = useMemo(() => (products ?? []).filter(p=>p.available !== 0 && p.hidden !== 1), [products]);
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return available.filter(p => term ? p.name.toLowerCase().includes(term) : activeMode === "all" || frequentIds.has(p.id));
+  }, [available, search, activeMode, frequentIds]);
   const grouped = useMemo(() => {
-    const all = products ?? [];
-    return CATEGORY_ORDER.map((cat) => ({
-      ...cat,
-      items: all.filter((p) => p.category === cat.key && p.available !== 0),
-    })).filter((g) => g.items.length > 0);
-  }, [products, CATEGORY_ORDER]);
-
-  // #1 즐겨찾기 품목 (카테고리 무관, sortOrder 순 유지)
-  const favoriteItems = useMemo(() => {
-    return (products ?? []).filter((p) => (p as any).isFavorite && p.available !== 0);
-  }, [products]);
-
-  // 앵커 카테고리
-  const anchorCats = useMemo(() => {
-    if (!products) return [];
-    return CATEGORY_ORDER.filter((cat) => (products ?? []).some((p) => p.category === cat.key && p.available !== 0));
-  }, [products, CATEGORY_ORDER]);
-
+    const categories = [...CATEGORY_ORDER];
+    for (const p of visible) if (!categories.some(c=>c.key===p.category)) categories.push({key:p.category,label:p.category,groupLabel:""});
+    return categories.map(cat=>({...cat,items:visible.filter(p=>p.category===cat.key)})).filter(c=>c.items.length);
+  },[visible,CATEGORY_ORDER]);
+  const selected = available.filter(p => (qtyMap[p.id] ?? 0)>0);
   // 누적 합계
   const totals = useMemo(() => {
-    const supplyAmount = (products ?? []).reduce((sum, p) => {
+    const supplyAmount = available.reduce((sum, p) => {
       const qty = qtyMap[p.id] ?? 0;
       const unit = (p as any).effectivePrice ?? p.price;
       return sum + unit * qty;
     }, 0);
     const vat = Math.round(supplyAmount * 0.1);
     return { supplyAmount, vat, total: supplyAmount + vat };
-  }, [products, qtyMap]);
+  }, [available, qtyMap]);
 
   // 최소주문(5kg) 진행 상황 — 장바구니에 담긴 것 + 지금 입력 중인 수량을 합산해 미리 안내한다.
   const beanProgress = useMemo(() => {
@@ -234,209 +241,66 @@ export default function Catalog() {
     const inCart = (cartItems ?? [])
       .filter((i: any) => beanKeys.has(i.category))
       .reduce((sum: number, i: any) => sum + i.qty, 0);
-    const typing = (products ?? []).reduce((sum, p) => {
+    const typing = available.reduce((sum, p) => {
       if (!beanKeys.has(p.category)) return sum;
       return sum + (qtyMap[p.id] ?? 0);
     }, 0);
     return { total: inCart + typing, inCart, typing };
-  }, [products, qtyMap, cartItems, categoryRows]);
-
-  // 선택된 상품 수
-  const selectedCount = useMemo(() => {
-    return (products ?? []).filter((p) => (qtyMap[p.id] ?? 0) > 0).length;
-  }, [products, qtyMap]);
-
-  function scrollToSection(key: string) {
-    const el = sectionRefs.current[key];
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+  }, [available, qtyMap, cartItems, categoryRows]);
 
   function addAllToCart() {
-    const toAdd = (products ?? []).filter((p) => (qtyMap[p.id] ?? 0) > 0 && p.available !== 0);
-    if (toAdd.length === 0) {
-      toast({ title: "담을 상품이 없습니다", description: "수량을 1 이상으로 설정한 상품이 없습니다.", variant: "destructive" });
-      return;
-    }
-    for (const p of toAdd) {
-      const qty = qtyMap[p.id] ?? 0;
-      const unitPrice = (p as any).effectivePrice ?? p.price;
-      add({ productId: p.id, name: p.name, category: p.category, unitPrice }, qty);
-    }
-    const totalQty = toAdd.reduce((s, p) => s + (qtyMap[p.id] ?? 0), 0);
-    toast({
-      title: "장바구니에 담았습니다",
-      description: `${toAdd.length}개 상품 · 총 ${totalQty}개 담김`,
-    });
-    setQtyMap({});
+    if (advancing.current || isError || isLoading || isFetching || (!selected.length && !cartItems.length)) return;
+    advancing.current = true;
+    for (const p of selected) add({ productId:p.id, name:p.name, category:p.category, unitPrice:(p as any).effectivePrice ?? p.price },qtyMap[p.id]);
+    if (draftNotice) setReorderNotice(draftNotice);
+    navigate("/cart");
   }
+  const summarySupply = totals.supplyAmount + cartSupply;
+  const summaryVat = Math.round(summarySupply * .1);
+  const summaryTotal = summarySupply + summaryVat;
 
   return (
-    <div className="min-h-screen bg-background catalog-compact">
+    <div className="partner-editorial min-h-screen bg-background catalog-compact">
       <AppHeader />
       <KakaoChannelButton />
 
-      <main className="catalog-main mx-auto max-w-[1200px] px-5 pb-56 pt-8 sm:px-8 sm:pb-60 sm:pt-10">
-        {/* 인트로 헤더 */}
-        <div className="mb-6 border-b border-border pb-6">
-          <p className="eyebrow mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">For wholesale partners</p>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
-            상품 발주
-          </h1>
-          <p className="mt-2 max-w-xl text-xs leading-relaxed text-muted-foreground">
-            단가: 공급가 기준 · 부가세 10% 별도
-          </p>
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            <Link
-              href="/visit-setup"
-              data-testid="link-catalog-visit-setup"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#6b6a45] bg-[#f2f1e9] px-4 py-2.5 text-sm font-semibold text-[#6b6a45] transition-colors hover:bg-[#6b6a45] hover:text-white sm:px-6"
-            >
-              커피 세팅 문의 <span aria-hidden="true">→</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() =>
-                document.getElementById("espresso-section")?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }
-              data-testid="button-catalog-recipe"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#6b6a45] bg-[#f2f1e9] px-4 py-2.5 text-sm font-semibold text-[#6b6a45] transition-colors hover:bg-[#6b6a45] hover:text-white sm:px-6"
-            >
-              니트커피 레시피 <span aria-hidden="true">→</span>
-            </button>
-          </div>
+      <main className="catalog-main desk-catalog mx-auto max-w-[1200px] px-5 pb-56 pt-8 sm:px-8 sm:pb-60 sm:pt-10">
+        <div className="desk-grid">
+          <section className="desk-work" aria-labelledby="desk-title">
+            <div className="desk-title"><h1 id="desk-title">새 발주</h1><span>원두 5kg부터</span></div>
+            {lastOrder && <div className="partner-reorder desk-reorder" data-testid="card-reorder-last">
+              <div><h2>지난 주문 불러오기</h2><p>{summarizeItems(lastOrder) || fmtDate(lastOrder.createdAt)}</p></div>
+              <Button onClick={reorderLast} disabled={isError || isFetching || !products} data-testid="button-reorder-last">
+                {replaceArmed ? "지난 주문 수량으로 교체" : "수량 채우기"}
+              </Button>
+            </div>}
+            {reorderError && <p className="desk-note" role="alert">{reorderError}</p>}
+            {draftNotice && <div className="desk-notice" role="status"><p>지난 주문의 수량을 채웠습니다. 수량과 최신 단가를 확인해 주세요.</p>
+              {draftNotice.skipped.map((n,i)=><p key={i}>{n}</p>)}
+              {draftNotice.changed.map((n,i)=><p key={i}>{n.name}: {won(n.before)} → {won(n.after)}</p>)}</div>}
+            <div className="desk-tools"><div className="desk-toggle" role="group" aria-label="상품 목록">
+              {frequentIds.size>0 && <button type="button" aria-pressed={activeMode==="frequent"} onClick={()=>{setMode("frequent");setSearch("");}}>자주 주문한 품목</button>}
+              <button type="button" aria-pressed={activeMode==="all"} onClick={()=>{setMode("all");setSearch("");}}>전체 상품</button>
+            </div><label><span className="sr-only">상품 검색</span><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="상품명 검색" /></label></div>
+            <div className="desk-legend" aria-hidden="true"><span>상품</span><span>단가</span><span>수량</span></div>
+            {isLoading ? <Skeleton className="h-40 w-full" /> : isError ? <LoadError onRetry={()=>refetch()} title="상품 목록을 불러오지 못했습니다." /> : !grouped.length ? <p className="desk-note" role="status">표시할 상품이 없습니다.</p> :
+              grouped.map(group=><section key={group.key} className="desk-group" aria-label={group.label}>
+                {activeMode==="all" && grouped.length>1 && <h2>{group.groupLabel ? group.groupLabel+" · " : ""}{group.label}</h2>}
+                <ul>{group.items.map(p=><ProductRow key={p.id} product={p} qty={qtyMap[p.id] ?? 0} onQtyChange={q=>setQty(p.id,q)} onToggleFavorite={()=>toggleFavorite(p)} />)}</ul>
+              </section>)}
+            <p className="desk-note">단가는 부가세 별도입니다. 평일 12시 이전 주문은 택배 당일 출고 대상이며 주문량에 따라 지연될 수 있습니다.</p>
+            <div className="desk-support"><Link href="/visit-setup">커피 세팅 문의</Link><button type="button" onClick={()=>document.getElementById("espresso-section")?.scrollIntoView({behavior:"smooth"})}>니트커피 레시피</button></div>
+          </section>
+          <aside className={`desk-ledger ${!selected.length&&!cartItems.length ? "desk-ledger-idle" : ""}`} aria-label="발주 요약">
+            <div className="desk-ledger-head"><p className="partner-kicker">ORDER SHEET</p><h2>발주 요약</h2></div>
+            <div className="desk-draft-lines">{selected.length ? selected.map(p=><div key={p.id}><span>{p.name}</span><b>{qtyMap[p.id]} EA</b></div>) : !cartItems.length && <p>상품 수량을 입력하면 여기에 담깁니다.</p>}
+              {cartItems.length > 0 && <p>기존 장바구니 금액을 포함합니다.</p>}</div>
+            <dl className="desk-totals"><div><dt>공급가</dt><dd>{won(summarySupply)}</dd></div><div><dt>부가세</dt><dd>{won(summaryVat)}</dd></div></dl>
+            <div className="desk-total"><span>예상 합계 <small>부가세 포함</small></span><strong data-testid="text-total">{won(summaryTotal)}</strong>
+              <p data-testid="text-bean-progress">{beanProgress.total ? `원두 ${beanProgress.total}kg${beanProgress.total < 5 ? " · 최소 주문 5kg" : ""}` : "원두 최소 주문 5kg"}</p></div>
+            <Button disabled={(!selected.length&&!cartItems.length)||isError||isLoading||isFetching} onClick={addAllToCart} data-testid="button-add-all-to-cart">발주 확인</Button>
+          </aside>
         </div>
-
-        {/* 지난 주문 그대로 담기 */}
-        {lastOrder && (
-          <div
-            className="mb-4 flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-            data-testid="card-reorder-last"
-          >
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">지난 주문</div>
-              <div className="mt-0.5 truncate text-sm text-foreground">
-                <span className="text-muted-foreground">{fmtDate(lastOrder.createdAt).split(" ")[0]}</span>
-                {" · "}
-                {summarizeItems(lastOrder)}
-              </div>
-            </div>
-            <Button variant="outline" onClick={reorderLast} className="shrink-0" data-testid="button-reorder-last">
-              <RotateCcw className="mr-1.5 h-4 w-4" /> 그대로 담기
-            </Button>
-          </div>
-        )}
-
-        {/* 출고 안내 박스 */}
-        <div
-          className="mb-6 flex items-start gap-2 rounded-lg bg-[#f2f1e9] px-4 py-3"
-          data-testid="shipping-notice"
-        >
-          <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#6b6a45]" />
-          <p className="text-xs leading-relaxed text-[#5c5b3e]">
-            평일 <span className="font-semibold">12:00 이전 주문</span>은 택배(대한통운)로 당일 출고 · 주문량에 따라 지연될 수 있습니다.
-          </p>
-        </div>
-
-        {/* 카테고리 바로가기 — 알약 칩 (모바일 가로 스크롤 한 줄) */}
-        {!isLoading && (anchorCats.length > 1 || favoriteItems.length > 0) && (
-          <div
-            className="mb-8 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            data-testid="anchor-bar"
-          >
-            {favoriteItems.length > 0 && (
-              <button
-                onClick={() => scrollToSection("favorites")}
-                data-testid="anchor-favorites"
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500 px-3.5 py-1.5 text-xs font-semibold text-amber-600 transition-colors hover:bg-amber-50"
-              >
-                <Star className="h-3 w-3 fill-current" />
-                즐겨찾기
-              </button>
-            )}
-            {anchorCats.map((cat) => (
-              <button
-                key={cat.key}
-                onClick={() => scrollToSection(cat.key)}
-                data-testid={`anchor-${cat.key}`}
-                className="shrink-0 whitespace-nowrap rounded-full border border-input px-3.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:border-[#6b6a45] hover:text-[#6b6a45]"
-              >
-                {cat.groupLabel ? `${cat.groupLabel} · ${cat.label}` : cat.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {isLoading ? (
-          <div className="space-y-0 divide-y divide-border border-b border-t border-border">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-16 w-full rounded-none" />
-            ))}
-          </div>
-        ) : isError ? (
-          <LoadError onRetry={() => refetch()} title="상품 목록을 불러오지 못했습니다." />
-        ) : grouped.length === 0 ? (
-          <div className="py-24 text-center text-sm text-muted-foreground">
-            판매 중인 상품이 없습니다.
-          </div>
-        ) : (
-          <div className="catalog-product-grid grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* #1 즐겨찾기 섹션 — 최상단 전체 폭 카드 */}
-            {favoriteItems.length > 0 && (
-              <section
-                ref={(el) => { sectionRefs.current["favorites"] = el; }}
-                className="rounded-2xl border border-[#eeece4] bg-[#fbfbf9] p-4 sm:p-5 lg:col-span-2"
-                data-testid="section-favorites"
-              >
-                <h2
-                  className="mb-3 flex items-center gap-1.5 text-sm font-semibold tracking-tight text-foreground"
-                  data-testid="section-title-favorites"
-                >
-                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                  즐겨찾기
-                </h2>
-                <ul className="divide-y divide-[#efede6]">
-                  {favoriteItems.map((p) => (
-                    <ProductRow
-                      key={`fav-${p.id}`}
-                      product={p}
-                      qty={qtyMap[p.id] ?? 0}
-                      onQtyChange={(q) => setQty(p.id, q)}
-                      onToggleFavorite={() => toggleFavorite(p)}
-                    />
-                  ))}
-                </ul>
-              </section>
-            )}
-            {grouped.map((group) => (
-              <section
-                key={group.key}
-                ref={(el) => { sectionRefs.current[group.key] = el; }}
-                className="rounded-2xl border border-[#eeece4] bg-[#fbfbf9] p-4 sm:p-5"
-                data-testid={`section-${group.key}`}
-              >
-                <header className="catalog-category-header">
-                  <div>
-                    {group.groupLabel && <p className="catalog-category-parent">{group.groupLabel}</p>}
-                    <h2 data-testid={`section-title-${group.key}`}>{group.label}</h2>
-                  </div>
-                  <span className="catalog-category-count">{group.items.length}개 상품</span>
-                </header>
-
-                <ul className="divide-y divide-[#efede6]">
-                  {group.items.map((p) => (
-                    <ProductRow
-                      key={p.id}
-                      product={p}
-                      qty={qtyMap[p.id] ?? 0}
-                      onQtyChange={(q) => setQty(p.id, q)}
-                      onToggleFavorite={() => toggleFavorite(p)}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
 
         {/* 상품 발주 영역과 분리된 소식. 발행된 소식이 없으면 숨김. */}
         {topNews.length > 0 && (
@@ -483,57 +347,6 @@ export default function Catalog() {
         </section>
       </main>
 
-      {/* 하단 합계바 — 미니멀 (모바일은 하단 탭바 위로 재배치) */}
-      <div className="catalog-summary fixed bottom-11 left-0 right-0 z-40 border-t border-border bg-background/97 backdrop-blur supports-[backdrop-filter]:bg-background/85 sm:bottom-0">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-1 px-5 py-3 sm:px-8 sm:py-4">
-          <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-            <span>공급가액</span>
-            <span className="font-ui tabular text-foreground">{won(totals.supplyAmount)}</span>
-          </div>
-          <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-            <span>부가세 (10%)</span>
-            <span className="font-ui tabular text-foreground">{won(totals.vat)}</span>
-          </div>
-          <div className="mt-1 flex items-baseline justify-between border-t border-border pt-2 text-sm font-semibold">
-            <span>총 합계 (부가세 포함)</span>
-            <span className="font-display text-base tabular text-foreground sm:text-lg" data-testid="text-total">
-              {won(totals.total)}
-            </span>
-          </div>
-          {/* 최소주문 안내 — 담기 전에 미리 알 수 있도록 */}
-          {beanProgress.total > 0 && (
-            <div
-              className={`mt-1 flex items-center justify-between rounded-md px-2.5 py-1.5 text-xs ${
-                beanProgress.total >= 5
-                  ? "bg-emerald-500/10 text-emerald-700"
-                  : "bg-amber-500/10 text-amber-700"
-              }`}
-              data-testid="text-bean-progress"
-            >
-              <span>원두 {beanProgress.total} EA{beanProgress.inCart > 0 && ` (장바구니 ${beanProgress.inCart} EA 포함)`}</span>
-              <span className="font-medium">
-                {beanProgress.total >= 5 ? "최소 주문 수량 충족" : `5 EA(5kg)까지 ${5 - beanProgress.total} EA 남음`}
-              </span>
-            </div>
-          )}
-
-          <Button
-            className="mt-2 w-full"
-            size="lg"
-            disabled={selectedCount === 0}
-            onClick={addAllToCart}
-            data-testid="button-add-all-to-cart"
-          >
-            <ShoppingCart className="mr-2 h-4 w-4" />
-            장바구니에 담기
-            {selectedCount > 0 && (
-              <span className="ml-1.5 rounded-full bg-background/20 px-1.5 py-0.5 text-xs font-semibold">
-                {selectedCount}개 상품
-              </span>
-            )}
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }
@@ -601,13 +414,11 @@ function ProductRow({
               Sold out
             </span>
           )}
-          <Link href={`/products/${product.id}`}>
-            <a
+          <Link href={`/products/${product.id}`}
               className="block text-sm font-medium text-foreground underline decoration-transparent underline-offset-4 transition-colors hover:decoration-current"
               data-testid={`link-product-${product.id}`}
             >
               {product.name}
-            </a>
           </Link>
         </div>
         <div className="shrink-0 text-right" data-testid={`text-price-${product.id}`}>
@@ -635,7 +446,7 @@ function ProductRow({
             className="inline-flex items-center gap-1 font-ui text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground transition-colors hover:text-foreground"
             data-testid={`button-coffee-info-${product.id}`}
           >
-            Coffee Information
+            원두 정보
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
           </button>
           {open && (

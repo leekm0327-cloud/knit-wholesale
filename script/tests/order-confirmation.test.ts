@@ -20,7 +20,7 @@ let serial=0;
 const save = (b:any, revision:string) => confirmCustomerOrder(db,customer.id,{...b,confirmationRevision:revision},`TEST-${++serial}`);
 function rejects(fn:()=>unknown,status:number) { assert.throws(fn,(e:any)=>e instanceof OrderConfirmationError && e.status===status); }
 try {
- test('preview is read-only; latest amounts and VAT',()=>{const q=preview();assert.equal(q.totalAmount,55000);assert.equal(q.totalQty,5);assert.equal(db.select().from(orders).all().length,0);});
+ test('preview is read-only; latest amounts and VAT',()=>{const q=preview();assert.equal(q.totalAmount,55000);assert.equal(q.totalQty,5);assert.equal(q.mergeSummary,null);assert.equal(db.select().from(orders).all().length,0);});
  test('missing revision blocks old clients without creating orders',()=>{rejects(()=>save(body(),''),409);assert.equal(db.select().from(orders).all().length,0);});
  test('bean minimum and product minimum',()=>{rejects(()=>preview(body(4)),400);db.update(products).set({minOrderQty:6}).where(eq(products.id,p.id)).run();rejects(()=>preview(),400);db.update(products).set({minOrderQty:0}).where(eq(products.id,p.id)).run();});
  test('customer price change detected; re-change blocks commit',()=>{const old=preview();db.insert(customerPrices).values({customerId:customer.id,productId:p.id,price:12001,createdAt:1,updatedAt:1}).run();rejects(()=>save(body(),old.revision),409);const q=preview();assert.deepEqual(q.priceChanges,['테스트 블렌드']);assert.equal(q.vat,6001);db.update(customerPrices).set({price:13000}).run();rejects(()=>save(body(),q.revision),409);});
@@ -32,8 +32,11 @@ try {
    const o=db.select().from(orders).get()!;
    db.update(orders).set({discountAmount:1000,desiredDate:'2030-01-01'}).where(eq(orders.id,o.id)).run();
    db.update(customerPrices).set({price:14000}).run();
+   db.update(customers).set({defaultAddress:'새 테스트 배송지'}).run();
    const b={...body(1),note:'추가 메모',quickRequest:false};const q=preview(b);
    assert.equal(q.totalQty,6);assert.equal(q.finalItems.length,2);assert.equal(q.supplyAmount,78000);assert.equal(q.totalAmount,85800);
+   assert.deepEqual(q.mergeSummary,{previousTotal:o.totalAmount,addedAmount:85800-o.totalAmount,previousQty:5,addedQty:1,previousBeanQty:5,addedBeanQty:1,previousAddress:'테스트 배송지',previousQuick:true,previousNote:'문 앞'});
+   assert.equal(q.delivery.defaultAddress,'새 테스트 배송지');
    const r=save(b,q.revision);assert.equal(r.order!.id,o.id);assert.equal(r.order!.desiredDate,'2030-01-01');assert.equal(r.order!.quickRequest,1);assert.equal(r.order!.note,'문 앞\n[추가 주문] 추가 메모');assert.equal(db.select().from(orders).all().length,1);
  });
  test('isolated staff-origin order cannot be merged into a customer submission',()=>{

@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatementDoc, StatementPrintStyle, printStatement, type TransactionResult } from "@/components/StatementDoc";
 import { Printer } from "lucide-react";
+import { won } from "@/lib/format";
 
 function toDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -54,14 +55,14 @@ export default function Statement() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background partner-editorial partner-statement">
       <AppHeader />
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 print:px-0 print:py-0">
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-3 print:hidden">
+        <div className="partner-pagehead mb-6 flex flex-wrap items-end justify-between gap-3 print:hidden">
           <div>
-            <div className="eyebrow">Statement</div>
+            <p className="partner-kicker">ACCOUNT STATEMENT</p>
             <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">거래내역서</h1>
-            <p className="text-sm text-muted-foreground break-keep">
+            <p className="mt-2 break-keep text-sm text-muted-foreground">
               기간을 골라 조회하고 인쇄 또는 PDF로 저장할 수 있습니다. 잔액은 전월 이월을 포함한 전체 기준입니다.
             </p>
           </div>
@@ -73,7 +74,7 @@ export default function Statement() {
           )}
         </div>
 
-        <div className="mb-6 space-y-4 rounded-lg border border-border p-4 print:hidden">
+        <div className="partner-statement-filters mb-6 space-y-4 border border-border p-4 print:hidden">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs">시작일</Label>
@@ -105,7 +106,14 @@ export default function Statement() {
             ))}
           </div>
         ) : result ? (
-          <StatementDoc result={result} />
+          <>
+            <dl className="partner-statement-totals print:hidden">
+              <div><dt>기간 중 발주</dt><dd>{won(result.totalAmount)}</dd></div>
+              <div><dt>기간 중 입금</dt><dd>{won(result.paidAmount)}</dd></div>
+              <div><dt>{Number.isFinite(result.openingBalance) ? "기간 말 잔액" : "조회 기간 순액"}</dt><dd>{won(Number.isFinite(result.openingBalance) ? result.unpaidAmount : result.totalAmount-result.paidAmount)}</dd></div>
+            </dl>
+            <StatementDoc result={result} />
+          </>
         ) : error ? (
           <div className="py-16 text-center text-sm text-muted-foreground">{(error as Error).message}</div>
         ) : null}

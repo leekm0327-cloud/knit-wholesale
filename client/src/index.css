@@ -157,7 +157,8 @@
   }
 
   body {
-    @apply font-sans antialiased bg-background text-foreground;
+    @apply antialiased bg-background text-foreground;
+    font-family: var(--font-content);
     line-height: 1.6;
   }
 
@@ -168,8 +169,8 @@
 
   /* 모바일 하단 탭바(약 44px) 높이만큼 본문 하단 여백 확보 (데스크톱은 탭바 없음) */
   @media (max-width: 639px) {
-    body {
-      padding-bottom: 3.25rem;
+    body:has(.customer-mobile-nav) {
+      padding-bottom: calc(3.25rem + env(safe-area-inset-bottom, 0px));
     }
   }
 }
@@ -622,3 +623,29 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 }
 .staff-ui .s-picker-item + .s-picker-item { margin-top: 4px; }
 .staff-ui .s-picker-item:disabled { opacity: 0.5; cursor: default; }
+
+/* Shared keyboard focus and staff touch layout. */
+:where(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within { scroll-behavior: auto !important; }
+}
+.staff-ui.staff-safe-bottom { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+.staff-ui .s-navwrap { padding-bottom: max(14px, env(safe-area-inset-bottom, 0px)); }
+.staff-ui .s-seg button, .staff-ui .s-li, .staff-ui .s-pill { min-height: 44px; }
+.staff-ui .staff-stock-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.staff-ui .staff-stock-shortcuts .s-card { display: grid; align-content: start; justify-items: start; gap: 5px; margin: 0; text-align: left; min-height: 100px; word-break: keep-all; }
+.staff-ui .staff-stock-shortcuts svg { color: var(--s-accent); margin-bottom: 2px; }
+.staff-ui .staff-stock-shortcuts small { color: var(--s-muted); line-height: 1.4; }
+.staff-ui .staff-bean-history { display: grid; gap: 1px; border-top: 1px solid var(--s-hair); padding-top: 8px; }
+.staff-ui .staff-bean-history li { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 9px 0; border-bottom: 1px solid var(--s-hair); }
+.staff-ui .staff-bean-history time { color: var(--s-muted); display: block; margin-top: 2px; }
+.staff-ui .staff-bean-history strong { word-break: keep-all; color: #3c5738; }
+@media (max-width: 640px) {
+  .staff-ui .s-input { font-size: 16px; }
+}
+.customer-mobile-nav { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.customer-mobile-sheet { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+.customer-mobile-sheet > button:last-child { width: 44px; height: 44px; display: grid; place-items: center; top: 5px; right: 5px; }

@@ -1,16 +1,6 @@
-import RoasteryShipping from '@/pages/RoasteryShipping';
-import AdminReviewAlerts from "@/pages/admin/AdminReviewAlerts";
-import AdminSmartstoreOrders from "@/pages/admin/AdminSmartstoreOrders";
-import AdminCafe24Orders from "@/pages/admin/AdminCafe24Orders";
-import AdminSettlementReview from "@/pages/admin/AdminSettlementReview";
+import "./pages/partner-editorial.css";
 import {AppUpdateNotice} from '@/components/AppUpdateNotice';
-import TaxInvoices from '@/pages/admin/TaxInvoices';
-import BankReview from "@/pages/admin/BankReview";
-import Manuals, { StaffManuals } from "@/pages/workspace/Manuals";
-import OperationsCalendar, { StaffOperationsCalendar } from "@/pages/workspace/OperationsCalendar";
-import StorePerformance, { StaffStorePerformance } from "@/pages/workspace/StorePerformance";
-import CustomerOverview from "@/pages/workspace/CustomerOverview";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Switch, Route, Router, useLocation, Redirect } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
@@ -24,94 +14,108 @@ import { Loader2 } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 import Login from "@/pages/Login";
-import Register from "@/pages/Register";
-import Inquiry from "@/pages/Inquiry";
-import Espresso from "@/pages/Espresso";
-import VisitSetup from "@/pages/VisitSetup";
-import ForgotPassword from "@/pages/ForgotPassword";
-import ResetPassword from "@/pages/ResetPassword";
-import Catalog from "@/pages/Catalog";
-import ProductDetail from "@/pages/ProductDetail";
-import Board from "@/pages/Board";
-import News from "@/pages/News";
-import NewsDetail from "@/pages/NewsDetail";
-import Cart from "@/pages/Cart";
-import SampleRequest from "@/pages/SampleRequest";
-import Orders from "@/pages/Orders";
-import OrderDetail from "@/pages/OrderDetail";
-import Account from "@/pages/Account";
-import InvoicePage from "@/pages/InvoicePage";
-import Chat from "@/pages/Chat";
-import QuoteView from "@/pages/QuoteView";
-import Help from "@/pages/Help";
-import Statement from "@/pages/Statement";
-import AdminLogin from "@/pages/admin/AdminLogin";
-import OperationsHome from "@/pages/admin/OperationsHome";
-import AdminWorkspace from "@/pages/admin/AdminWorkspace";
-import Dashboard from "@/pages/admin/Dashboard";
-import AdminOrders from "@/pages/admin/AdminOrders";
-import AdminOrderNew from "@/pages/admin/AdminOrderNew";
-import AdminProducts from "@/pages/admin/AdminProducts";
-import AdminOfferList from "@/pages/admin/AdminOfferList";
-import AdminCustomers from "@/pages/admin/AdminCustomers";
-import AdminBalances from "@/pages/admin/AdminBalances";
-import AdminCustomerLedger from "@/pages/admin/AdminCustomerLedger";
-import AdminOrderDetail from "@/pages/admin/AdminOrderDetail";
-
-
-import AdminBoard from "@/pages/admin/AdminBoard";
-import AdminNews from "@/pages/admin/AdminNews";
-import AdminBackup from "@/pages/admin/AdminBackup";
-import AdminAutomation from "@/pages/admin/AdminAutomation";
-import AdminAlimtalk from "@/pages/admin/AdminAlimtalk";
-import AdminManagers from "@/pages/admin/AdminManagers";
-import AdminActivityLogs from "@/pages/admin/AdminActivityLogs";
-import AdminTransactions from "@/pages/admin/AdminTransactions";
-import AdminChat from "@/pages/admin/AdminChat";
-import AdminQuotes from "@/pages/admin/AdminQuotes";
-import AdminSuppliers from "@/pages/admin/AdminSuppliers";
-import AdminPurchases from "@/pages/admin/AdminPurchases";
-import AdminSupplierPayments from "@/pages/admin/AdminSupplierPayments";
-import AdminSupplierBalances from "@/pages/admin/AdminSupplierBalances";
-import AdminSupplierLedger from "@/pages/admin/AdminSupplierLedger";
-import AdminDashboardPnl from "@/pages/admin/AdminDashboardPnl";
-import AdminStoreSales from "@/pages/admin/AdminStoreSales";
-import AdminFixedCostItems from "@/pages/admin/AdminFixedCostItems";
-import AdminProductCategories from "@/pages/admin/AdminProductCategories";
-import AdminMoneyEntry from "@/pages/admin/AdminMoneyEntry";
-import AdminFinancials from "@/pages/admin/AdminFinancials";
-import AdminPosSales from "@/pages/admin/AdminPosSales";
-import AdminExpenseCleanup from "@/pages/admin/AdminExpenseCleanup";
-import AdminExpenseDuplicates from "@/pages/admin/AdminExpenseDuplicates";
-import AdminExpenseImport from "@/pages/admin/AdminExpenseImport";
-import AdminEspresso from "@/pages/admin/AdminEspresso";
-import AdminKakao from "@/pages/admin/AdminKakao";
-import AdminInquiries from "@/pages/admin/AdminInquiries";
-import AdminVisitSetups from "@/pages/admin/AdminVisitSetups";
-import AdminStaff from "@/pages/admin/AdminStaff";
-import AdminStaffAttendance from "@/pages/admin/AdminStaffAttendance";
-import AdminStaffSchedule from "@/pages/admin/AdminStaffSchedule";
-import AdminStaffNotices from "@/pages/admin/AdminStaffNotices";
-import AdminStaffLogs from "@/pages/admin/AdminStaffLogs";
-import AdminDessertItems from "@/pages/admin/AdminDessertItems";
-import StaffLogin from "@/pages/staff/StaffLogin";
-import StaffHome from "@/pages/staff/StaffHome";
-import StaffEspresso from "@/pages/staff/StaffEspresso";
-import StaffDessert from "@/pages/staff/StaffDessert";
-import StaffSchedule from "@/pages/staff/StaffSchedule";
-import StaffNotices from "@/pages/staff/StaffNotices";
-import StaffProfile from "@/pages/staff/StaffProfile";
-import StaffLeave from "@/pages/staff/StaffLeave";
-import StaffHandover from "@/pages/staff/StaffHandover";
-import StaffSupply from "@/pages/staff/StaffSupply";
-import AdminStaffHandover from "@/pages/admin/AdminStaffHandover";
-import AdminPopupNotices from "@/pages/admin/AdminPopupNotices";
-import AdminStaffSupply from "@/pages/admin/AdminStaffSupply";
-import AdminCustomerActivity from "@/pages/admin/AdminCustomerActivity";
 import { PopupNoticeLayer } from "@/components/PopupNotice";
-import AdminStaffLeave from "@/pages/admin/AdminStaffLeave";
-import AdminWebAnalytics from "@/pages/admin/AdminWebAnalytics";
-import NotFound from "@/pages/not-found";
+
+// Load each workflow on demand so public visitors do not download the ERP.
+const RoasteryShipping = lazy(() => import("@/pages/RoasteryShipping"));
+const AdminReviewAlerts = lazy(() => import("@/pages/admin/AdminReviewAlerts"));
+const AdminSmartstoreOrders = lazy(() => import("@/pages/admin/AdminSmartstoreOrders"));
+const AdminCafe24Orders = lazy(() => import("@/pages/admin/AdminCafe24Orders"));
+const AdminSettlementReview = lazy(() => import("@/pages/admin/AdminSettlementReview"));
+const TaxInvoices = lazy(() => import("@/pages/admin/TaxInvoices"));
+const BankReview = lazy(() => import("@/pages/admin/BankReview"));
+const CustomerOverview = lazy(() => import("@/pages/workspace/CustomerOverview"));
+const Register = lazy(() => import("@/pages/Register"));
+const Inquiry = lazy(() => import("@/pages/Inquiry"));
+const Espresso = lazy(() => import("@/pages/Espresso"));
+const VisitSetup = lazy(() => import("@/pages/VisitSetup"));
+const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
+const Catalog = lazy(() => import("@/pages/Catalog"));
+const ProductDetail = lazy(() => import("@/pages/ProductDetail"));
+const Board = lazy(() => import("@/pages/Board"));
+const News = lazy(() => import("@/pages/News"));
+const NewsDetail = lazy(() => import("@/pages/NewsDetail"));
+const Cart = lazy(() => import("@/pages/Cart"));
+const SampleRequest = lazy(() => import("@/pages/SampleRequest"));
+const Orders = lazy(() => import("@/pages/Orders"));
+const OrderDetail = lazy(() => import("@/pages/OrderDetail"));
+const Account = lazy(() => import("@/pages/Account"));
+const InvoicePage = lazy(() => import("@/pages/InvoicePage"));
+const Chat = lazy(() => import("@/pages/Chat"));
+const QuoteView = lazy(() => import("@/pages/QuoteView"));
+const Help = lazy(() => import("@/pages/Help"));
+const Statement = lazy(() => import("@/pages/Statement"));
+const AdminLogin = lazy(() => import("@/pages/admin/AdminLogin"));
+const OperationsHome = lazy(() => import("@/pages/admin/OperationsHome"));
+const AdminWorkspace = lazy(() => import("@/pages/admin/AdminWorkspace"));
+const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
+const AdminOrders = lazy(() => import("@/pages/admin/AdminOrders"));
+const AdminOrderNew = lazy(() => import("@/pages/admin/AdminOrderNew"));
+const AdminProducts = lazy(() => import("@/pages/admin/AdminProducts"));
+const AdminOfferList = lazy(() => import("@/pages/admin/AdminOfferList"));
+const AdminCustomers = lazy(() => import("@/pages/admin/AdminCustomers"));
+const AdminBalances = lazy(() => import("@/pages/admin/AdminBalances"));
+const AdminCustomerLedger = lazy(() => import("@/pages/admin/AdminCustomerLedger"));
+const AdminOrderDetail = lazy(() => import("@/pages/admin/AdminOrderDetail"));
+const AdminBoard = lazy(() => import("@/pages/admin/AdminBoard"));
+const AdminNews = lazy(() => import("@/pages/admin/AdminNews"));
+const AdminBackup = lazy(() => import("@/pages/admin/AdminBackup"));
+const AdminAutomation = lazy(() => import("@/pages/admin/AdminAutomation"));
+const AdminAlimtalk = lazy(() => import("@/pages/admin/AdminAlimtalk"));
+const AdminManagers = lazy(() => import("@/pages/admin/AdminManagers"));
+const AdminActivityLogs = lazy(() => import("@/pages/admin/AdminActivityLogs"));
+const AdminTransactions = lazy(() => import("@/pages/admin/AdminTransactions"));
+const AdminChat = lazy(() => import("@/pages/admin/AdminChat"));
+const AdminQuotes = lazy(() => import("@/pages/admin/AdminQuotes"));
+const AdminSuppliers = lazy(() => import("@/pages/admin/AdminSuppliers"));
+const AdminPurchases = lazy(() => import("@/pages/admin/AdminPurchases"));
+const AdminSupplierPayments = lazy(() => import("@/pages/admin/AdminSupplierPayments"));
+const AdminSupplierBalances = lazy(() => import("@/pages/admin/AdminSupplierBalances"));
+const AdminSupplierLedger = lazy(() => import("@/pages/admin/AdminSupplierLedger"));
+const AdminDashboardPnl = lazy(() => import("@/pages/admin/AdminDashboardPnl"));
+const AdminStoreSales = lazy(() => import("@/pages/admin/AdminStoreSales"));
+const AdminFixedCostItems = lazy(() => import("@/pages/admin/AdminFixedCostItems"));
+const AdminProductCategories = lazy(() => import("@/pages/admin/AdminProductCategories"));
+const AdminMoneyEntry = lazy(() => import("@/pages/admin/AdminMoneyEntry"));
+const AdminFinancials = lazy(() => import("@/pages/admin/AdminFinancials"));
+const AdminPosSales = lazy(() => import("@/pages/admin/AdminPosSales"));
+const AdminExpenseCleanup = lazy(() => import("@/pages/admin/AdminExpenseCleanup"));
+const AdminExpenseDuplicates = lazy(() => import("@/pages/admin/AdminExpenseDuplicates"));
+const AdminExpenseImport = lazy(() => import("@/pages/admin/AdminExpenseImport"));
+const AdminEspresso = lazy(() => import("@/pages/admin/AdminEspresso"));
+const AdminKakao = lazy(() => import("@/pages/admin/AdminKakao"));
+const AdminInquiries = lazy(() => import("@/pages/admin/AdminInquiries"));
+const AdminVisitSetups = lazy(() => import("@/pages/admin/AdminVisitSetups"));
+const AdminStaff = lazy(() => import("@/pages/admin/AdminStaff"));
+const AdminStaffAttendance = lazy(() => import("@/pages/admin/AdminStaffAttendance"));
+const AdminStaffSchedule = lazy(() => import("@/pages/admin/AdminStaffSchedule"));
+const AdminStaffNotices = lazy(() => import("@/pages/admin/AdminStaffNotices"));
+const AdminStaffLogs = lazy(() => import("@/pages/admin/AdminStaffLogs"));
+const AdminDessertItems = lazy(() => import("@/pages/admin/AdminDessertItems"));
+const StaffLogin = lazy(() => import("@/pages/staff/StaffLogin"));
+const StaffHome = lazy(() => import("@/pages/staff/StaffHome"));
+const StaffEspresso = lazy(() => import("@/pages/staff/StaffEspresso"));
+const StaffDessert = lazy(() => import("@/pages/staff/StaffDessert"));
+const StaffSchedule = lazy(() => import("@/pages/staff/StaffSchedule"));
+const StaffNotices = lazy(() => import("@/pages/staff/StaffNotices"));
+const StaffProfile = lazy(() => import("@/pages/staff/StaffProfile"));
+const StaffLeave = lazy(() => import("@/pages/staff/StaffLeave"));
+const StaffHandover = lazy(() => import("@/pages/staff/StaffHandover"));
+const StaffSupply = lazy(() => import("@/pages/staff/StaffSupply"));
+const AdminStaffHandover = lazy(() => import("@/pages/admin/AdminStaffHandover"));
+const AdminPopupNotices = lazy(() => import("@/pages/admin/AdminPopupNotices"));
+const AdminStaffSupply = lazy(() => import("@/pages/admin/AdminStaffSupply"));
+const AdminCustomerActivity = lazy(() => import("@/pages/admin/AdminCustomerActivity"));
+const AdminStaffLeave = lazy(() => import("@/pages/admin/AdminStaffLeave"));
+const AdminWebAnalytics = lazy(() => import("@/pages/admin/AdminWebAnalytics"));
+const NotFound = lazy(() => import("@/pages/not-found"));
+const Manuals = lazy(() => import("@/pages/workspace/Manuals"));
+const StaffManuals = lazy(() => import("@/pages/workspace/Manuals").then(m => ({ default: m.StaffManuals })));
+const OperationsCalendar = lazy(() => import("@/pages/workspace/OperationsCalendar"));
+const StaffOperationsCalendar = lazy(() => import("@/pages/workspace/OperationsCalendar").then(m => ({ default: m.StaffOperationsCalendar })));
+const StorePerformance = lazy(() => import("@/pages/workspace/StorePerformance"));
+const StaffStorePerformance = lazy(() => import("@/pages/workspace/StorePerformance").then(m => ({ default: m.StaffStorePerformance })));
 
 // 로그인한 거래처만 접근 가능
 function RequireCustomer({ children }: { children: React.ReactNode }) {
@@ -145,7 +149,7 @@ function AppRouter() {
   return (
     <Switch>
       <Route path="/roastery/shipping"><RoasteryShipping /></Route>
-      <Route path="/admin/roastery-shipping"><RoasteryShipping admin /></Route>
+      <Route path={/^\/admin\/roastery-shipping(?:\/(?:missing|partial|complete|review|notice|all))?\/?$/}><RoasteryShipping admin /></Route>
       <Route path="/" component={Login} />
       <Route path="/login" component={Login} />
       <Route path="/register" component={Register} />
@@ -204,13 +208,13 @@ function AppRouter() {
       {/* 관리자 */}
       <Route path="/admin/login" component={AdminLogin} />
       <Route path="/admin" component={OperationsHome} />
-      <Route path="/admin/manuals" component={Manuals} />
-      <Route path="/admin/operations-calendar" component={OperationsCalendar} />
-      <Route path="/admin/store-performance" component={StorePerformance} />
+      <Route path="/admin/manuals"><Manuals /></Route>
+      <Route path="/admin/operations-calendar"><OperationsCalendar /></Route>
+      <Route path="/admin/store-performance"><StorePerformance /></Route>
       <Route path="/admin/customers/:id/overview" component={CustomerOverview} />
-      <Route path="/staff/manuals" component={StaffManuals} />
-      <Route path="/staff/operations-calendar" component={StaffOperationsCalendar} />
-      <Route path="/staff/store-performance" component={StaffStorePerformance} />
+      <Route path="/staff/manuals"><StaffManuals /></Route>
+      <Route path="/staff/operations-calendar"><StaffOperationsCalendar /></Route>
+      <Route path="/staff/store-performance"><StaffStorePerformance /></Route>
       <Route path="/admin/bank-review" component={BankReview} />
       <Route path="/admin/tax-invoices" component={TaxInvoices} />
       <Route path="/admin/workspace/:group" component={AdminWorkspace} />
@@ -288,6 +292,7 @@ function AppRouter() {
       <Route path="/staff/leave" component={StaffLeave} />
       <Route path="/staff/handover" component={StaffHandover} />
       <Route path="/staff/supply" component={StaffSupply} />
+      <Route path="/staff/supply/:section" component={StaffSupply} />
       <Route path="/admin/web-analytics" component={AdminWebAnalytics} />
 
       <Route component={NotFound} />
@@ -306,7 +311,9 @@ function App() {
               <AppUpdateNotice />
               <Router hook={useHashLocation}>
                 <ErrorBoundary>
-                  <AppRouter />
+                  <Suspense fallback={<div className="grid min-h-[42vh] place-content-center gap-3 text-center text-sm text-muted-foreground" role="status"><Loader2 className="mx-auto h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />화면을 불러오는 중…</div>}>
+                    <AppRouter />
+                  </Suspense>
                   <PopupNoticeLayer />
                 </ErrorBoundary>
               </Router>

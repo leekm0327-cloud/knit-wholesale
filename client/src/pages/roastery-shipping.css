@@ -84,3 +84,63 @@
 .order-dispatch-editor .dispatch-form label{display:grid;gap:4px}
 .order-dispatch-editor .dispatch-actions .ship-primary{background:#28352b;color:white;border-color:#28352b}
 .order-dispatch-editor button:disabled{opacity:.5}
+
+/* Workbench additions: make packing, saved records and provider feedback scannable. */
+.roastery .ship-heading { align-items: flex-start; border-bottom: 1px solid #d8dfd0; padding: 8px 0 18px; }
+.roastery .ship-heading p { margin: 4px 0 0; }
+.roastery .ship-heading .ship-kicker { margin: 0 0 5px; letter-spacing: .14em; font-size: 11px; font-weight: 700; color: #485647; }
+.roastery .ship-back { display: inline-flex; min-height: 44px; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
+.roastery .ship-brief { display: block; }
+.ship-brief-title { display: block; font-size: 12px; color: #535e50; margin-bottom: 5px; }
+.ship-brief ul { padding: 0; margin: 0; list-style: none; }
+.ship-brief li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 0; }
+.ship-brief li + li { border-top: 1px solid #ebeee7; }
+.ship-brief li strong { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 650; }
+.ship-brief li small { display: block; color: #56634f; }
+.ship-brief .ship-muted { margin: 5px 0 0; font-size: 12px; }
+.ship-work > .ship-status { display: inline-block; padding: 3px 7px; background: #eff2eb; color: #364235; border-radius: 4px; font-weight: 650; }
+.ship-notice-label { margin: 5px 0 7px; border-left: 3px solid #7d8978; padding: 3px 7px; font-size: 12px; color: #465344; }
+.ship-notice-label span { display: block; }
+.ship-notice-label.ship-ok { border-color: #47765d; }
+.ship-notice-label.ship-warning { border-color: #a45e1f; color: #7d3c17; }
+.ship-notice-label.ship-neutral { border-color: #b5bbad; }
+.ship-review-number,.ship-tracking { font-variant-numeric: tabular-nums; }
+.ship-empty { padding: 24px 0; }
+.ship-partner .ship-detail-toggle,.roastery .dispatch-actions button { min-height: 44px; }
+.ship-stage { font-weight: 650; padding: 14px 0 8px; }
+.ship-stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 18px; }
+.ship-stage-bar > span { color: #53604f; }
+.ship-stage-bar .ship-check { margin-left: auto; }
+.ship-draft-issue { border-top-color: #be8669; }
+.ship-preview-counts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 6px; color: #3c4839; }
+.ship-preview-counts strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.ship-preview-group { border-top: 1px solid #d7dfd0; }
+.ship-preview-group summary { min-height: 44px; padding: 10px 0; font-weight: 650; }
+.ship-preview-row { margin-top: 0; padding: 10px 0 10px 12px; }
+.ship-preview-row > span:nth-child(3) { width: 100%; }
+.ship-preview-row > button { margin-bottom: 4px; }
+#shipping-editor-title { scroll-margin-top: 18px; }
+.roastery-login { max-width: 520px; padding-top: min(12vh, 86px); }
+.roastery-login .ship-heading { display: block; }
+.roastery-login .ship-fields { grid-template-columns: minmax(0,1fr); }
+.roastery-login .ship-panel { border-radius: 8px; margin-top: 18px; }
+.roastery-login .ship-error { margin-bottom: 0; }
+@media(max-width: 640px) {
+  .roastery .ship-heading { gap: 8px; }
+  .roastery :is(input:not([type=checkbox]), select) { font-size: 16px; }
+  .ship-partner .ship-inline { grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); }
+  .ship-partner .ship-order { padding: 12px; }
+  .ship-stage-bar .ship-check { margin-left: 0; }
+}
+.ship-notice > button { margin-top: 8px; }
+.ship-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ship-partner .ship-list { border-top: 0; }
+.ship-partner .ship-day > h2 { margin-top: 4px; }
+.ship-review-number { margin: 5px 0; color: #42503e; }
+@media(max-width: 640px) {
+  .ship-partner .ship-heading { padding-bottom: 14px; }
+  .ship-partner-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; margin: 10px 0; }
+  .ship-partner-filters button { white-space: nowrap; font-size: 12px; padding: 5px 1px; }
+  .ship-partner-filters span { margin-left: 1px; padding: 0 5px; }
+  .ship-partner .ship-toolbar-actions { display: grid; width: 100%; grid-template-columns: auto minmax(0,1fr); }
+}

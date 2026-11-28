@@ -48,6 +48,7 @@ try {
   let before = db.prepare('SELECT total_changes() AS n').get().n;
   const list = await preview([1, 2, 3, 4, 5, 6, 999]);
   assert.deepEqual(list.map(r => r.status), ['ready', 'ready', 'review', 'review', 'review', 'review', 'review']);
+  assert(list.filter(r => r.status === "ready").every(r => r.historyCount > 0), "a recommendation discloses verified past receipt evidence");
   assert(!JSON.stringify(list).includes('123456789')); assert.equal(db.prepare('SELECT total_changes() AS n').get().n, before);
   const ready = list.slice(0, 2), initial = count();
   assert.equal((await call('/bank-live/payments/bulk', { ...payload(ready), confirmProduction: false })).status, 409);

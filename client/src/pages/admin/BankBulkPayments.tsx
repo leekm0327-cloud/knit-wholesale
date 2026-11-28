@@ -70,13 +70,13 @@ export default function BankBulkPayments({ ids, live, onChange, onClose, onRevie
           <span><small>{row.at ? `${row.at.slice(0, 4)}-${row.at.slice(4, 6)}-${row.at.slice(6, 8)} ${row.at.slice(8, 10)}:${row.at.slice(10, 12)}` : '일시 확인 필요'} · {row.account}</small>
             <strong>{row.remark || '적요 없음'}</strong></span></label>
         <div className="bank-bulk-customer"><span>{row.customerName ? `→ ${row.customerName}` : '거래처 확인 필요'}</span>
-          <small>{row.status === 'ready' ? '추천 거래처' : row.status === 'done' ? '반영 완료' : '확인 필요'}</small></div>
+          <small>{row.status === 'ready' ? `같은 조회 계좌·적요의 이전 수금 ${row.historyCount ?? 0}건 · 금액은 직접 대조` : row.status === 'done' ? '반영 완료' : '확인 필요'}</small></div>
         <strong className="bank-bulk-amount">{money(row.amount)}원</strong>
         {row.reason && <p className="bank-bulk-reason">{row.reason}</p>}
         {row.status === 'review' && <button className="bank-bulk-review" disabled={busy} onClick={() => onReview(row.id)}>개별 확인</button>}
       </li>)}</ul>
       <div className="bank-bulk-footer"><div><strong>선택 {picked.length}건 · {money(total)}원</strong>
-        <p>{live ? '선택한 금액을 각 거래처의 수금으로 기록합니다.' : '예시 반영은 테스트 장부에만 기록합니다.'}</p></div>
+        <p>{live ? '선택한 입금을 실제 운영 장부에 반영합니다. 거래처와 금액을 다시 한번 확인해 주세요.' : '예시 반영은 테스트 장부에만 기록합니다.'}</p></div>
         <button className="bank-quick-primary" disabled={busy || !picked.length} onClick={post}>
           {busy ? '처리 중…' : `${live ? '' : '테스트 '}선택한 ${picked.length}건 수금 반영`}</button></div>
     </>}

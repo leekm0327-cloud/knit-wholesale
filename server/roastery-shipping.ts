@@ -1,6 +1,7 @@
 import {DispatchError,conflictsWithDispatch,dispatchSummaries,installRoasteryDispatch,saveDispatch} from './roastery-dispatch';
 import {normalizeTrackingNumber,type DispatchSummary} from '../shared/roastery-dispatch';
 import {normalizeOrderTracking} from '../shared/shipping';
+import type {ShippingNoticeRecord} from '../shared/roastery-shipping-ui';
 import {filterRoasteryList,resolveRoasteryListCutoff} from './roastery-list-cutoff';
 import {registerRoasteryAccounts,isRoasteryCredentialCurrent} from './roastery-accounts';
 import {shippingOrderFingerprint,hasValidShippingTracking} from './roastery-tracking';
@@ -70,7 +71,26 @@ export function registerRoasteryShipping(app:Express, db:Database.Database, admi
   const audit=(id:number,actor:number,action:string,detail:unknown)=>db.prepare('INSERT INTO roastery_audit(order_id,actor,action,details,created_at) VALUES(?,?,?,?,?)').run(id,actor,action,JSON.stringify(detail),Date.now());
   // Tracking-only partner view deliberately excludes recipient contacts and free-form instructions.
   const partnerDto=(r:any,dispatch:DispatchSummary)=>{const d=dto(r,dispatch);return {...d,recipient:{business:d.recipient.business},packing:undefined,instruction:undefined,shipment:d.shipment?{...d.shipment,reason:undefined}:null};};
-  const orderDtos=(orders:any[],partner:boolean)=>{const summaries=dispatchSummaries(db,orders);return orders.map(row=>(partner?partnerDto:dto)(row,summaries.get(row.order_id)!));};
+  const orderDtos=(orders:any[],partner:boolean)=>{
+    const summaries=dispatchSummaries(db,orders);
+    // Scope is established by the caller. Only coarse states from the same visible
+    // order are projected; no recipient, provider ID, credentials or retry action.
+    const readyNotices=new Map<number,ShippingNoticeRecord>();
+    const firstNotices=new Map<number,ShippingNoticeRecord>();
+    for(let start=0;start<orders.length;start+=400){
+      const ids=orders.slice(start,start+400).map(row=>row.order_id);
+      const placeholders=ids.map(()=>'?').join(',');
+      if(noticeSchemaReady)try{
+        const attempts=db.prepare(`SELECT order_id,state,updated_at FROM cj_ready_notice_attempts WHERE order_id IN (${placeholders})`).all(...ids) as Array<{order_id:number;state:ShippingNoticeRecord['state'];updated_at:number}>;
+        attempts.forEach(row=>readyNotices.set(row.order_id,{state:row.state,updatedAt:row.updated_at,kind:'ready'}));
+      }catch{/* A missing optional notice ledger must not block the shipping queue. */}
+      try{
+        const attempts=db.prepare(`SELECT order_id,state,updated_at FROM partial_dispatch_notices WHERE order_id IN (${placeholders})`).all(...ids) as Array<{order_id:number;state:ShippingNoticeRecord['state']|'rejected'|'unknown';updated_at:number}>;
+        attempts.forEach(row=>firstNotices.set(row.order_id,{state:row.state==='rejected'||row.state==='unknown'?'not_accepted':row.state,updatedAt:row.updated_at,kind:'first_dispatch'}));
+      }catch{/* Shipments remain available independently of messaging. */}
+    }
+    return orders.map(row=>({...((partner?partnerDto:dto)(row,summaries.get(row.order_id)!)),notice:readyNotices.get(row.order_id)??null,firstDispatchNotice:firstNotices.get(row.order_id)??null}));
+  };
   app.get('/api/roastery/orders',scope,safe((req,res)=>res.json(orderDtos(filterRoasteryList(rows(req.roasteryId),req.roasteryId,resolveRoasteryListCutoff(db,listAnchor)),true))));
   app.patch('/api/roastery/orders/:id/preparation',scope,safe((req,res)=>{const p=z.object({ready:z.boolean(),version:z.number().int()}).parse(req.body);run(()=>{const r=rows(req.roasteryId).find(r=>r.order_id===Number(req.params.id));if(!r||r.order_status==='cancelled'||r.version!==p.version||r.state==='dispatch_reported'||r.state==='dispatch_confirmed')throw Error();db.prepare('UPDATE roastery_assignments SET ready=?,version=version+1 WHERE order_id=?').run(+p.ready,r.order_id);audit(r.order_id,req.session.userId,'preparation',{ready:p.ready});});res.json({ok:true});}));
   const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}).single('file');
@@ -125,7 +145,7 @@ export function registerRoasteryShipping(app:Express, db:Database.Database, admi
   app.post('/api/roastery/orders/:id/dispatch',scope,safe((req,res)=>{const p=z.object({version:z.number().int(),confirmed:z.literal(true)}).parse(req.body);run(()=>{const r=rows(req.roasteryId).find(r=>r.order_id===Number(req.params.id));if(!r||r.order_status==='cancelled'||!r.ready||r.state!=='approved'||r.order_fingerprint!==shippingOrderFingerprint(r)||r.shipment_version!==p.version)throw Error();db.prepare("UPDATE roastery_shipments SET state='dispatch_reported',version=version+1,updated_at=? WHERE order_id=?").run(Date.now(),r.order_id);audit(r.order_id,req.session.userId,'dispatch_reported',{});});res.json({ok:true});}));
   app.get('/api/roastery/orders/:id/history',scope,safe((req,res)=>{if(!rows(req.roasteryId).some(r=>r.order_id===Number(req.params.id)))throw Error();res.json(db.prepare('SELECT id,action,created_at FROM roastery_audit WHERE order_id=? ORDER BY id DESC').all(Number(req.params.id)));}));
   app.get('/api/admin/roastery-shipping/:id/history',admin,safe((req,res)=>res.json(db.prepare('SELECT id,action,created_at FROM roastery_audit WHERE order_id=? ORDER BY id DESC').all(Number(req.params.id)))));
-  app.get('/api/admin/roastery-shipping',admin,safe((_req,res)=>res.json(orderDtos(rows(),false))));
+  app.get('/api/admin/roastery-shipping',admin,safe((_req,res)=>{res.setHeader('Cache-Control','no-store');res.json(orderDtos(rows(),false));}));
   app.get('/api/admin/roastery-shipping/partners',admin,safe((_req,res)=>res.json(db.prepare('SELECT s.id,s.name FROM suppliers s WHERE EXISTS(SELECT 1 FROM roastery_members m WHERE m.roastery_id=s.id AND m.enabled=1) OR EXISTS(SELECT 1 FROM roastery_links l WHERE l.roastery_id=s.id AND l.revoked_at IS NULL AND l.expires_at>?) ORDER BY s.name').all(Date.now()))));
   app.post('/api/admin/roastery-shipping/assign',admin,safe((req,res)=>{const p=z.object({orderNo:text,roasteryId:z.number().int().positive(),packing:z.string().trim().max(500),instruction:z.string().trim().max(500)}).parse(req.body);run(()=>{const order:any=db.prepare("SELECT id FROM orders WHERE order_no=? AND status!='cancelled'").get(p.orderNo);const partner=db.prepare('SELECT 1 WHERE EXISTS(SELECT 1 FROM roastery_members WHERE roastery_id=? AND enabled=1) OR EXISTS(SELECT 1 FROM roastery_links WHERE roastery_id=? AND revoked_at IS NULL AND expires_at>?)').get(p.roasteryId,p.roasteryId,Date.now());if(!order||!partner||db.prepare('SELECT 1 FROM roastery_assignments WHERE order_id=?').get(order.id))throw Error();db.prepare('INSERT INTO roastery_assignments(order_id,roastery_id,packing,instruction) VALUES(?,?,?,?)').run(order.id,p.roasteryId,p.packing,p.instruction);audit(order.id,req.session.userId,'assigned',{roasteryId:p.roasteryId});});res.json({ok:true});}));
   app.post('/api/admin/roastery-shipping/:id/review',admin,safe((req,res)=>{const p=z.object({version:z.number().int(),action:z.enum(['approve','reject','confirm-dispatch']),reason:z.string().trim().max(500).default('')}).parse(req.body);run(()=>{const r=rows().find(r=>r.order_id===Number(req.params.id));if(!r||r.order_status==='cancelled'||r.shipment_version!==p.version)throw Error();if(p.action==='confirm-dispatch'?r.state!=='dispatch_reported':p.action==='reject'?!['submitted','approved','dispatch_confirmed'].includes(r.state):r.state!=='submitted')throw Error();if(p.action!=='reject'&&r.order_fingerprint!==shippingOrderFingerprint(r))throw Error();if(p.action==='reject'&&!p.reason)throw Error();const state=p.action==='approve'?'approved':p.action==='reject'?'rejected':'dispatch_confirmed';db.prepare('UPDATE roastery_shipments SET state=?,reason=?,version=version+1,updated_at=? WHERE order_id=?').run(state,p.reason,Date.now(),r.order_id);audit(r.order_id,req.session.userId,'admin_'+p.action,{reason:p.reason});});res.json({ok:true});}));

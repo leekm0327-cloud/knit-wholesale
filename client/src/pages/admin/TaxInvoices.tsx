@@ -6,9 +6,12 @@ import { AdminLayout } from '@/components/AdminLayout';
 import { AdminFold } from '@/components/AdminFold';
 import { apiRequest } from '@/lib/queryClient';
 import { useAuth } from '@/lib/auth';
+import './admin-order-ux.css';
 import { blankParty, updateBuyerParty, type InvoiceDraft } from '@shared/tax-invoices';
 const money=(v:unknown)=>Number(v||0).toLocaleString('ko-KR');
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+const uncertain = (state:string) => state === 'unknown' || state === 'sending';
+const ntsStates:Record<string,string>={'1':'전송 전','2':'전송 대기','3':'전송 중','4':'전송 완료','5':'전송 실패'};
 const states:Record<string,string>={draft:'발행 전',sending:'요청 중 · 상태 확인',unknown:'응답 확인 필요',rejected:'발행 실패',issued:'발행 완료',cancelled:'취소됨',external:'기존 발행 기록',discarded:'작성 취소'};
 const partyLabels:Record<string,string>={corpNum:'사업자번호',name:'상호',ceo:'대표자명',address:'사업장 주소',bizType:'업태',bizClass:'종목',contact:'담당자',email:'이메일'};
 type Party=typeof blankParty;
@@ -25,6 +28,7 @@ function TaxPage({env}:{env:'test'|'production'}){
  const [profile,setProfile]=useState<Party|null>(null),[buyer,setBuyer]=useState<Party>({...blankParty}),[customer,setCustomer]=useState(''),[compose,setCompose]=useState(false);
  const [date,setDate]=useState(today()),[item,setItem]=useState('원두'),[amount,setAmount]=useState(''),[tax,setTax]=useState(''),[purpose,setPurpose]=useState<'1'|'2'>('1'),[remark,setRemark]=useState('');
  const [selected,setSelected]=useState<any>(null),[confirmed,setConfirmed]=useState(false);
+ const [onlyNeedsReview,setOnlyNeedsReview]=useState(false);
  const [documentId]=useState(()=>new URLSearchParams(window.location.search).get('document'));
  const openedDocument=useRef(false);
  const linkedDocument=useQuery<any>({queryKey:[base+'/drafts/'+encodeURIComponent(documentId||'')],enabled:owner&&env==='production'&&!!documentId&&!openedDocument.current,staleTime:0,refetchOnWindowFocus:false});
@@ -32,12 +36,16 @@ function TaxPage({env}:{env:'test'|'production'}){
  useEffect(()=>{if(selected)document.getElementById('tax-invoice-preview')?.scrollIntoView({behavior:'smooth',block:'start'});},[selected?.id]);
  useEffect(()=>{if(q.data?.buyerRepresentatives)setBuyer(current=>current.ceo?current:{...current,ceo:q.data.buyerRepresentatives[current.corpNum]||''});},[q.data?.buyerRepresentatives]);
  const visibleDocuments=(q.data?.rows||[]).filter((r:any)=>isTaxInvoiceVisible(r.payload?.date,env));
+ const needsReview=(r:any)=>uncertain(r.state)||String(r.remote_state?.NTSSendState)==='5';
+ const reviewCount=visibleDocuments.filter(needsReview).length;
+ const listing=onlyNeedsReview?visibleDocuments.filter(needsReview):visibleDocuments;
  const supplier:Party=profile||q.data?.profile||{...blankParty,corpNum:q.data?.corp||''};
  const act=async(fn:()=>Promise<void>)=>{setBusy(true);setMessage('');try{await fn();await q.refetch();await cache.invalidateQueries({queryKey:[base+'/orders']});}catch(e:any){setMessage(e.message||'처리하지 못했습니다.');}finally{setBusy(false);}};
  const post=async(path:string,body:any={})=>(await apiRequest('POST',base+path,body)).json();
  const setup=(kind:string)=>{const w=window.open('about:blank','_blank');if(w)w.opener=null;void act(async()=>{try{const r=await post('/setup',{kind});if(w)w.location.href=r.url;else setMessage('팝업을 허용한 뒤 다시 눌러 주세요.');}catch(e){w?.close();throw e;}});};
  if(!owner)return <p>대표 계정에서 사용할 수 있어요.</p>;
  return <>
+ <div className={`admin-finance-mode ${env==='production'?'is-live':'is-test'}`} role="status"><strong>{env==='production'?'운영 발행':'테스트 발행'}</strong><span>{env==='production'?'실제 세금계산서가 발행되고 상대에게 이메일이 전송될 수 있습니다.':'테스트 환경으로만 요청하며 실제 세금계산서를 발행하지 않습니다.'}</span></div>
  {q.isError&&<p role="alert">설정을 불러오지 못했습니다. <button onClick={()=>q.refetch()}>다시 시도</button></p>}
  {linkedDocument.isError&&<p role="alert" className="my-3">연결된 문서를 불러오지 못했습니다. <button className="underline" onClick={()=>linkedDocument.refetch()}>다시 시도</button></p>}
  {message&&<p role="status" className="border rounded p-3 my-3 whitespace-pre-wrap">{message}</p>}
@@ -63,10 +71,11 @@ function TaxPage({env}:{env:'test'|'production'}){
  <div className="grid sm:grid-cols-2 gap-4 my-4">{[['공급자',selected.payload.supplier],['공급받는자',selected.payload.buyer]].map(([label,p]:any)=><div key={label}><h3 className="font-semibold">{label}</h3>{Object.entries(partyLabels).map(([k,l])=><p key={k} className="text-sm">{l}: {p[k]||'—'}</p>)}</div>)}</div>
  <p>공급가액 {money(selected.payload.amount)}원 + 세액 {money(selected.payload.tax)}원 = <strong>{money(selected.payload.amount+selected.payload.tax)}원</strong></p><p>{selected.payload.remark}</p>{selected.payload.lines&&<table className="w-full text-sm my-3"><thead><tr>{['품목','수량','단가','공급가액','세액'].map(l=><th key={l}>{l}</th>)}</tr></thead><tbody>{selected.payload.lines.map((l:any,i:number)=><tr key={i}><td>{l.name}<small className="block">{l.description}</small></td><td>{l.qty}</td><td>{l.unitPrice}</td><td>{money(l.amount)}</td><td>{money(l.tax)}</td></tr>)}</tbody></table>}<p className="text-sm my-2">관리번호 {selected.id}</p>
  {selected.error&&<p role="alert">{selected.error}</p>}
- {selected.remote_state&&<p className="my-2">국세청 전송: {({'1':'전송 전','2':'전송 대기','3':'전송 중','4':'완료','5':'실패'} as any)[selected.remote_state.NTSSendState]||'확인 필요'} · 승인번호 {selected.remote_state.NTSSendKey||'미발급'}</p>}
- {['draft','rejected'].includes(selected.state)?<><label className="block my-4"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> 공급자·받는 분·금액을 확인했고, 다른 서비스·홈택스 등에 이미 발행한 건이 아닙니다.</label><p className="text-sm my-2">{env==='production'?'발행하면 실제 세금계산서가 생성되고 받는 분에게 이메일이 전송됩니다. 바로빌 이용료가 적용됩니다.':'테스트 환경으로만 발행을 요청합니다.'}</p><button className="bg-slate-800 text-white rounded px-4 py-2" disabled={busy||!confirmed} onClick={()=>act(async()=>{setSelected(await post(`/drafts/${selected.id}/issue`,{confirm:selected.id,duplicateChecked:confirmed}));setConfirmed(false);})}>{busy?'요청 중…':env==='production'?'확인한 내용으로 실제 발행':'테스트 발행'}</button></>:<p className="my-3">응답이 불확실할 때는 새 문서를 만들지 말고 상태를 확인해 주세요.</p>}
+ {selected.remote_state&&<p className="my-2">국세청 전송: {ntsStates[selected.remote_state.NTSSendState]||'확인 필요'} · 승인번호 {selected.remote_state.NTSSendKey||'미발급'}</p>}
+ {needsReview(selected)&&<div className="admin-finance-review" role="status"><strong>{uncertain(selected.state)?'이 문서의 발행 결과를 먼저 확인하세요.':'발행과 국세청 전송은 별개입니다.'}</strong><p>같은 문서를 다시 만들지 말고 기존 관리번호로 발행·전송 상태를 조회하세요.</p></div>}
+ {['draft','rejected'].includes(selected.state)?<><label className="block my-4"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> 공급자·받는 분·금액을 확인했고, 다른 서비스·홈택스 등에 이미 발행한 건이 아닙니다.</label><p className="text-sm my-2">{env==='production'?'발행하면 실제 세금계산서가 생성되고 받는 분에게 이메일이 전송됩니다. 바로빌 이용료가 적용됩니다.':'테스트 환경으로만 발행을 요청합니다.'}</p><button className="bg-slate-800 text-white rounded px-4 py-2" disabled={busy||!confirmed} onClick={()=>act(async()=>{setSelected(await post(`/drafts/${selected.id}/issue`,{confirm:selected.id,duplicateChecked:confirmed}));setConfirmed(false);})}>{busy?'요청 중…':env==='production'?'확인한 내용으로 실제 발행':'테스트 발행'}</button></>:null}
  {selected.state==='draft'&&<button className="border rounded px-3 py-2 ml-3" disabled={busy} onClick={()=>act(async()=>{await post(`/drafts/${selected.id}/discard`);setSelected(null);setMessage('작성을 취소했습니다. 주문 목록을 새로고침하면 다시 선택할 수 있습니다.');})}>발행 전 작성 취소</button>}
- <button className="border rounded px-4 py-2 ml-3" disabled={busy} onClick={()=>act(async()=>setSelected(await post(`/drafts/${selected.id}/status`)))}>발행 상태 조회</button></section>}
- <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{['작성일','거래처','품목','합계','상태',''].map((l,i)=><th className="text-left border-b p-3" key={i}>{l}</th>)}</tr></thead><tbody>{visibleDocuments.map((r:any)=><tr key={r.id}><td className="p-3 border-b">{r.payload.date}</td><td className="p-3 border-b">{r.payload.buyer.name}</td><td className="p-3 border-b">{r.payload.item}</td><td className="p-3 border-b">{money(r.payload.amount+r.payload.tax)}원</td><td className="p-3 border-b">{states[r.state]}</td><td className="p-3 border-b"><button onClick={()=>{setSelected(r);setConfirmed(false);}}>내용·발행</button></td></tr>)}</tbody></table>{q.data&&visibleDocuments.length===0&&<p className="p-4">이 환경에서 작성한 문서가 없습니다.</p>}</div>
+ <button className={`border rounded px-4 py-2 mt-3 ${needsReview(selected)?'bg-slate-800 text-white':''}`} disabled={busy} onClick={()=>act(async()=>setSelected(await post(`/drafts/${selected.id}/status`)))}>기존 문서 상태 조회</button></section>}
+ <div className="admin-order-results"><h2>발행 기록</h2><button className="border rounded px-3 py-2" aria-pressed={onlyNeedsReview} disabled={q.isPending||q.isError} onClick={()=>setOnlyNeedsReview(v=>!v)}>{onlyNeedsReview?"전체 기록 보기":q.isPending||q.isError?"확인 필요만 보기":`확인 필요만 보기 · ${reviewCount}건`}</button></div>{q.isPending&&<p role="status" className="p-4">발행 기록을 불러오는 중…</p>}<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{['작성일','거래처','품목','합계','상태',''].map((l,i)=><th className="text-left border-b p-3" key={i}>{l}</th>)}</tr></thead><tbody>{listing.map((r:any)=><tr key={r.id}><td className="p-3 border-b">{r.payload.date}</td><td className="p-3 border-b">{r.payload.buyer.name}</td><td className="p-3 border-b">{r.payload.item}</td><td className="p-3 border-b">{money(r.payload.amount+r.payload.tax)}원</td><td className="p-3 border-b">{states[r.state]}{r.remote_state?.NTSSendState&&<small className="block text-muted-foreground">국세청 · {ntsStates[r.remote_state.NTSSendState]||'확인 필요'}</small>}</td><td className="p-3 border-b"><button onClick={()=>{setSelected(r);setConfirmed(false);}}>{needsReview(r)?'상태 확인':'내용 보기'}</button></td></tr>)}</tbody></table>{q.data&&listing.length===0&&<p className="p-4">{onlyNeedsReview?'확인이 필요한 문서가 없습니다.':'이 환경에서 작성한 문서가 없습니다.'}</p>}</div>
  </>;
 }

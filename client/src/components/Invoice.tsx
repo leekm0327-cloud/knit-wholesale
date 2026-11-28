@@ -43,7 +43,7 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
         />
         {isCustomerDispatch(order.shipping) ? (
           <div>
-            <div className="text-[11px] text-[#777]">{order.shipping.state === "partial_dispatch" ? "부분출고" : "출고 완료"}</div>
+            <div className="text-[11px] text-[#777]">{order.shipping.state === "partial_dispatch" ? "부분 출고" : "출고 등록 완료"}</div>
             {order.shipping.consignments.map((delivery, index) => (
               <div key={delivery.id} className="mt-0.5 break-words font-medium">
                 {index + 1}차 · {fmtDate(delivery.createdAt)} · {shipmentMethodLabel(delivery)}

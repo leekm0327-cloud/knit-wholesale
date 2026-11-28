@@ -1,4 +1,4 @@
-import {CustomerShipping} from '@/components/CustomerShipping';
+import {CustomerShipping, CustomerOrderState, customerOrderState} from '@/components/CustomerShipping';
 import type {CustomerShipping as Shipping} from '@shared/shipping';
 import "./order-history.css";
 import { useMemo, useState } from "react";
@@ -8,7 +8,6 @@ import { AppHeader } from "@/components/AppHeader";
 import { Card } from "@/components/ui/card";
 import { LoadError } from "@/components/LoadError";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -52,18 +51,18 @@ export default function Orders() {
         if (!inOrderNo && !inItems) return false;
       }
       // 상태
-      if (statusFilter !== "all" && o.status !== statusFilter) return false;
+      if (statusFilter !== "all" && customerOrderState(o.status, o.shipping, o.isSample === 1).key !== statusFilter) return false;
       // 기간
       if (dateRange === "1w" && o.createdAt < now - 7 * DAY) return false;
       if (dateRange === "1m" && o.createdAt < now - 30 * DAY) return false;
       if (dateRange === "3m" && o.createdAt < now - 90 * DAY) return false;
       if (dateRange === "custom") {
         if (fromDate) {
-          const fromTs = new Date(fromDate + "T00:00:00").getTime();
+          const fromTs = new Date(fromDate + "T00:00:00+09:00").getTime();
           if (!Number.isNaN(fromTs) && o.createdAt < fromTs) return false;
         }
         if (toDate) {
-          const toTs = new Date(toDate + "T23:59:59").getTime();
+          const toTs = new Date(toDate + "T23:59:59.999+09:00").getTime();
           if (!Number.isNaN(toTs) && o.createdAt > toTs) return false;
         }
       }
@@ -74,17 +73,20 @@ export default function Orders() {
   const hasOrders = !!orders && orders.length > 0;
 
   return (
-    <div className="order-history min-h-screen bg-background">
+    <div className="partner-editorial order-history min-h-screen bg-background">
       <AppHeader />
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-        <div className="mb-6">
-          <div className="eyebrow">Order history</div>
+        <div className="partner-pagehead">
+          <p className="partner-kicker">KNIT COFFEE / ORDERS</p>
           <h1 className="font-display mt-1 text-xl font-semibold text-foreground">주문 내역</h1>
+          <p>발주한 상품과 출고 상태를 한곳에서 확인하세요.</p>
         </div>
 
         {hasOrders && (
-          <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div className="partner-order-filters mb-4 flex flex-wrap items-center gap-2">
             <Input
+              aria-label="주문번호 또는 상품명 검색"
+              type="search"
               placeholder="주문번호, 상품명 검색"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -92,18 +94,22 @@ export default function Orders() {
               data-testid="input-order-search"
             />
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-32" data-testid="select-order-status">
+              <SelectTrigger className="w-36" aria-label="주문 상태 필터" data-testid="select-order-status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">전체 상태</SelectItem>
-                <SelectItem value="pending">접수</SelectItem>
-                <SelectItem value="done">처리완료</SelectItem>
+                <SelectItem value="pending">접수됨</SelectItem>
+                <SelectItem value="preparing">출고 준비 중</SelectItem>
+                <SelectItem value="tracking">송장 등록</SelectItem>
+                <SelectItem value="partial">부분 출고</SelectItem>
+                <SelectItem value="dispatched">출고 등록·발송 확인</SelectItem>
+                <SelectItem value="review">배송 정보 확인 중</SelectItem>
                 <SelectItem value="cancelled">취소됨</SelectItem>
               </SelectContent>
             </Select>
             <Select value={dateRange} onValueChange={setDateRange}>
-              <SelectTrigger className="w-32" data-testid="select-order-range">
+              <SelectTrigger className="w-36" aria-label="주문 기간 필터" data-testid="select-order-range">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -115,26 +121,28 @@ export default function Orders() {
               </SelectContent>
             </Select>
             {dateRange === "custom" && (
-              <div className="flex items-center gap-1.5">
+              <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:max-w-sm">
                 <Input
                   type="date"
                   value={fromDate}
                   onChange={(e) => setFromDate(e.target.value)}
-                  className="w-[150px]"
+                  className="min-w-0" aria-label="조회 시작일 (한국 시간)"
                   data-testid="input-order-from"
                 />
-                <span className="text-xs text-muted-foreground">~</span>
+                <span aria-hidden="true" className="text-xs text-muted-foreground">~</span>
                 <Input
                   type="date"
                   value={toDate}
                   onChange={(e) => setToDate(e.target.value)}
-                  className="w-[150px]"
+                  className="min-w-0" aria-label="조회 종료일 (한국 시간)"
                   data-testid="input-order-to"
                 />
               </div>
             )}
           </div>
         )}
+
+        {dateRange === "custom" && fromDate && toDate && fromDate > toDate && <p role="alert" className="mb-4 text-sm text-destructive">조회 시작일은 종료일보다 늦을 수 없습니다.</p>}
 
         {isLoading ? (
           <div className="space-y-3">
@@ -154,24 +162,19 @@ export default function Orders() {
           <Card className="flex flex-col items-center gap-3 py-16 text-center">
             <ClipboardList className="h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm text-muted-foreground">조건에 맞는 주문이 없습니다.</p>
+            <Button variant="outline" onClick={() => { setQuery(""); setStatusFilter("all"); setDateRange("all"); setFromDate(""); setToDate(""); }}>전체 주문 보기</Button>
           </Card>
         ) : (
-          <div className="space-y-3">
+          <div className="partner-order-list">
+            <div className="partner-order-legend" aria-hidden="true"><span>주문일 · 상태</span><span>주문 품목</span><span>합계</span><span></span></div>
             {filtered.map((o) => {
               // items 파싱은 방어적으로 — 한 건이 깨져도 목록 전체가 백지가 되지 않게
               let items: OrderItem[] = [];
-              try { items = JSON.parse(o.items) ?? []; } catch { items = []; }
-              const summary =
-                items.length === 0
-                  ? "(품목 없음)"
-                  : items.length === 1
-                    ? items[0].name
-                    : `${items[0].name} 외 ${items.length - 1}건`;
-              const cancelled = o.status === "cancelled";
+              try { const parsed = JSON.parse(o.items); if (Array.isArray(parsed)) items = parsed.filter(x => x && typeof x.name === "string"); } catch { /* show only the order metadata */ }
               return (
                 <Card
                   key={o.id}
-                  className={`order-entry flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between ${cancelled ? "opacity-50 grayscale" : ""}`}
+                  className="order-entry flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"
                   data-testid={`row-order-${o.id}`}
                 >
                   <div className="min-w-0 order-entry-content"><div className="order-date">{fmtDate(o.createdAt)}</div>
@@ -179,13 +182,7 @@ export default function Orders() {
                       <span className="font-display text-sm font-semibold tabular text-foreground">
                         {o.orderNo}
                       </span>
-                      {cancelled ? (
-                        <Badge className="bg-gray-200 text-[11px] text-gray-500 hover:bg-gray-200">취소됨</Badge>
-                      ) : o.status === "done" ? (
-                        <Badge variant="secondary" className="text-[11px]">처리완료</Badge>
-                      ) : (
-                        <Badge className="bg-foreground text-[11px] text-background hover:bg-foreground">접수됨</Badge>
-                      )}
+                      <CustomerOrderState status={o.status} shipping={o.shipping} sample={o.isSample === 1} />
                     </div>
                     <CustomerShipping shipping={o.shipping} compact /><div className="order-lines">{items.map((it,i)=><div key={i}><span>{it.name}</span><strong>{it.qty} EA</strong></div>)}</div>
                     <div className="mt-0.5 text-xs text-muted-foreground">

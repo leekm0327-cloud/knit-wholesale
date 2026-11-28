@@ -1,4 +1,5 @@
 import { registerStaffBeanOrders } from './staff-bean-orders';
+import { withCustomerShipping } from './customer-shipping';
 import {registerShiftTypes} from './shift-types';
 import { registerPayroll } from './payroll';
 import { registerStaffAlerts, queueSupplyAlert } from "./staff-alerts";
@@ -128,7 +129,15 @@ export function registerStaffRoutes(app: Express, storage: IStorage) {
     send: sendAlimtalk,
     notify: (p) => (storage as any).createNotification(p),
   });
-  registerStaffBeanOrders(app, sqlite, requireStaff);
+  registerStaffBeanOrders(app, sqlite, requireStaff, order => {
+    if (order.status === 'cancelled') return 'cancelled';
+    if (order.status !== 'done') return 'awaiting_approval';
+    const state = withCustomerShipping(sqlite, {id: order.id, trackingNo: ''}).shipping?.state;
+    if (state === 'partial_dispatch') return 'partial_registered';
+    if (state === 'fully_dispatched' || state === 'registered' || state === 'dispatch_confirmed') return 'shipping_registered';
+    if (state === 'review_required' || state === 'dispatch_review_required') return 'shipping_review';
+    return 'approved';
+  });
   registerSupplyWorkflow(app, sqlite, requireStaff, requireAdmin, (id,kind,name,now)=>queueSupplyAlert(sqlite,id,kind,name,now));
   registerAdminOperations(app, sqlite, requireAdmin);
   registerWorkspaceFeatures(app, sqlite, { admin: requireAdmin, owner: requireOwner, staff: requireStaff }, storage);
