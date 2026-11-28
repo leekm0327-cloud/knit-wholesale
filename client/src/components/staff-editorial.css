@@ -59,3 +59,13 @@
 .staff-ui.staff-editorial .staff-order-totals { padding-block: 7px; border-bottom: 1px solid var(--s-hair); }
 .staff-ui.staff-editorial .staff-order-sheet [aria-labelledby] { border-radius: 3px; border-color: var(--s-hair); }
 .staff-ui.staff-editorial :is(button,a):focus-visible { outline: 2px solid #587b63; outline-offset: 2px; }
+
+/* Selected open spacing: generous prose, compact operational rows. */
+.staff-ui.staff-editorial .staff-page-title {
+  letter-spacing: 0;
+  line-height: 1.36;
+}
+.staff-ui.staff-editorial :is(p.s-label, p.whitespace-pre-wrap, p.leading-relaxed, textarea.s-input) {
+  letter-spacing: .01em;
+  line-height: 1.72;
+}
