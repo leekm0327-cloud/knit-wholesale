@@ -74,7 +74,7 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
       {available.length===0&&<p>현재 주문 가능한 원두가 없습니다.</p>}
       {available.map(p=><div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center py-2 border-b border-[var(--s-hair)]">
         <label htmlFor={`bean-order-qty-${p.id}`}>{p.name}{p.minQty>1&&<small className="block">최소 {p.minQty}개</small>}</label>
-        <div className="flex items-center gap-1">
+        <div className="staff-qty-controls flex items-center gap-1">
           <button className="s-pill line !px-0 w-11 h-11" type="button" aria-label={p.name+' 수량 줄이기'} onClick={()=>adjust(p.id,-1)} disabled={busy||review||awaitingRetry||!(Number(amounts[p.id])>0)}>−</button>
           <input id={`bean-order-qty-${p.id}`} className="s-input !px-1 !w-[50px] min-w-0 h-11 text-center" type="number" min={0} max={1000} step={1} inputMode="numeric" aria-label={p.name+' 수량'} placeholder="0" value={amounts[p.id]??''} disabled={busy||review||awaitingRetry} onChange={e=>{const value=e.target.value;setAmounts(old=>({...old,[p.id]:value}));}}/>
           <button className="s-pill line !px-0 w-11 h-11" type="button" aria-label={p.name+' 수량 늘리기'} onClick={()=>adjust(p.id,1)} disabled={busy||review||awaitingRetry||Number(amounts[p.id])>=1000}>+</button>
@@ -87,8 +87,8 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
         <h3 ref={reviewHeading} className="font-semibold" id="staff-bean-review" tabIndex={-1}>관리자에게 보낼 요청</h3>
         <ul className="my-2 text-sm">{items.map(i=><li key={i.productId}>{available.find(p=>p.id===i.productId)?.name} · <strong className="staff-qty-number">{i.qty}개</strong></li>)}</ul>
         <p className="text-sm mb-3">요청을 보낸 뒤 관리자가 확인해야 출고 절차가 진행돼요.</p>
-        <div className="flex flex-wrap gap-2"><button className="s-pill line" type="button" onClick={editReview}>수량 수정</button><button className="s-pill" type="submit">요청 보내기</button></div>
-      </section> : <button ref={reviewTrigger} className="s-pill w-full" type="submit" disabled={busy||(!awaitingRetry&&(!valid||qty<5))}>{busy?'접수 중…':awaitingRetry?'같은 요청 결과 확인':`관리자에게 요청 (${qty}개)`}</button>}
+        <div className="flex flex-wrap gap-2"><button className="s-pill line" type="button" onClick={editReview}>수량 수정</button><button className="s-pill staff-primary" type="submit">요청 보내기</button></div>
+      </section> : <button ref={reviewTrigger} className="s-pill staff-primary" type="submit" disabled={busy||(!awaitingRetry&&(!valid||qty<5))}>{busy?'접수 중…':awaitingRetry?'같은 요청 결과 확인':`관리자에게 요청 (${qty}개)`}</button>}
     </form>}
     {!!q.data?.recent.length&&<div className="mt-4"><h3 className="font-semibold">내 최근 원두 요청</h3><ul className="staff-bean-history">{q.data.recent.map(o=><li key={o.orderNo} className="text-sm"><span className="tabular-nums">{o.orderNo}<time dateTime={new Date(o.createdAt).toISOString()}>{koreaDate.format(o.createdAt)}</time></span><strong>{statusLabels[o.stage??o.status]??'관리자 확인 필요'}</strong></li>)}</ul><p className="s-label mt-2">출고 정보 등록은 택배 집하나 매장 입고 확인과 달라요.</p></div>}
   </section>;

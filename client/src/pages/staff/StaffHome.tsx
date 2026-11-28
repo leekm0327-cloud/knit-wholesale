@@ -83,18 +83,18 @@ export default function StaffHome() {
       {/* 오늘 근무 — 화면에서 가장 중요한 하나 */}
       <button
         onClick={() => navigate("/staff/schedule")}
-        className="s-dark flex w-full items-center justify-between text-left"
+        className="staff-shift-row flex w-full items-center justify-between text-left"
         data-testid="banner-today-shift"
       >
-        <div>
-          <div className="s-k">{fmtToday(data?.today ?? "")}</div>
-          <div className="staff-shift-title mt-0.5">
+        <div className="staff-shift-facts">
+          <span className="s-k">{fmtToday(data?.today ?? "")}</span>
+          <span className="staff-shift-title">
             {data?.shift ? (data.shift.position ? slotLabel(data.shift.position).toUpperCase() : "근무") : "휴무"}
-          </div>
+          </span>
+          {data?.shift?.startTime && data.shift.endTime && <span className="staff-shift-hours">{data.shift.startTime}–{data.shift.endTime}</span>}
         </div>
         <span
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
-          style={{ background: "#fff", color: "var(--s-ink)" }}
+          className="flex h-7 w-7 shrink-0 items-center justify-center"
         >
           <ChevronRight className="h-4 w-4" strokeWidth={2} />
         </span>
@@ -121,7 +121,7 @@ export default function StaffHome() {
             {/* 상태에 맞는 버튼 하나만 — 눌러야 할 버튼만 크게 */}
             {!workedIn ? (
               <button
-                className="s-pill wide mt-3"
+                className="s-pill staff-primary mt-3"
                 onClick={() => punch("clock-in")}
                 disabled={busy}
                 data-testid="button-clock-in"
@@ -131,7 +131,7 @@ export default function StaffHome() {
               </button>
             ) : !workedOut ? (
               <button
-                className="s-pill wide mt-3"
+                className="s-pill staff-primary mt-3"
                 onClick={() => punch("clock-out")}
                 disabled={busy}
                 data-testid="button-clock-out"
@@ -141,8 +141,7 @@ export default function StaffHome() {
               </button>
             ) : (
               <div
-                className="mt-3 rounded-full px-3 py-2 text-center text-[12px] font-medium"
-                style={{ background: "var(--s-accent-soft)", color: "var(--s-accent)" }}
+                className="staff-simple-status mt-3 text-[12px] font-medium"
                 data-testid="badge-clock-done"
               >
                 오늘 근무를 마쳤습니다
