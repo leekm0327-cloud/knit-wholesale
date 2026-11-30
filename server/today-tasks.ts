@@ -7,6 +7,13 @@ function snapshotName(value: string) {
   try { return JSON.parse(value)?.businessName || '거래처 정보 없음'; } catch { return '거래처 정보 없음'; }
 }
 
+export function todayInvoiceExclusionClause(db: Database.Database): string {
+  const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tax_invoice_order_exclusions'").get();
+  if (!table) return '';
+  return `AND NOT EXISTS (SELECT 1 FROM tax_invoice_order_exclusions e
+                          WHERE e.environment='production' AND e.order_id=o.id AND e.active=1)`;
+}
+
 // This overview only reads local records. It never syncs a bank, issues an invoice,
 // or approves a request. Owner-only sources are not even queried for managers.
 export function readTodayTasks(db: Database.Database, owner: boolean, now = Date.now()): TodayTasksResponse {
@@ -35,6 +42,7 @@ export function readTodayTasks(db: Database.Database, owner: boolean, now = Date
        LEFT JOIN tax_invoice_drafts d ON d.id=l.draft_id AND d.environment='production'
        WHERE o.status='done' AND o.total_amount>0 AND o.is_sample<>1 AND o.is_store_order<>1
        AND NOT (o.is_store_order=-1 AND COALESCE(c.is_store,0)=1)
+       ${todayInvoiceExclusionClause(db)}
        AND (l.id IS NULL OR COALESCE(d.state,'unknown') NOT IN ('issued','external'))`,
       'o.id,o.order_no,o.customer_snapshot,o.total_amount,l.id AS link_id,d.state', 'o.created_at,o.id',
       r => ({ id: r.id, title: snapshotName(r.customer_snapshot), detail: `${r.order_no} · ${!r.link_id ? '미발행' : ({draft:'발행 준비',rejected:'발행 실패',sending:'발행 중 · 상태 확인',cancelled:'발행 취소 · 확인 필요'} as Record<string,string>)[r.state] || '발행 상태 확인 필요'}`, amount: r.total_amount, href: todayTaskHref('/admin/tax-invoices', 'invoices', r.id) }));

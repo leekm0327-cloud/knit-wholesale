@@ -28,11 +28,50 @@ export function orderInvoiceLines(orders:any[]){
 }
 export function registerOrderInvoices(app:any,db:any,owner:any,route:any,credentials:any){
  db.exec(`CREATE TABLE IF NOT EXISTS tax_invoice_order_links(id INTEGER PRIMARY KEY,environment TEXT NOT NULL,order_id INTEGER NOT NULL,draft_id TEXT NOT NULL,snapshot TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1);
- CREATE UNIQUE INDEX IF NOT EXISTS tax_invoice_order_active ON tax_invoice_order_links(environment,order_id) WHERE active=1;`);
+ CREATE UNIQUE INDEX IF NOT EXISTS tax_invoice_order_active ON tax_invoice_order_links(environment,order_id) WHERE active=1;
+ CREATE TABLE IF NOT EXISTS tax_invoice_order_exclusions(
+   environment TEXT NOT NULL, order_id INTEGER NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)),
+   excluded_by INTEGER NOT NULL, excluded_at INTEGER NOT NULL, restored_by INTEGER, restored_at INTEGER,
+   PRIMARY KEY(environment,order_id)
+ );`);
  const base='/api/admin/tax-invoices/:environment';
  const eligible=(o:any)=>o&&o.status==='done'&&o.total_amount>0&&o.is_sample!==1&&o.is_store_order!==1&&!(o.is_store_order===-1&&o.is_store===1);
  const get=(id:number)=>db.prepare('SELECT o.*,c.is_store FROM orders o LEFT JOIN customers c ON c.id=o.customer_id WHERE o.id=?').get(id);
- const unlinked=(env:string,o:any)=>{if(!eligible(o))fail('처리 완료된 유상 외부 주문만 선택할 수 있습니다.');if(db.prepare('SELECT id FROM tax_invoice_order_links WHERE environment=? AND order_id=? AND active=1').get(env,o.id))fail('이미 연결된 주문입니다. 기존 문서를 확인해 주세요.');};
+ const linked=(env:string,id:number)=>db.prepare('SELECT 1 FROM tax_invoice_order_links WHERE environment=? AND order_id=? AND active=1').get(env,id);
+ const excluded=(env:string,id:number)=>Boolean(db.prepare('SELECT 1 FROM tax_invoice_order_exclusions WHERE environment=? AND order_id=? AND active=1').get(env,id));
+ const unlinked=(env:string,o:any)=>{
+  if(!eligible(o))fail('처리 완료된 유상 외부 주문만 선택할 수 있습니다.');
+  if(linked(env,o.id))fail('이미 연결된 주문입니다. 기존 문서를 확인해 주세요.');
+  if(excluded(env,o.id))fail('발행 대상에서 제외한 주문입니다. 먼저 복원해 주세요.');
+ };
+ app.post(base+'/orders/:orderId/exclusion',owner,route((req:any,res:any)=>{
+  const env=taxEnvironment.parse(req.params.environment);
+  const id=z.coerce.number().int().positive().parse(req.params.orderId);
+  const change=z.object({excluded:z.boolean()}).parse(req.body);
+  const state=db.transaction(()=>{
+   const order=get(id);
+   if(!order)return null;
+   if(linked(env,id))fail('이미 문서에 연결된 주문입니다. 기존 문서를 확인해 주세요.');
+   const current=excluded(env,id);
+   if(change.excluded!==current){
+    const actor=req.session.userId, now=Date.now();
+    if(change.excluded){
+     if(!eligible(order))fail('처리 완료된 유상 외부 주문만 제외할 수 있습니다.');
+     db.prepare(`INSERT INTO tax_invoice_order_exclusions(environment,order_id,active,excluded_by,excluded_at)
+       VALUES(?,?,1,?,?) ON CONFLICT(environment,order_id) DO UPDATE SET active=1,
+       excluded_by=excluded.excluded_by,excluded_at=excluded.excluded_at,restored_by=NULL,restored_at=NULL`)
+       .run(env,id,actor,now);
+    }else{
+     db.prepare('UPDATE tax_invoice_order_exclusions SET active=0,restored_by=?,restored_at=? WHERE environment=? AND order_id=?')
+       .run(actor,now,env,id);
+    }
+   }
+   if(change.excluded)return 'excluded';
+   return eligible(order)?'unissued':'not_applicable';
+  })();
+  if(state===null){res.status(404).json({message:'주문을 찾을 수 없습니다.'});return;}
+  res.json({state});
+ }));
  // Read the linked local record only, without credentials or a remote issuance/status request.
  app.get(base+'/orders/:orderId/summary',owner,route((req:any,res:any)=>{
   const env=taxEnvironment.parse(req.params.environment);
@@ -45,7 +84,7 @@ export function registerOrderInvoices(app:any,db:any,owner:any,route:any,credent
   const canIssue=Boolean(eligible(o));
   const result:OrderInvoiceSummary={
    orderId:id,eligible:canIssue,draftId:link?.draft_id||null,
-   state:link?(link.snapshot!==orderSnapshot(o)?'changed':link.state||'unknown'):(canIssue?'unissued':'not_applicable'),
+   state:link?(link.snapshot!==orderSnapshot(o)?'changed':link.state||'unknown'):excluded(env,id)?'excluded':(canIssue?'unissued':'not_applicable'),
    reason:canIssue?null:o.status==='cancelled'?'cancelled':o.is_sample===1?'sample':
     (o.is_store_order===1||(o.is_store_order===-1&&o.is_store===1))?'internal':o.total_amount<=0?'nonpositive':'pending',
   };
@@ -55,8 +94,13 @@ export function registerOrderInvoices(app:any,db:any,owner:any,route:any,credent
   const env=taxEnvironment.parse(req.params.environment);
   let supplierCorp='';try{supplierCorp=credentials(env).corp;}catch{}
   const representatives=buyerRepresentatives(db,env,supplierCorp);
-  const rows=db.prepare(`SELECT o.*,c.is_store,c.business_name,c.biz_reg_no,c.tax_email,c.email,c.manager_name,c.default_address,l.draft_id,l.snapshot,d.state FROM orders o LEFT JOIN customers c ON c.id=o.customer_id LEFT JOIN tax_invoice_order_links l ON l.order_id=o.id AND l.environment=? AND l.active=1 LEFT JOIN tax_invoice_drafts d ON d.id=l.draft_id ORDER BY o.created_at DESC`).all(env);
-  res.json({buyerRepresentatives:representatives,rows:rows.filter((o:any)=>eligible(o)||o.draft_id).map((o:any)=>({id:o.id,needsAttention:eligible(o)&&!['issued','external'].includes(o.state||''),orderNo:o.order_no,customerId:o.customer_id,name:o.business_name||JSON.parse(o.customer_snapshot).businessName||'거래처',date:o.ecount_date||new Date(o.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),amount:o.supply_amount,tax:o.vat,total:o.total_amount,items:JSON.parse(o.items),discount:o.discount_amount||0,ecountSent:!!o.ecount_sent_at,draftId:o.draft_id,state:o.draft_id?(o.snapshot!==orderSnapshot(o)?'changed':o.state):'unissued',buyer:{corpNum:(o.biz_reg_no||'').replace(/\D/g,''),name:o.business_name||'',ceo:representatives[(o.biz_reg_no||'').replace(/\D/g,'')]||'',address:o.default_address||'',bizType:'',bizClass:'',contact:o.manager_name||'',email:o.tax_email||o.email||''}}))});
+  const rows=db.prepare(`SELECT o.*,c.is_store,c.business_name,c.biz_reg_no,c.tax_email,c.email,c.manager_name,c.default_address,l.draft_id,l.snapshot,d.state,x.active AS excluded
+    FROM orders o LEFT JOIN customers c ON c.id=o.customer_id
+    LEFT JOIN tax_invoice_order_links l ON l.order_id=o.id AND l.environment=? AND l.active=1
+    LEFT JOIN tax_invoice_drafts d ON d.id=l.draft_id
+    LEFT JOIN tax_invoice_order_exclusions x ON x.order_id=o.id AND x.environment=? AND x.active=1
+    ORDER BY o.created_at DESC`).all(env,env);
+  res.json({buyerRepresentatives:representatives,rows:rows.filter((o:any)=>eligible(o)||o.draft_id||o.excluded).map((o:any)=>({id:o.id,needsAttention:eligible(o)&&!o.excluded&&!['issued','external'].includes(o.state||''),orderNo:o.order_no,customerId:o.customer_id,name:o.business_name||JSON.parse(o.customer_snapshot).businessName||'거래처',date:o.ecount_date||new Date(o.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),amount:o.supply_amount,tax:o.vat,total:o.total_amount,items:JSON.parse(o.items),discount:o.discount_amount||0,ecountSent:!!o.ecount_sent_at,draftId:o.draft_id,state:o.draft_id?(o.snapshot!==orderSnapshot(o)?'changed':o.state):o.excluded?'excluded':'unissued',buyer:{corpNum:(o.biz_reg_no||'').replace(/\D/g,''),name:o.business_name||'',ceo:representatives[(o.biz_reg_no||'').replace(/\D/g,'')]||'',address:o.default_address||'',bizType:'',bizClass:'',contact:o.manager_name||'',email:o.tax_email||o.email||''}}))});
  }));
  app.post(base+'/order-drafts',owner,route((req:any,res:any)=>{
   const env=taxEnvironment.parse(req.params.environment),p=z.object({supplier:invoiceParty,date:taxDate,purpose:z.enum(['1','2']),groups:z.array(z.object({ids:z.array(z.number().int().positive()).min(1).max(100),buyer:invoiceParty})).min(1).max(100)}).parse(req.body);

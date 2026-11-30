@@ -10,7 +10,7 @@ import type { OrderInvoiceSummary } from '@shared/order-summary';
 const invoiceLabels: Record<string, string> = {
   unissued: '미발행', draft: '발행 준비', issued: '발행 완료', sending: '발행 중 · 확인 필요',
   unknown: '확인 필요', rejected: '발행 실패', changed: '주문 변경 · 확인 필요',
-  external: '기존 발행 기록', cancelled: '발행 취소', discarded: '작성 취소',
+  external: '기존 발행 기록', cancelled: '발행 취소', discarded: '작성 취소', excluded: '발행 대상 제외',
 };
 const ineligibleLabels = {
   cancelled: '취소된 주문', sample: '샘플 주문', internal: '매장 내부 주문',
@@ -81,8 +81,8 @@ export function OrderProgressSummary({ order }: { order: Order }) {
           : !tax ? <p className="text-sm text-muted-foreground">불러오는 중…</p>
           : <>
             <p className="text-base font-semibold">{taxLabel}</p>
-            <p className="text-xs leading-relaxed text-muted-foreground">{tax.draftId ? '이 주문에 연결된 운영 발행 기록' : tax.eligible ? '기존 발행 여부 확인 후 진행하세요.' : tax.reason === 'nonpositive' ? '합계가 0원 이하인 주문이에요.' : '접수 확정된 유상 외부 주문 기준'}</p>
-            {(tax.draftId || tax.eligible) && <a className={`${actionStyle} mt-auto pt-2`} href={invoiceUrl}>{tax.draftId ? '연결된 문서 보기' : '세금계산서 준비'} <ArrowUpRight className="h-3 w-3" /></a>}
+            <p className="text-xs leading-relaxed text-muted-foreground">{tax.state === 'excluded' ? '세금계산서 화면에서 발행 대상으로 복원할 수 있어요.' : tax.draftId ? '이 주문에 연결된 운영 발행 기록' : tax.eligible ? '기존 발행 여부 확인 후 진행하세요.' : tax.reason === 'nonpositive' ? '합계가 0원 이하인 주문이에요.' : '접수 확정된 유상 외부 주문 기준'}</p>
+            {(tax.draftId || tax.eligible || tax.state === 'excluded') && <a className={`${actionStyle} mt-auto pt-2`} href={invoiceUrl}>{tax.state === 'excluded' ? '제외한 주문 보기' : tax.draftId ? '연결된 문서 보기' : '세금계산서 준비'} <ArrowUpRight className="h-3 w-3" /></a>}
           </>}
       </div>
     </div>

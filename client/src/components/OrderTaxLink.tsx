@@ -1,6 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import {useAuth} from '@/lib/auth';
-const labels:Record<string,string>={unissued:'미발행',draft:'발행 준비',issued:'발행 완료',sending:'발행 중',unknown:'확인 필요',rejected:'발행 실패',changed:'주문 변경 · 확인 필요',external:'기존 발행 기록'};
+const labels:Record<string,string>={unissued:'미발행',draft:'발행 준비',issued:'발행 완료',sending:'발행 중',unknown:'확인 필요',rejected:'발행 실패',changed:'주문 변경 · 확인 필요',external:'기존 발행 기록',excluded:'발행 대상 제외'};
 export function OrderTaxLink({orderId}:{orderId?:number}){
  const {user}=useAuth(),owner=(user as any)?.adminRole==='owner';
  const q=useQuery<any>({queryKey:['/api/admin/tax-invoices/production/orders'],enabled:owner&&!!orderId,staleTime:0});

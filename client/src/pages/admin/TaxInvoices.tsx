@@ -56,7 +56,7 @@ function TaxPage({env}:{env:'test'|'production'}){
  <h2 className="font-semibold mt-4">공급자 사업자등록 정보</h2><PartyFields prefix="공급자" value={supplier} onChange={setProfile}/><button className="border rounded px-4 py-2" disabled={busy||!q.data?.configured} onClick={()=>act(async()=>{await apiRequest('PUT',base+'/profile',supplier);setMessage('공급자 정보를 저장했습니다.');})}>공급자 정보 저장</button>
  <p className="text-sm mt-3">조회·발행은 기존 매출·비용·미수금에 금액을 추가하지 않습니다. 다른 서비스에서 이미 발행한 건은 중복 발행하지 마세요. 수정·취소는 바로빌에서 원본 상태를 확인하고 진행해 주세요.</p>
  </AdminFold>
- <OrderInvoiceQueue env={env} supplier={supplier} PartyFields={PartyFields} onDocument={r=>{setSelected(r);setConfirmed(false);}}/>
+ <OrderInvoiceQueue key={env} env={env} supplier={supplier} PartyFields={PartyFields} onDocument={r=>{setSelected(r);setConfirmed(false);}}/>
  <p className="text-sm my-4">이 화면에서 작성하고 바로빌로 발행 요청한 문서의 내용·발행 상태·국세청 전송 상태를 확인합니다.</p>
  <div className="flex gap-3 my-4"><button className="border rounded px-4 py-2" disabled={busy||!q.data?.configured} onClick={()=>setCompose(!compose)}>{compose?'작성 접기':'새 세금계산서 작성'}</button><button onClick={()=>q.refetch()}>목록 새로고침</button></div>
  {compose&&<section className="border rounded p-5 my-4"><h2 className="font-semibold">일반 과세 세금계산서 작성</h2><p className="text-sm my-2">대표자명은 같은 사업자번호로 저장한 최근 문서에서 가져옵니다. 한 번 입력하고 문서를 저장하면 다음에도 자동으로 채워져요. 사업자등록증 기준으로 확인하고 수정할 수 있습니다.</p>

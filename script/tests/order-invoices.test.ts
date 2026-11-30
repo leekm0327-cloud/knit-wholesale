@@ -5,7 +5,11 @@ import {registerTaxInvoices} from '../../server/tax-invoices';
 import {orderInvoiceLines} from '../../server/order-invoices';
 const db:any=new DatabaseSync(':memory:');db.exec('CREATE TABLE payments(id INTEGER); CREATE TABLE expenses(id INTEGER);');
 const app=express();app.use(express.json());const creds={key:'fixture-no-secret',corp:'1111111111',id:'fixture'};
-registerTaxInvoices(app,db,(req,res,next)=>req.headers['x-role']==='owner'?next():res.sendStatus(403),()=>{credentialReads++;if(!credentialsAvailable)throw new Error('not configured');return creds;});
+registerTaxInvoices(app,db,(req,res,next)=>{
+ if(req.headers['x-role']!=='owner'){res.sendStatus(403);return;}
+ (req as any).session={userId:101};
+ next();
+},()=>{credentialReads++;if(!credentialsAvailable)throw new Error('not configured');return creds;});
 let credentialReads=0,credentialsAvailable=true;
 const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
 const base=`http://127.0.0.1:${(server.address() as any).port}/api/admin/tax-invoices`;
@@ -136,6 +140,47 @@ try{
  assert.equal(credentialReads,beforeCredentialReads);assert.equal(calls.length,beforeReadCalls);
  assert.equal(db.prepare('SELECT total_changes() n').get().n,beforeChanges);
  credentialsAvailable=true;
+ const setExcluded=(id:number,excluded:boolean,env='production',role='owner')=>call(`/${env}/orders/${id}/exclusion`,{excluded},role);
+ for(const role of ['manager','customer',''])assert.equal((await setExcluded(6,true,'production',role)).status,403);
+ assert.equal((await setExcluded(999,true)).status,404);
+ assert.equal((await call('/production/orders/6/exclusion',{excluded:'false'})).status,400);
+ for(const id of [2,3,5,7])assert.equal((await setExcluded(id,true)).status,400);
+ const invoiceCount=()=>db.prepare('SELECT count(*) n FROM tax_invoice_drafts').get().n;
+ const excludeEvents=()=>db.prepare("SELECT * FROM tax_invoice_order_exclusions WHERE environment='production' AND order_id=6").get();
+ const beforeDocs=invoiceCount(),beforeRemote=calls.length,originalOrder=db.prepare('SELECT * FROM orders WHERE id=6').get();
+ credentialsAvailable=false;
+ assert.equal((await setExcluded(6,true)).data.state,'excluded');
+ const firstExclusion=excludeEvents();
+ assert.equal(firstExclusion.excluded_by,101);assert.equal(firstExclusion.active,1);
+ assert.equal((await setExcluded(6,true)).data.state,'excluded');
+ assert.deepEqual(excludeEvents(),firstExclusion);
+ assert.equal((await summary(6)).data.state,'excluded');assert.equal((await summary(6,'test')).data.state,'unissued');
+ let orderRows=(await call('/production/orders')).data.rows;
+ assert.equal(orderRows.find((r:any)=>r.id===6).state,'excluded');
+ assert.equal(orderRows.find((r:any)=>r.id===6).needsAttention,false);
+ assert.equal(orderRows.find((r:any)=>r.id===4).state,'issued');
+ credentialsAvailable=true;
+ assert.equal((await call('/production/order-drafts',request([15,6]))).status,400);
+ assert.equal((await call('/production/orders/external',{ids:[15,6],approval:'222222222222222222222222',confirmed:true})).status,400);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM tax_invoice_order_links WHERE order_id IN (6,15)').get().n,0);
+ assert.equal(invoiceCount(),beforeDocs);assert.equal(calls.length,beforeRemote);
+ assert.deepEqual(db.prepare('SELECT * FROM orders WHERE id=6').get(),originalOrder);
+ assert.equal((await setExcluded(6,false)).data.state,'unissued');
+ const restoration=excludeEvents();assert.equal(restoration.active,0);assert.equal(restoration.restored_by,101);
+ assert.equal((await setExcluded(6,false)).data.state,'unissued');assert.deepEqual(excludeEvents(),restoration);
+ orderRows=(await call('/production/orders')).data.rows;
+ assert.equal(orderRows.find((r:any)=>r.id===6).needsAttention,true);
+ assert.equal((await summary(6)).data.state,'unissued');
+ const race=await Promise.all([setExcluded(6,true),call('/production/order-drafts',request([6]))]);
+ assert.deepEqual(race.map(r=>r.status).sort(),[200,400]);
+ const stateAfterRace=(await summary(6)).data.state;
+ assert.equal(stateAfterRace,race[0].status===200?'excluded':'draft');
+ if(stateAfterRace==='excluded'){
+  await setExcluded(6,false);
+  assert.equal((await call('/production/order-drafts',request([6]))).status,200);
+ }
+ assert.equal((await setExcluded(6,true)).status,400);
+ console.log('PASS owner-only order invoice exclusions, restoration, local audit, environment isolation and atomic conflict handling');
  // A linked invoice whose order changed must not silently look issued.
  db.exec("UPDATE orders SET status='cancelled' WHERE id=3");
  assert.equal((await summary(3)).data.state,'changed');
