@@ -39,6 +39,15 @@ test('cutoff only filters the fixed-login Clarimento order list',async()=>{
     const baseline=()=>['orders','roastery_assignments','roastery_shipments'].map(table=>db.prepare('SELECT * FROM '+table+' ORDER BY 1').all());
     const before=baseline();
     assert.deepEqual(ids(await (await call(path)).json()),[4,6,7]);
+    const preview='/api/admin/roastery-shipping/clarimento-view';
+    for(const viewer of [3,6]){
+      const response=await call(preview,viewer);
+      assert.equal(response.status,200);
+      assert.equal(response.headers.get('cache-control'),'no-store');
+      assert.deepEqual(await response.json(),await (await call(path)).json());
+    }
+    for(const viewer of [0,1,2,4,5])assert([401,403].includes((await call(preview,viewer)).status));
+    assert.equal((await call(preview,3,{})).status,404);
     assert.deepEqual(ids(await (await call(path,2)).json()),[5]);
     assert.deepEqual(ids(await (await call('/api/admin/roastery-shipping',3)).json()),[1,2,3,4,5,6,7]);
     const issue=await call('/api/admin/roastery-links',3,{roasteryId:10,hours:1,requestKey:randomUUID()});
@@ -62,6 +71,7 @@ test('cutoff only filters the fixed-login Clarimento order list',async()=>{
     assert.deepEqual(ids(await (await call(path)).json()),[1,2,3,4,6,7]);
     db.exec("INSERT INTO suppliers VALUES (30,'클라리멘토')");
     assert.equal(resolveRoasteryListCutoff(db,anchor).reason,'supplier_ambiguous');
+    assert.equal((await call(preview,3)).status,404);
   } finally {
     await new Promise<void>(resolve=>server.close(()=>resolve()));
     db.close();

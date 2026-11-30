@@ -144,3 +144,5 @@
   .ship-partner-filters span { margin-left: 1px; padding: 0 5px; }
   .ship-partner .ship-toolbar-actions { display: grid; width: 100%; grid-template-columns: auto minmax(0,1fr); }
 }
+
+.ship-view-links{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}

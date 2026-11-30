@@ -3,7 +3,7 @@ import {normalizeTrackingNumber,type DispatchSummary} from '../shared/roastery-d
 import {normalizeOrderTracking} from '../shared/shipping';
 import type {ShippingNoticeRecord} from '../shared/roastery-shipping-ui';
 import {filterRoasteryList,resolveRoasteryListCutoff} from './roastery-list-cutoff';
-import {registerRoasteryAccounts,isRoasteryCredentialCurrent} from './roastery-accounts';
+import {registerRoasteryAccounts,isRoasteryCredentialCurrent,clarimentoUsername} from './roastery-accounts';
 import {shippingOrderFingerprint,hasValidShippingTracking} from './roastery-tracking';
 import {installRoasteryWorkflow,recordDispatchNotice} from './roastery-workflow';
 import {installCjReadyNotice,reserveCjReadyNotice,deliverCjReadyNotice,reportCjReadyAggregate,reportCjReadyStartup,isCjReadyNoticeEnabled} from './cj-ready-notice';
@@ -91,7 +91,14 @@ export function registerRoasteryShipping(app:Express, db:Database.Database, admi
     }
     return orders.map(row=>({...((partner?partnerDto:dto)(row,summaries.get(row.order_id)!)),notice:readyNotices.get(row.order_id)??null,firstDispatchNotice:firstNotices.get(row.order_id)??null}));
   };
-  app.get('/api/roastery/orders',scope,safe((req,res)=>res.json(orderDtos(filterRoasteryList(rows(req.roasteryId),req.roasteryId,resolveRoasteryListCutoff(db,listAnchor)),true))));
+  const partnerOrders=(id:number)=>orderDtos(filterRoasteryList(rows(id),id,resolveRoasteryListCutoff(db,listAnchor)),true);
+  app.get('/api/roastery/orders',scope,safe((req,res)=>res.json(partnerOrders(req.roasteryId))));
+  app.get('/api/admin/roastery-shipping/clarimento-view',admin,safe((_req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    const suppliers=db.prepare('SELECT id FROM suppliers WHERE name=? COLLATE BINARY LIMIT 2').all(clarimentoUsername) as {id:number}[];
+    if(suppliers.length!==1)return res.status(404).json({message:'클라리멘토 공급처를 하나로 확인할 수 없습니다. 관리자 검토에서 공급처를 확인해 주세요.'});
+    res.json(partnerOrders(suppliers[0].id));
+  }));
   app.patch('/api/roastery/orders/:id/preparation',scope,safe((req,res)=>{const p=z.object({ready:z.boolean(),version:z.number().int()}).parse(req.body);run(()=>{const r=rows(req.roasteryId).find(r=>r.order_id===Number(req.params.id));if(!r||r.order_status==='cancelled'||r.version!==p.version||r.state==='dispatch_reported'||r.state==='dispatch_confirmed')throw Error();db.prepare('UPDATE roastery_assignments SET ready=?,version=version+1 WHERE order_id=?').run(+p.ready,r.order_id);audit(r.order_id,req.session.userId,'preparation',{ready:p.ready});});res.json({ok:true});}));
   const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}).single('file');
   app.post('/api/roastery/workbook',scope,(req,res,next)=>upload(req,res,e=>e?res.status(400).json({message:'5MB 이하 XLSX 파일 한 개를 선택해 주세요.'}):next()),safe((req,res)=>{

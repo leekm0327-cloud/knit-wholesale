@@ -22,6 +22,7 @@ await page.route('**/*',async route=>{
    requests.push([req.method(),path]);let value, status=200;
    if(path==='/api/auth/me')value={id:1,role,businessName:'테스트 로스터리',adminRole:'manager'};
    else if(path==='/api/roastery/orders'||path==='/api/admin/roastery-shipping')value=orders;
+   else if(path==='/api/admin/roastery-shipping/clarimento-view')value=orders;
    else if(path==='/api/roastery/workbook')value={sheets:[{name:'가상운송장',rows:[['주문번호','송장번호'],['TEST-ORDER-1','001234567891'],['TEST-ORDER-3','001234567893'],['TEST-ORDER-2',123456789],['NOT-FOUND','001234567899']]}]};
    else if(path==='/api/roastery/preview'&&req.method()==='POST'){
      previews++;const {rows}=req.postDataJSON();
@@ -41,6 +42,13 @@ await page.goto(url+'/#/roastery/shipping');
 await page.getByRole('heading',{name:'테스트 로스터리 출고 작업'}).waitFor();
 await page.getByText('실크 블렌드 200g',{exact:true}).first().waitFor();
 await fit('queue');
+const queueLayout=()=>page.evaluate(()=>({
+  tabs:document.querySelector('.ship-partner-filters')?.textContent,
+  columns:getComputedStyle(document.querySelector('.ship-day')).gridTemplateColumns.split(' ').length,
+  cards:[...document.querySelectorAll('.ship-order .ship-store')].map(n=>n.textContent),
+}));
+const referenceLayout=await queueLayout();
+assert.equal(await page.locator('input[type=file]').isEnabled(),true);
 if(artifacts)await page.screenshot({path:resolve(artifacts,'shipping-'+width+'.png')});
 await page.getByRole('button',{name:/부분출고 1/}).click();
 await page.getByText(/위 수량은 전체 주문 기준입니다/).waitFor();
@@ -68,6 +76,23 @@ assert.equal(lookups,2);
 assert.equal(previews,2);
 await fit('mapping');
 role='admin';
+await page.goto(url+'/?reload=admin#/admin/roastery-shipping');
+await page.getByRole('heading',{name:'클라리멘토 출고 작업'}).waitFor();
+await page.getByText('가상카페 하나',{exact:true}).waitFor();
+assert.deepEqual(await queueLayout(),referenceLayout);
+assert.equal(await page.locator('input[type=file]').isEnabled(),false);
+assert.equal(await page.getByRole('button',{name:'송장 저장',exact:true}).first().isEnabled(),false);
+assert.equal(await page.getByRole('button',{name:'송장 엑셀 업로드로 이동'}).isEnabled(),true);
+await page.getByRole('button',{name:/부분출고 1/}).click();
+await page.getByText('가상카페 오',{exact:true}).waitFor();
+await fit('admin partner preview');
+if(artifacts)await page.screenshot({path:resolve(artifacts,'shipping-preview-'+width+'.png')});
+await page.getByRole('link',{name:'관리자 검토·배정'}).click();
+await page.getByRole('heading',{name:'로스터리 출고 검토'}).waitFor();
+assert.equal(await page.getByRole('combobox',{name:'표시'}).inputValue(),'missing');
+await page.getByRole('link',{name:'클라리멘토 화면 보기'}).click();
+await page.getByRole('heading',{name:'클라리멘토 출고 작업'}).waitFor();
+assert.equal(requests.filter(([method,path])=>path.includes('clarimento-view')&&method!=='GET').length,0);
 await page.goto(url+'/?reload=admin#/admin/roastery-shipping/notice');
 await page.getByRole('heading',{name:'로스터리 출고 검토'}).waitFor();
 await page.getByRole('combobox',{name:'표시'}).waitFor();
@@ -79,5 +104,5 @@ if(artifacts)await page.screenshot({path:resolve(artifacts,'shipping-admin-'+wid
 assert.deepEqual(exceptions,[]);
 await page.close();
 }
-console.log('PASS: 360, 390, 1366px; SKU packing, notice split, Excel validation/recovery and admin deep link; only synthetic routes.');
+console.log('PASS: 360, 390, 1366px; SKU packing, notice split, Excel validation/recovery admin/partner layout parity and admin deep link; only synthetic routes.');
 }finally{await browser.close();}

@@ -149,7 +149,7 @@ function AppRouter() {
   return (
     <Switch>
       <Route path="/roastery/shipping"><RoasteryShipping /></Route>
-      <Route path={/^\/admin\/roastery-shipping(?:\/(?:missing|partial|complete|review|notice|all))?\/?$/}><RoasteryShipping admin /></Route>
+      <Route path={/^\/admin\/roastery-shipping(?:\/(?:manage|missing|partial|complete|review|notice|all))?\/?$/}><RoasteryShipping admin /></Route>
       <Route path="/" component={Login} />
       <Route path="/login" component={Login} />
       <Route path="/register" component={Register} />
