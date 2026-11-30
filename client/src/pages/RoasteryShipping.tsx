@@ -208,6 +208,7 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
    (!o.shipment||o.shipment.state==='rejected')
    ? <RoasteryDispatch key={o.dispatch.revision} dispatch={o.dispatch}
        orderNo={o.orderNo} disabled={!!(partnerPreview||busy||inline[o.id]?.saving||inline[o.id]?.saved)}
+       noticeByDispatchDay={partnerPreview||(!admin&&user?.businessName==='클라리멘토')}
        initialTracking={o.dispatch.consignments.length?'':inline[o.id]?.tracking??o.shipment?.tracking??''}
        initialCarrier={inline[o.id]?.carrier??o.shipment?.carrier??'CJ'}
        singlePending={!!inline[o.id]?.token} singleMessage={inline[o.id]?.message} singleFailed={inline[o.id]?.failed}

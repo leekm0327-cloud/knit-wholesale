@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
-import { MAX_TRACKINGS_PER_DISPATCH, normalizeTrackingNumber, type Consignment, type DispatchSummary } from '../shared/roastery-dispatch';
+import { MAX_TRACKINGS_PER_DISPATCH, dispatchDayKst, normalizeTrackingNumber, type Consignment, type DispatchSummary } from '../shared/roastery-dispatch';
 import { hasValidShippingTracking } from './roastery-tracking';
 import { installPartialDispatchNotices, reservePartialDispatchNotice } from './partial-dispatch-notice';
 
@@ -14,9 +14,9 @@ type Order = {
 };
 type StoredLeg = {
   id: number; order_id: number; method: Consignment['method']; carrier: string; tracking: string;
-  created_at: number; complete: number; order_fingerprint: string; closed: number; extra_trackings: string;
+  created_at: number; dispatch_day?: string; complete: number; order_fingerprint: string; closed: number; extra_trackings: string;
 };
-type Actor = { orderId: number; actor: number; roasteryId?: number; linkId?: string };
+type Actor = { orderId: number; actor: number; roasteryId?: number; linkId?: string; reserveCjDayNotice?: (consignmentId:number)=>void };
 
 const selectOrder = `SELECT o.id AS order_id,a.roastery_id,o.items,o.customer_snapshot,o.status AS order_status,
   o.tracking_no AS legacy_tracking,s.state,s.tracking,s.carrier,s.order_fingerprint,s.version AS shipment_version
@@ -73,13 +73,15 @@ export function installRoasteryDispatch(db: Database.Database) {
     requester TEXT NOT NULL, request_key TEXT NOT NULL, request_hash TEXT NOT NULL, created_at INTEGER NOT NULL,
     UNIQUE(requester, request_key)
   );`);
+  if (!(db.prepare('PRAGMA table_info(roastery_consignments)').all() as Array<{name:string}>).some(c=>c.name==='dispatch_day'))
+    db.exec('ALTER TABLE roastery_consignments ADD COLUMN dispatch_day TEXT');
   installPartialDispatchNotices(db);
 }
 
 function summarize(row: Order, legs: StoredLeg[]): DispatchSummary {
   const fingerprint = orderFingerprint(row.items,row.customer_snapshot,row.order_status,row.legacy_tracking ?? '');
   const consignments: Consignment[] = legs.map(leg => ({
-    id:leg.id, method:leg.method, carrier:leg.carrier, tracking:leg.tracking, createdAt:leg.created_at,
+    id:leg.id, method:leg.method, carrier:leg.carrier, tracking:leg.tracking, createdAt:leg.created_at, dispatchDay:leg.dispatch_day??undefined,
     trackings:leg.method === 'parcel' ? [leg.tracking, ...JSON.parse(leg.extra_trackings)] : [],
     completion:leg.complete || leg.closed ? 'complete' : 'partial'
   }));
@@ -135,7 +137,7 @@ const trackingSchema = z.string().max(120).transform(normalizeTrackingNumber);
 const inputSchema = z.union([requestSchema.extend({
   method:z.enum(['parcel','quick','direct']), carrier:z.string().max(12).optional(),
   tracking:trackingSchema.optional(), trackings:z.array(trackingSchema).min(1).max(MAX_TRACKINGS_PER_DISPATCH).optional(),
-  completion:z.enum(['partial','complete'])
+  completion:z.enum(['partial','complete']), dispatchDay:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 }).strict(), requestSchema.extend({action:z.literal('close_partial')}).strict()]);
 
 export function saveDispatch(db: Database.Database, actor: Actor, input: unknown): { dispatch: DispatchSummary } {
@@ -146,6 +148,12 @@ export function saveDispatch(db: Database.Database, actor: Actor, input: unknown
   const carrier = shipment?.carrier ?? '';
   const trackings = shipment?.trackings ?? (shipment?.tracking ? [shipment.tracking] : []);
   const firstTracking = trackings[0] ?? '';
+  const enteredDay=shipment?.dispatchDay;
+  if (enteredDay) {
+    const parsedDay=new Date(enteredDay+'T00:00:00Z');
+    if (shipment?.method!=='parcel'||!Number.isFinite(parsedDay.valueOf())||parsedDay.toISOString().slice(0,10)!==enteredDay||enteredDay>dispatchDayKst())
+      throw new DispatchError(400,'실제 출고일을 확인해 주세요. 미래 날짜는 기록할 수 없어요.');
+  }
   if (shipment?.method === 'parcel') {
     if (!['CJ','HANJIN','LOTTE','POST','LOGEN'].includes(carrier) || !trackings.length || trackings.some(t => !/^\d{8,30}$/.test(t)))
       throw new DispatchError(400,'상자별로 택배사와 8~30자리 송장번호를 확인해 주세요.');
@@ -164,7 +172,7 @@ export function saveDispatch(db: Database.Database, actor: Actor, input: unknown
     const requester = actor.linkId ? 'link:'+actor.linkId : 'user:'+actor.actor;
     // Retain the original signature for in-flight requests saved before multi-box support.
     const signature = shipment
-      ? hash([actor.orderId,p.revision,shipment.method,carrier,trackings.length > 1 ? trackings : firstTracking,shipment.completion])
+      ? hash([actor.orderId,p.revision,shipment.method,carrier,trackings.length > 1 ? trackings : firstTracking,shipment.completion,...(enteredDay?[enteredDay]:[])])
       : hash([actor.orderId,p.revision,'close_partial']);
     const previous = db.prepare(`SELECT request_hash FROM roastery_consignments WHERE requester=@requester AND request_key=@key
       UNION ALL SELECT request_hash FROM roastery_dispatch_closures WHERE requester=@requester AND request_key=@key`)
@@ -202,9 +210,9 @@ export function saveDispatch(db: Database.Database, actor: Actor, input: unknown
     }
     const complete = shipment.completion === 'complete';
     const leg = db.prepare(`INSERT INTO roastery_consignments
-      (order_id,method,carrier,tracking,complete,order_fingerprint,requester,request_key,request_hash,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).run(actor.orderId,shipment.method,carrier,firstTracking,+complete,
-      orderFingerprint(order.items,order.customer_snapshot,order.order_status,order.legacy_tracking ?? ''),requester,p.requestKey,signature,now);
+      (order_id,method,carrier,tracking,complete,order_fingerprint,requester,request_key,request_hash,created_at,dispatch_day)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(actor.orderId,shipment.method,carrier,firstTracking,+complete,
+      orderFingerprint(order.items,order.customer_snapshot,order.order_status,order.legacy_tracking ?? ''),requester,p.requestKey,signature,now,enteredDay??null);
     const consignmentId = Number(leg.lastInsertRowid);
     if (trackings.length > 1) {
       const box = db.prepare('INSERT INTO roastery_consignment_boxes(consignment_id,position,carrier,tracking) VALUES(?,?,?,?)');
@@ -213,7 +221,9 @@ export function saveDispatch(db: Database.Database, actor: Actor, input: unknown
     db.prepare('INSERT INTO roastery_audit(order_id,actor,action,details,created_at) VALUES(?,?,?,?,?)')
       .run(actor.orderId,actor.actor,complete?'dispatch_completed':'partial_dispatched',
         JSON.stringify({consignmentId,method:shipment.method,...(trackings.length ? {boxes:trackings.length} : {}),...linkAudit}),now);
-    if (current.consignments.length === 0 && (!complete || trackings.length > 1)) {
+    if (actor.reserveCjDayNotice && shipment.method==='parcel' && carrier==='CJ') {
+      actor.reserveCjDayNotice(consignmentId);
+    } else if (current.consignments.length === 0 && (!complete || trackings.length > 1)) {
       try {
         reservePartialDispatchNotice(db, actor.orderId, consignmentId);
       } catch {

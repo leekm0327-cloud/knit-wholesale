@@ -6,7 +6,7 @@ import {filterRoasteryList,resolveRoasteryListCutoff} from './roastery-list-cuto
 import {registerRoasteryAccounts,isRoasteryCredentialCurrent,clarimentoUsername} from './roastery-accounts';
 import {shippingOrderFingerprint,hasValidShippingTracking} from './roastery-tracking';
 import {installRoasteryWorkflow,recordDispatchNotice} from './roastery-workflow';
-import {installCjReadyNotice,reserveCjReadyNotice,deliverCjReadyNotice,reportCjReadyAggregate,reportCjReadyStartup,isCjReadyNoticeEnabled} from './cj-ready-notice';
+import {installCjReadyNotice,reserveCjReadyNotice,deliverCjReadyNotice,reportCjReadyAggregate,reportCjReadyStartup,isCjReadyNoticeEnabled,reserveCjDispatchDayNotice,deliverCjDispatchDayNotice} from './cj-ready-notice';
 import {registerRoasteryLinks} from './roastery-link';
 import {createHash, randomUUID} from 'node:crypto';
 import type {Express, RequestHandler} from 'express';
@@ -45,6 +45,7 @@ export function registerRoasteryShipping(app:Express, db:Database.Database, admi
   // Nested better-sqlite3 transaction is a SAVEPOINT: a notice-only error cannot undo the shipment.
   reportCjReadyStartup();
   const reserveOptionalNotice=db.transaction((id:number)=>reserveCjReadyNotice(db,id));
+  const reserveCjDay=db.transaction((orderId:number,consignmentId:number)=>reserveCjDispatchDayNotice(db,orderId,consignmentId));
   const listAnchor=process.env.CLARIMENTO_SHIPPING_HIDE_THROUGH_ORDER;
   const {configEnabled,boundaryFound,reason}=resolveRoasteryListCutoff(db,listAnchor);
   console.info('[roastery-list-cutoff]',{configEnabled,boundaryFound,reason});
@@ -83,6 +84,8 @@ export function registerRoasteryShipping(app:Express, db:Database.Database, admi
       if(noticeSchemaReady)try{
         const attempts=db.prepare(`SELECT order_id,state,updated_at FROM cj_ready_notice_attempts WHERE order_id IN (${placeholders})`).all(...ids) as Array<{order_id:number;state:ShippingNoticeRecord['state'];updated_at:number}>;
         attempts.forEach(row=>readyNotices.set(row.order_id,{state:row.state,updatedAt:row.updated_at,kind:'ready'}));
+        const dayAttempts=db.prepare(`SELECT order_id,state,updated_at FROM cj_dispatch_day_notices WHERE order_id IN (${placeholders}) ORDER BY dispatch_day`).all(...ids) as Array<{order_id:number;state:ShippingNoticeRecord['state'];updated_at:number}>;
+        dayAttempts.forEach(row=>readyNotices.set(row.order_id,{state:row.state,updatedAt:row.updated_at,kind:'ready'}));
       }catch{/* A missing optional notice ledger must not block the shipping queue. */}
       try{
         const attempts=db.prepare(`SELECT order_id,state,updated_at FROM partial_dispatch_notices WHERE order_id IN (${placeholders})`).all(...ids) as Array<{order_id:number;state:ShippingNoticeRecord['state']|'rejected'|'unknown';updated_at:number}>;
@@ -137,7 +140,18 @@ export function registerRoasteryShipping(app:Express, db:Database.Database, admi
     const consignmentPath=isAdmin?'/api/admin/roastery-shipping/:id/consignments':'/api/roastery/orders/:id/consignments';
     app.post(consignmentPath,guard,safe((req,res)=>{
       const orderId=z.coerce.number().int().positive().parse(req.params.id);
-      res.json(saveDispatch(db,{orderId,actor:req.session.userId,roasteryId:isAdmin?undefined:req.roasteryId},req.body));
+      let reserved:number|undefined;
+      const useCjDay=!isAdmin&&noticeSchemaReady&&isCjReadyNoticeEnabled()&&!!db.prepare('SELECT 1 FROM suppliers WHERE id=? AND name=? COLLATE BINARY').get(req.roasteryId,clarimentoUsername);
+      const result=saveDispatch(db,{orderId,actor:req.session.userId,roasteryId:isAdmin?undefined:req.roasteryId,
+        reserveCjDayNotice:useCjDay?(consignmentId)=>{
+          try{if(reserveCjDay(orderId,consignmentId))reserved=consignmentId;}
+          catch{console.warn('[cj-ready] dispatch day reservation failed; shipping continues without notification');}
+        }:undefined},req.body);
+      res.json(result);
+      if(reserved!==undefined){
+        reportCjReadyAggregate(db);
+        void deliverCjDispatchDayNotice(db,orderId,reserved).catch(()=>console.error('[cj-ready] dispatch day provider attempt requires review'));
+      }
     }));
     const ownPreview=(req:any)=>{const p:any=db.prepare('SELECT * FROM roastery_previews WHERE id=? AND actor=?').get(req.params.id,req.session.userId);if(!p||(!isAdmin&&p.roastery_id!==req.roasteryId))throw Error();return p;};
     app.post(path,guard,safe((req,res)=>{const p=batchSchema.parse(req.body);let rid=req.roasteryId;

@@ -20,7 +20,7 @@ await page.route('**/*',async route=>{
  if(reqUrl.origin!==url)return route.abort();
  if(path.startsWith('/api/')){
    requests.push([req.method(),path]);let value, status=200;
-   if(path==='/api/auth/me')value={id:1,role,businessName:'테스트 로스터리',adminRole:'manager'};
+   if(path==='/api/auth/me')value={id:1,role,businessName:'클라리멘토',adminRole:'manager'};
    else if(path==='/api/roastery/orders'||path==='/api/admin/roastery-shipping')value=orders;
    else if(path==='/api/admin/roastery-shipping/clarimento-view')value=orders;
    else if(path==='/api/roastery/workbook')value={sheets:[{name:'가상운송장',rows:[['주문번호','송장번호'],['TEST-ORDER-1','001234567891'],['TEST-ORDER-3','001234567893'],['TEST-ORDER-2',123456789],['NOT-FOUND','001234567899']]}]};
@@ -39,7 +39,7 @@ await page.route('**/*',async route=>{
 });
 const fit=async label=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+' horizontal overflow: '+width);
 await page.goto(url+'/#/roastery/shipping');
-await page.getByRole('heading',{name:'테스트 로스터리 출고 작업'}).waitFor();
+await page.getByRole('heading',{name:'클라리멘토 출고 작업'}).waitFor();
 await page.getByText('실크 블렌드 200g',{exact:true}).first().waitFor();
 await fit('queue');
 const queueLayout=()=>page.evaluate(()=>({
@@ -49,6 +49,12 @@ const queueLayout=()=>page.evaluate(()=>({
 }));
 const referenceLayout=await queueLayout();
 assert.equal(await page.locator('input[type=file]').isEnabled(),true);
+const firstCard=page.getByRole('article').filter({hasText:'가상카페 하나'});
+await firstCard.getByRole('button',{name:'상자 송장 추가',exact:true}).click();
+const actualDay=firstCard.getByLabel('실제 출고일',{exact:true});
+assert.match(await actualDay.inputValue(),/^\d{4}-\d{2}-\d{2}$/);
+assert.equal(await actualDay.getAttribute('max'),await actualDay.inputValue());
+await firstCard.getByRole('button',{name:'2번 상자 송장 빼기',exact:true}).click();
 if(artifacts)await page.screenshot({path:resolve(artifacts,'shipping-'+width+'.png')});
 await page.getByRole('button',{name:/부분출고 1/}).click();
 await page.getByText(/위 수량은 전체 주문 기준입니다/).waitFor();

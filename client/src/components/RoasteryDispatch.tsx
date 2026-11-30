@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { MAX_TRACKINGS_PER_DISPATCH, normalizeTrackingNumber, type DispatchCompletion, type DispatchMethod, type DispatchSummary } from '@shared/roastery-dispatch';
+import { MAX_TRACKINGS_PER_DISPATCH, dispatchDayKst, normalizeTrackingNumber, type DispatchCompletion, type DispatchMethod, type DispatchSummary } from '@shared/roastery-dispatch';
 import { carrierNames, shipmentTrackingNumbers } from '@shared/shipping';
 
 const methodNames: Record<DispatchMethod, string> = { parcel: '택배', quick: '퀵', direct: '직접배송' };
@@ -9,6 +9,7 @@ type Shipment = {
   completion: DispatchCompletion;
   carrier?: string;
   trackings?: string[];
+  dispatchDay?: string;
 };
 type Action = Shipment | { action: 'close_partial' };
 type DispatchInput = Action & { revision: string; requestKey: string };
@@ -23,6 +24,7 @@ export function DispatchHistory({ dispatch }: { dispatch: DispatchSummary }) {
         <time dateTime={new Date(shipment.createdAt).toISOString()}>
           {new Date(shipment.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
         </time>
+        {shipment.dispatchDay&&shipment.dispatchDay!==dispatchDayKst(shipment.createdAt)&&<p>실제 출고일 {shipment.dispatchDay}</p>}
         {shipment.method === 'parcel' && <div>
           {numbers.map((number, index) => <p key={number}>
             {numbers.length > 1 && `상자 ${index + 1} · `}{carrierNames[shipment.carrier] || shipment.carrier} {number}
@@ -41,6 +43,7 @@ type Props = {
   initialCarrier: string;
   singlePending: boolean;
   singleHasCarrier?: boolean;
+  noticeByDispatchDay?: boolean;
   singleMessage?: string;
   singleFailed?: boolean;
   onSaveSingle?: (carrier: string, tracking: string) => Promise<void>;
@@ -48,9 +51,10 @@ type Props = {
 };
 type Mode = 'default' | 'quick' | 'partial' | 'last' | 'close';
 
-export default function RoasteryDispatch({ dispatch, disabled, orderNo, initialTracking, initialCarrier, singlePending, singleHasCarrier = true, singleMessage, singleFailed, onSaveSingle, onSave }: Props) {
+export default function RoasteryDispatch({ dispatch, disabled, orderNo, initialTracking, initialCarrier, singlePending, singleHasCarrier = true, noticeByDispatchDay = false, singleMessage, singleFailed, onSaveSingle, onSave }: Props) {
   const [mode, setMode] = useState<Mode>('default');
   const [method, setMethod] = useState<DispatchMethod>('parcel');
+  const [dispatchDay,setDispatchDay]=useState(dispatchDayKst);
   const [carrier, setCarrier] = useState(initialCarrier || 'CJ');
   const [numbers, setNumbers] = useState([normalizeTrackingNumber(initialTracking)]);
   const [error, setError] = useState('');
@@ -59,15 +63,18 @@ export default function RoasteryDispatch({ dispatch, disabled, orderNo, initialT
   const lastRequest = useRef<DispatchInput | null>(null);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
   const hasHistory = dispatch.consignments.length > 0;
+  const showDispatchDay=noticeByDispatchDay&&method==='parcel'&&carrier==='CJ'&&(mode!=='default'||numbers.length>1);
   const locked = disabled || saving || singlePending || !!lastRequest.current;
 
   function open(next: Mode) {
     setMode(next);
+    setDispatchDay(dispatchDayKst());
     setMethod(next === 'quick' ? 'quick' : 'parcel');
     setError('');
   }
 
   function addBox() {
+    if (numbers.length===1 && mode==='default') setDispatchDay(dispatchDayKst());
     setNumbers([...numbers, '']);
     requestAnimationFrame(() => inputs.current[numbers.length]?.focus());
   }
@@ -91,7 +98,7 @@ export default function RoasteryDispatch({ dispatch, disabled, orderNo, initialT
       if (!payload) {
         const action: Action = mode === 'close' ? { action: 'close_partial' } : {
           method, completion: mode === 'partial' ? 'partial' : 'complete',
-          ...(method === 'parcel' ? { carrier, trackings: numbers } : {}),
+          ...(method === 'parcel' ? { carrier, trackings: numbers, ...(showDispatchDay?{dispatchDay}:{}) } : {}),
         };
         payload = { ...action, revision: dispatch.revision, requestKey: crypto.randomUUID() };
         lastRequest.current = payload;
@@ -135,6 +142,7 @@ export default function RoasteryDispatch({ dispatch, disabled, orderNo, initialT
             </select>
           </label>
         </>}
+        {showDispatchDay&&<label>실제 출고일<input type="date" required max={dispatchDayKst()} value={dispatchDay} onChange={e=>setDispatchDay(e.target.value)}/></label>}
         {method === 'parcel' && <div className={showCarrier ? "dispatch-parcels" : "dispatch-boxes"}>
           {showCarrier && <select aria-label={`${orderNo} 택배사`} value={carrier} onChange={e => setCarrier(e.target.value)}>
             {Object.entries(carrierNames).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
@@ -158,7 +166,8 @@ export default function RoasteryDispatch({ dispatch, disabled, orderNo, initialT
           </div>
         </div>}
       </fieldset>
-      {mode === 'partial' && !hasHistory && <p className="ship-muted">부분출고 알림톡을 사용 중이면 이번 저장 시 거래처에 한 번 안내합니다.</p>}
+      {showDispatchDay&&<p className="ship-muted">오늘 첫 CJ 출고만 대표 송장으로 안내해요. 지난 날짜의 기록은 새로 안내하지 않아요.</p>}
+      {!noticeByDispatchDay && mode === 'partial' && !hasHistory && <p className="ship-muted">부분출고 알림톡을 사용 중이면 이번 저장 시 거래처에 한 번 안내합니다.</p>}
       {error && <p role="alert" className="ship-warning">{error}</p>}
       {defaultMode && singleMessage && <p className={singleFailed ? 'ship-warning' : 'ship-muted'} role={singleFailed ? 'alert' : 'status'}>{singleMessage}</p>}
       <div className="dispatch-actions">

@@ -1,7 +1,12 @@
 import {registerCustomerOrderReads} from '../../server/customer-shipping';
 import {installRoasteryLinkBodyLimit} from '../../server/roastery-link';
 import express from 'express';import {DatabaseSync} from 'node:sqlite';import {registerRoasteryShipping} from '../../server/roastery-shipping';
-export function fixture(defaultUser=1){const db:any=new DatabaseSync(':memory:');db.transaction=(fn:any)=>{const f=()=>{db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}};f.immediate=f;return f;};
+export function fixture(defaultUser=1){const db:any=new DatabaseSync(':memory:');let sequence=0;db.transaction=(fn:any)=>{const f=(...args:any[])=>{
+  const nested=db.isTransaction,point='fixture_'+ ++sequence;
+  db.exec(nested?'SAVEPOINT '+point:'BEGIN IMMEDIATE');
+  try{const result=fn(...args);db.exec(nested?'RELEASE '+point:'COMMIT');return result;}
+  catch(e){db.exec(nested?'ROLLBACK TO '+point+'; RELEASE '+point:'ROLLBACK');throw e;}
+};f.immediate=f;return f;};
 db.exec(`CREATE TABLE customers(id INTEGER PRIMARY KEY,role TEXT,business_name TEXT);INSERT INTO customers VALUES(1,'roastery','가상 로스터리 A'),(2,'roastery','가상 로스터리 B'),(3,'admin','가상 관리자'),(4,'customer','가상 고객'),(5,'roastery','미승인 로스터리'),(6,'admin','가상 관리자 직원');CREATE TABLE activity_logs(action TEXT,target_type TEXT,target_id TEXT);CREATE TABLE suppliers(id INTEGER PRIMARY KEY,name TEXT);INSERT INTO suppliers VALUES(10,'가상 로스터리 A'),(20,'가상 로스터리 B');CREATE TABLE orders(id INTEGER PRIMARY KEY,order_no TEXT,items TEXT,customer_snapshot TEXT,status TEXT,created_at INTEGER,tracking_no TEXT DEFAULT '',total_amount INTEGER DEFAULT 99999,customer_id INTEGER DEFAULT 4,is_sample INTEGER DEFAULT 0,is_store_order INTEGER DEFAULT 0);`);
 const app=express();installRoasteryLinkBodyLimit(app);app.use(express.json({limit:'1mb'}));app.use((req:any,_res,next)=>{const id=Number(req.headers['x-test-user']||defaultUser);const u=db.prepare('SELECT * FROM customers WHERE id=?').get(id);req.session=u?{roasteryCredentialVersion:0,userId:id,role:u.role}:{};next();});const admin:any=(req:any,res:any,next:any)=>[3,6].includes(req.session.userId)?next():res.status(403).json({message:'관리자 전용'});registerRoasteryShipping(app,db,admin,(req:any,res,next)=>req.session.userId===3?next():res.status(403).json({message:'대표 관리자 전용'}));
 const customerOrder=(r:any)=>r?{...r,customerId:r.customer_id,orderNo:r.order_no,createdAt:r.created_at,trackingNo:r.tracking_no,totalAmount:r.total_amount,customerSnapshot:r.customer_snapshot}:undefined;
