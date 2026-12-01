@@ -1,3 +1,4 @@
+import { FinancialCashReferencePanel } from "./FinancialCashReference";
 import { AdminFold } from "@/components/AdminFold";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -391,6 +392,8 @@ export default function AdminFinancials() {
                 </>}
               </div>
             </Card>
+
+            <FinancialCashReferencePanel from={data.from} to={data.to} />
 
             {/* 월별 추이 — 2개월 이상일 때만 */}
             {monthly && monthly.length > 1 && (

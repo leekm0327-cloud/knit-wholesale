@@ -1,3 +1,4 @@
+import { financialCashReferenceRange, readFinancialCashReference } from "./financial-cash-reference";
 import {installOrderTrackingGuard, orderTrackingConflictMessage} from './order-tracking-guard';
 import {clarimentoUsername} from './roastery-accounts';
 import {roasteryLoginWait,roasteryLoginFailed,clearRoasteryLoginFailures} from './roastery-login-lock';
@@ -2002,6 +2003,14 @@ export async function registerRoutes(
     if (!from || !to) return res.status(400).json({ message: "기간(from, to)이 필요합니다." });
     const allocate = req.query.allocate !== "0"; // 기본: 공통비를 매출 비율로 배분
     res.json(await storage.getFinancialStatement(from, to, allocate, req.query.breakdown === "1"));
+  });
+
+  // 개인 장부·통장 출금 원본은 사업 손익과 별도로 조회하고, 범용 재무 응답·AI 분석에는 포함하지 않는다.
+  app.get("/api/admin/financial-statement/cash-reference", requireOwner, (req, res) => {
+    const dates = financialCashReferenceRange(req.query.from, req.query.to);
+    if (!dates) return res.status(400).json({ message: "조회 기간을 확인해 주세요." });
+    res.set("Cache-Control", "private, no-store");
+    res.json(readFinancialCashReference(sqlite, dates.from, dates.to));
   });
 
   // 재무제표 월별 추이
