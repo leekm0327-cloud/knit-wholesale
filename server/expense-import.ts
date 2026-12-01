@@ -192,6 +192,7 @@ export type ImportRow = {
   amount: number;
   /** 카드사 이름 등 출처 표시 */
   source?: string;
+  foreign?: { value: number; code: string };
   /** 승인번호 — 중복 판정에 쓴다 */
   refNo?: string;
 };
@@ -305,6 +306,7 @@ export type CommitRow = {
   date: string;
   merchant: string;
   amount: number;
+  amountCurrency?: string;
   category: string;
   sector: string;
   personal: boolean;
@@ -356,6 +358,10 @@ function safe(fn: (req: Request, res: Response) => Promise<unknown> | unknown) {
 
 const MAX_ROWS = 3000;
 
+function hasNonKrwAmount(body: any) {
+  return Array.isArray(body?.rows) && body.rows.some((r: any) => r?.amountCurrency != null && r.amountCurrency !== "KRW");
+}
+
 function parseIncoming(body: any): ImportRow[] {
   const raw = Array.isArray(body?.rows) ? body.rows : [];
   const out: ImportRow[] = [];
@@ -372,6 +378,9 @@ function parseIncoming(body: any): ImportRow[] {
       amount,
       source: String(r?.source ?? "").slice(0, 20),
       refNo: String(r?.refNo ?? "").slice(0, 40),
+      foreign: typeof r?.foreign?.value === "number" && Number.isFinite(r.foreign.value) &&
+        typeof r.foreign.code === "string" && /^(?:[A-Z]{3})?$/.test(r.foreign.code)
+        ? { value:r.foreign.value, code:r.foreign.code } : undefined,
     });
   }
   return out;
@@ -383,6 +392,7 @@ export function registerExpenseImportRoutes(app: Express) {
     "/api/admin/expense-import/analyze",
     requireOwner,
     safe((req, res) => {
+      if (hasNonKrwAmount(req.body)) return res.status(400).json({ message: "원화 청구액만 지출 금액으로 사용할 수 있습니다." });
       const rows = parseIncoming(req.body);
       if (rows.length === 0) return res.status(400).json({ message: "읽을 수 있는 내역이 없습니다." });
       const classified = classifyRows(rows);
@@ -404,6 +414,7 @@ export function registerExpenseImportRoutes(app: Express) {
     "/api/admin/expense-import/commit",
     requireOwner,
     safe(async (req, res) => {
+      if (hasNonKrwAmount(req.body)) return res.status(400).json({ message: "원화 청구액만 지출 금액으로 사용할 수 있습니다." });
       const raw: CommitRow[] = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, MAX_ROWS) : [];
       if (raw.length === 0) return res.status(400).json({ message: "저장할 내역이 없습니다." });
 

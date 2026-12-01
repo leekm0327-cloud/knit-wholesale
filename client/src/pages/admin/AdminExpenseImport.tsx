@@ -15,7 +15,7 @@ import { errMsg, won } from "@/lib/format";
 import { SECTORS, SECTOR_LABEL, type FixedCostItem } from "@shared/schema";
 import { Upload, Loader2, CheckCircle2, HelpCircle, Copy, Save, Wallet } from "lucide-react";
 
-type ParsedRow = { date: string; merchant: string; amount: number; source: string; refNo: string };
+import { formatOriginalAmount, holdUnsettledTransactions, parseExpenseTable, type CardImport, type ParsedRow, type PendingRow } from "@/lib/card-expense-file";
 
 type ClassifiedRow = ParsedRow & {
   key: string;
@@ -47,143 +47,29 @@ async function loadSheetJs(): Promise<any> {
   return mod;
 }
 
-function toIsoDate(v: unknown): string {
-  const s = String(v ?? "").trim();
-  // 2026.07.31 / 2026-07-31 / 2026/07/31
-  let m = s.match(/(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
-  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-  // 2026년 07월 29일
-  m = s.match(/(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
-  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-  // 20260731
-  m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  return "";
-}
-
-function toAmount(v: unknown): number {
-  const n = Number(String(v ?? "").replace(/[^0-9.\-]/g, ""));
-  return Number.isFinite(n) ? Math.round(n) : 0;
-}
-
-/** 열 이름이 카드사마다 달라서, 후보 낱말이 들어간 열을 찾아 쓴다 */
-function findCol(header: string[], candidates: string[]): number {
-  for (let i = 0; i < header.length; i++) {
-    const h = header[i].replace(/\s/g, "");
-    if (candidates.some((c) => h.includes(c))) return i;
-  }
-  return -1;
-}
-
-/**
- * 현대카드 내려받기 파일은 확장자가 .xls 이지만 실제로는 웹페이지(HTML)다.
- * 표를 직접 읽어낸다.
- */
-function parseHtmlTable(text: string, source: string): ParsedRow[] {
+function parseHtmlTable(text: string, source: string, usdFile: boolean): CardImport {
   const doc = new DOMParser().parseFromString(text, "text/html");
-  const rows: ParsedRow[] = [];
+  const batch: CardImport = { rows: [], pending: [] };
   for (const table of Array.from(doc.querySelectorAll("table"))) {
-    const trs = Array.from(table.querySelectorAll("tr"));
-    let header: string[] = [];
-    let idx = { date: -1, merchant: -1, amount: -1, ref: -1, cancel: -1 };
-    for (const tr of trs) {
-      const cells = Array.from(tr.querySelectorAll("th,td")).map((c) => (c.textContent ?? "").trim());
-      if (cells.length < 3) continue;
-      if (idx.date < 0) {
-        header = cells;
-        idx = {
-          date: findCol(header, ["승인일", "이용일", "거래일", "사용일"]),
-          merchant: findCol(header, ["가맹점", "이용하신곳", "적요", "내용"]),
-          amount: findCol(header, ["승인금액", "이용금액", "금액", "출금"]),
-          ref: findCol(header, ["승인번호"]),
-          cancel: findCol(header, ["취소"]),
-        };
-        if (idx.date < 0 || idx.merchant < 0 || idx.amount < 0) idx.date = -1;
-        continue;
-      }
-      const date = toIsoDate(cells[idx.date]);
-      const amount = toAmount(cells[idx.amount]);
-      const merchant = (cells[idx.merchant] ?? "").trim();
-      if (!date || !merchant || !amount) continue;
-      // 소계·합계 줄 제외
-      if (/소계|합계|총계/.test(merchant)) continue;
-      rows.push({
-        date,
-        merchant,
-        amount,
-        source,
-        refNo: idx.ref >= 0 ? (cells[idx.ref] ?? "").trim() : "",
-      });
-    }
+    const raw = Array.from(table.rows).map((tr) => Array.from(tr.cells, (c) => c.textContent ?? ""));
+    const context = [source, doc.title, table.caption?.textContent, table.previousElementSibling?.textContent?.slice(0, 160)].filter(Boolean).join(" ");
+    const parsed = parseExpenseTable(raw, source, context, usdFile);
+    batch.rows.push(...parsed.rows);
+    batch.pending.push(...parsed.pending);
   }
-  return rows;
+  return batch;
 }
 
-/**
- * 엑셀(.xlsx/.xls) — 시트를 훑어 표 머리글을 찾아 읽는다.
- *
- * 카드와 은행이 형태가 다르다.
- *  - 카드: 승인금액 한 열. 취소는 음수 줄로 따로 붙는다.
- *  - 은행(국민): 출금액·입금액이 각각 다른 열. 출금만 가져와야 한다.
- *  - 은행(토스): 거래 금액 한 열에 부호가 있다. 음수(출금)만 가져와야 한다.
- * 입금을 지출로 넣으면 손익이 통째로 뒤집히므로 여기서 확실히 갈라낸다.
- */
-function parseSheet(XLSX: any, buf: ArrayBuffer, source: string): ParsedRow[] {
+function parseSheet(XLSX: any, buf: ArrayBuffer, source: string, usdFile: boolean): CardImport {
   const wb = XLSX.read(buf, { type: "array" });
-  const out: ParsedRow[] = [];
+  const batch: CardImport = { rows: [], pending: [] };
   for (const name of wb.SheetNames) {
-    const aoa: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: "" });
-    let idx = { date: -1, merchant: -1, alt: -1, amount: -1, withdraw: -1, balance: -1, ref: -1 };
-    for (const row of aoa) {
-      const cells = (row ?? []).map((c) => String(c ?? "").trim());
-      if (cells.length < 3) continue;
-      if (idx.date < 0) {
-        const date = findCol(cells, ["승인일", "이용일", "거래일", "사용일", "거래일시"]);
-        const merchant = findCol(cells, ["가맹점", "이용하신곳", "보낸분", "받는분", "거래처", "적요", "내용"]);
-        const withdraw = findCol(cells, ["출금액", "출금"]);
-        const amount = findCol(cells, ["승인금액", "이용금액", "거래금액", "금액"]);
-        if (date >= 0 && merchant >= 0 && (withdraw >= 0 || amount >= 0)) {
-          idx = {
-            date,
-            merchant,
-            // 상대방 이름이 비어 있을 때 대신 쓸 열 (은행의 '적요' 등)
-            alt: findCol(cells, ["적요", "내용", "거래유형", "구분"]),
-            amount,
-            withdraw,
-            // 잔액 열이 있으면 은행 거래내역이다. 카드 명세서에는 잔액이 없다.
-            balance: findCol(cells, ["잔액"]),
-            ref: findCol(cells, ["승인번호"]),
-          };
-        }
-        continue;
-      }
-      const date = toIsoDate(cells[idx.date]);
-      let merchant = (cells[idx.merchant] ?? "").trim();
-      // 은행 내역은 상대방 이름이 비는 경우가 있다(대출이자 등). 그때는 적요를 이름으로 쓴다.
-      if (!merchant && idx.alt >= 0) merchant = (cells[idx.alt] ?? "").trim();
-      if (!date || !merchant) continue;
-      if (/소계|합계|총계/.test(merchant)) continue;
-
-      const isBank = idx.balance >= 0;
-      let amount = 0;
-      if (idx.withdraw >= 0) {
-        // 출금 열이 따로 있는 은행 파일 — 출금만 쓴다
-        amount = toAmount(cells[idx.withdraw]);
-        if (amount <= 0) continue;
-      } else if (isBank) {
-        // 한 열에 부호로 입출금을 나타내는 은행 파일 — 음수(나간 돈)만 쓴다
-        const v = toAmount(cells[idx.amount]);
-        if (v >= 0) continue;
-        amount = Math.abs(v);
-      } else {
-        // 카드 명세서 — 음수는 취소 줄이므로 그대로 두고 뒤에서 상계한다
-        amount = toAmount(cells[idx.amount]);
-      }
-      if (!amount) continue;
-      out.push({ date, merchant, amount, source, refNo: idx.ref >= 0 ? (cells[idx.ref] ?? "").trim() : "" });
-    }
+    const raw: unknown[][] = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: "" });
+    const parsed = parseExpenseTable(raw, source, name + " " + source, usdFile);
+    batch.rows.push(...parsed.rows);
+    batch.pending.push(...parsed.pending);
   }
-  return out;
+  return batch;
 }
 
 /**
@@ -214,7 +100,11 @@ function netCancellations(rows: ParsedRow[]): { rows: ParsedRow[]; removed: numb
       removed += list.length;
       continue;
     }
-    out.push({ ...list[0], amount: Math.round(sum) });
+    const known = list.every((r) => r.foreign && r.foreign.code === list[0].foreign?.code);
+    const foreign = known && list[0].foreign ? {
+      ...list[0].foreign, value: Number(list.reduce((total, r) => total + r.foreign!.value, 0).toFixed(6)),
+    } : undefined;
+    out.push({ ...list[0], amount: Math.round(sum), foreign });
     removed += list.length - 1;
   }
   out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -229,6 +119,8 @@ export default function AdminExpenseImport() {
   const [rows, setRows] = useState<ClassifiedRow[]>([]);
   const [summary, setSummary] = useState<AnalyzeRes["summary"] | null>(null);
   const [parseNote, setParseNote] = useState("");
+  const [usdFile, setUsdFile] = useState(false);
+  const [pending, setPending] = useState<PendingRow[]>([]);
   const [skip, setSkip] = useState<Set<number>>(new Set());
 
   const { data: items } = useQuery<FixedCostItem[]>({ queryKey: ["/api/admin/fixed-cost-items"] });
@@ -246,19 +138,26 @@ export default function AdminExpenseImport() {
     if (!file) return;
     e.target.value = "";
     setBusy(true);
+    setRows([]);
+    setSummary(null);
+    setPending([]);
+    setParseNote("");
     try {
       const buf = await file.arrayBuffer();
       const head = new TextDecoder("utf-8").decode(buf.slice(0, 400));
-      const source = file.name.replace(/\.[^.]+$/, "").slice(0, 20);
+      const source = file.name.replace(/\.[^.]+$/, "");
 
-      let parsed: ParsedRow[];
+      let batch: CardImport;
       if (/^\s*<|<html|<table|<script/i.test(head)) {
         // 확장자만 .xls 인 웹페이지 파일 (현대카드 등)
-        parsed = parseHtmlTable(new TextDecoder("utf-8").decode(buf), source);
+        batch = parseHtmlTable(new TextDecoder("utf-8").decode(buf), source, usdFile);
       } else {
-        parsed = parseSheet(await loadSheetJs(), buf, source);
+        batch = parseSheet(await loadSheetJs(), buf, source, usdFile);
       }
-      if (parsed.length === 0) throw new Error("표를 찾지 못했습니다. 원본 그대로의 파일인지 확인해 주세요.");
+      const safe = holdUnsettledTransactions(batch);
+      const parsed = safe.rows;
+      setPending(safe.pending);
+      if (parsed.length === 0 && safe.pending.length === 0) throw new Error("표를 찾지 못했습니다. 원본 그대로의 파일인지 확인해 주세요.");
 
       const { rows: netted, removed } = netCancellations(parsed);
       setParseNote(
@@ -267,6 +166,7 @@ export default function AdminExpenseImport() {
           : `${netted.length}건을 읽었습니다.`,
       );
 
+      if (netted.length === 0) return;
       const res = await apiRequest("POST", "/api/admin/expense-import/analyze", { rows: netted });
       const body: AnalyzeRes = await res.json();
       setRows(body.rows);
@@ -324,6 +224,7 @@ export default function AdminExpenseImport() {
           date: r.date,
           merchant: r.merchant,
           amount: r.amount,
+          amountCurrency: "KRW",
           category: r.category,
           sector: r.sector,
           personal: r.personal,
@@ -359,6 +260,7 @@ export default function AdminExpenseImport() {
         </span>
         <span className="font-display tabular w-24 shrink-0 text-right text-sm font-semibold text-foreground">
           {won(r.amount)}
+          {r.foreign && <span className="block text-[11px] font-normal text-muted-foreground">{formatOriginalAmount(r.foreign)}</span>}
         </span>
 
         <select
@@ -433,7 +335,7 @@ export default function AdminExpenseImport() {
               className="hidden"
               data-testid="input-file"
             />
-            <Button onClick={() => fileRef.current?.click()} disabled={busy} data-testid="button-pick-file">
+            <Button onClick={() => fileRef.current?.click()} disabled={busy || saving} data-testid="button-pick-file">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
               파일 고르기
             </Button>
@@ -441,8 +343,22 @@ export default function AdminExpenseImport() {
               삼성카드·현대카드 이용내역, 은행 거래내역 엑셀을 받은 그대로 올리시면 됩니다.
             </p>
           </div>
+          <label className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" checked={usdFile} disabled={busy || saving} onChange={(e) => setUsdFile(e.target.checked)} />
+            해외 USD 전용 파일 (통화 표시가 없는 양식)
+          </label>
           {parseNote && <p className="mt-3 text-xs text-foreground">{parseNote}</p>}
         </Card>
+
+        {pending.length > 0 && (
+          <Card className="mb-5 border-amber-300 p-5" data-testid="import-pending-foreign">
+            <h2 className="text-sm font-semibold">원화 청구액 확인 필요 · {pending.length}건</h2>
+            <p className="mt-1 text-xs text-muted-foreground">원화 청구액을 확인할 수 없는 거래는 저장과 지출 합계에서 제외됩니다. 카드사에서 원화 청구액이 포함된 명세서를 받아 다시 올려주세요.</p>
+            <ul className="mt-3 max-h-56 space-y-1 overflow-y-auto text-sm">
+              {pending.map((r, i) => <li key={i}>{r.date} · {r.merchant}{r.foreign ? " · " + formatOriginalAmount(r.foreign) : ""}</li>)}
+            </ul>
+          </Card>
+        )}
 
         {summary && (
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
