@@ -1234,6 +1234,7 @@ export type FinancialStatementLine = {
   netProfit: number; // 순이익 = 영업이익 - 영업외비용
 };
 export type FinancialStatement = {
+  breakdown?: import("./financial-breakdown").FinancialBreakdown;
   from: string;
   to: string;
   lines: FinancialStatementLine[]; // 활동 있는 부문만

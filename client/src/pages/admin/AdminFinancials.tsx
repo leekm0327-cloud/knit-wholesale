@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { financialCalculation, type FinancialComponent, type FinancialMetric, type FinancialSourceKey } from "@shared/financial-breakdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,6 +108,10 @@ export default function AdminFinancials() {
   const [aiErr, setAiErr] = useState<string | null>(null);
   const [aiTruncated, setAiTruncated] = useState(false);
   const [allocate, setAllocate] = useState(true);
+  const [detail, setDetail] = useState<{
+    title: string; subtitle: string; value: string; formula?: string; items: FinancialComponent[];
+    empty?: string; note?: string;
+  } | null>(null);
   const aiPrintRef = useRef<HTMLDivElement>(null);
 
   // 월별 추이 (선택 기간에 걸친 각 달의 손익)
@@ -121,7 +127,7 @@ export default function AdminFinancials() {
   const { data, isLoading } = useQuery<FinancialStatement>({
     queryKey: ["/api/admin/financial-statement", { from, to, allocate }],
     queryFn: async () => {
-      const res = await apiRequest("GET", `/api/admin/financial-statement?from=${from}&to=${to}&allocate=${allocate ? 1 : 0}`);
+      const res = await apiRequest("GET", `/api/admin/financial-statement?from=${from}&to=${to}&allocate=${allocate ? 1 : 0}&breakdown=1`);
       return res.json();
     },
     enabled: isOwner,
@@ -213,7 +219,7 @@ export default function AdminFinancials() {
 
   // 손익계산서 행 정의 (항목명, 값 추출기, 포맷, 강조 여부)
   type FsRow = {
-    key: string;
+    key: FinancialMetric;
     label: string;
     get: (l: FinancialStatement["lines"][number]) => number;
     total: number;
@@ -226,14 +232,50 @@ export default function AdminFinancials() {
         { key: "revenue", label: "매출액", get: (l) => l.revenue, total: t.revenue, fmt: "won" },
         { key: "cogs", label: "(−) 매출원가", get: (l) => l.cogs, total: t.cogs, fmt: "won" },
         { key: "cogsRate", label: "매출원가율", get: (l) => rate(l.cogs, l.revenue), total: rate(t.cogs, t.revenue), fmt: "pct", muted: true },
-        { key: "gross", label: "매출총이익", get: (l) => l.grossProfit, total: t.grossProfit, fmt: "won", strong: true },
+        { key: "grossProfit", label: "매출총이익", get: (l) => l.grossProfit, total: t.grossProfit, fmt: "won", strong: true },
         { key: "sga", label: "(−) 판매관리비", get: (l) => l.sga, total: t.sga, fmt: "won" },
-        { key: "op", label: "영업이익", get: (l) => l.operatingProfit, total: t.operatingProfit, fmt: "won", strong: true },
+        { key: "operatingProfit", label: "영업이익", get: (l) => l.operatingProfit, total: t.operatingProfit, fmt: "won", strong: true },
         { key: "opRate", label: "영업이익률", get: (l) => rate(l.operatingProfit, l.revenue), total: rate(t.operatingProfit, t.revenue), fmt: "pct", strong: true, muted: true },
-        { key: "nonop", label: "(−) 영업외비용", get: (l) => l.nonOperating, total: t.nonOperating, fmt: "won" },
-        { key: "net", label: "순이익", get: (l) => l.netProfit, total: t.netProfit, fmt: "won", strong: true },
+        { key: "nonOperating", label: "(−) 영업외비용", get: (l) => l.nonOperating, total: t.nonOperating, fmt: "won" },
+        { key: "netProfit", label: "순이익", get: (l) => l.netProfit, total: t.netProfit, fmt: "won", strong: true },
       ]
     : [];
+
+  const numericButton = "inline-flex min-h-[32px] max-w-full items-center rounded px-1 underline decoration-muted-foreground/35 underline-offset-4 transition-colors hover:bg-muted hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 print:no-underline";
+  const dateLabel = data ? `${data.from} ~ ${data.to}` : "";
+  function openMetric(r: FsRow, line?: FinancialStatement["lines"][number]) {
+    if (!data) return;
+    const figures = line ?? data.totals;
+    const calc = financialCalculation(r.key, figures);
+    const breakdown = line ? data.breakdown?.bySector[line.sector] : data.breakdown?.totals;
+    const items = calc?.items ?? breakdown?.[r.key as FinancialSourceKey] ?? [];
+    const label = r.label.replace(/^\(−\) /, "");
+    const notes: string[] = [];
+    if (r.fmt === "pct" && figures.revenue <= 0) notes.push("매출액이 0 이하라 이 표에서는 비율을 0.0%로 표시합니다.");
+    if (items.some(i => i.kind === "allocation")) notes.push("공통비를 선택 기간의 부문별 매출 비율로 나눈 금액입니다. 공통비의 전체 항목은 합계에서 확인할 수 있습니다.");
+    setDetail({
+      title: label,
+      subtitle: `${line ? bizLabel(line.sector, line.label) : "전체 합계"} · ${dateLabel}`,
+      value: fmtVal(line ? r.get(line) : r.total, r.fmt),
+      formula: calc?.formula,
+      items,
+      empty: !data.breakdown && !calc ? "상세 데이터를 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요." : undefined,
+      note: notes.join(" ") || undefined,
+    });
+  }
+
+  function openBalance(key: "receivables" | "payables" | "net") {
+    if (!data || !wc) return;
+    const items = key === "net" ? [
+      {label:"거래처 미수금", amount:wc.receivables}, {label:"차감 · 공장 미지급금", amount:-wc.payables},
+    ] : data.breakdown?.[key] ?? [];
+    setDetail({
+      title: key === "net" ? "순운전자본" : key === "receivables" ? "거래처 미수금" : "공장 미지급금",
+      subtitle: "현재 잔액 · 선택 기간과 무관",
+      value: won(wc[key]), items, formula: key === "net" ? "거래처 미수금 − 공장 미지급금" : undefined,
+      empty: !data.breakdown && key !== "net" ? "상세 데이터를 불러오지 못했습니다." : undefined,
+    });
+  }
 
   return (
     <AdminLayout>
@@ -284,7 +326,7 @@ export default function AdminFinancials() {
             <Card className="mb-6 overflow-hidden">
               <div className="border-b p-5">
                 <h2 className="text-sm font-semibold text-foreground">손익계산서 (업종별)</h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">{from} ~ {to}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{from} ~ {to} · 항목명이나 금액을 누르면 집계 근거를 볼 수 있어요.</p>
               </div>
               {lines.length === 0 ? (
                 <div className="py-16 text-center text-sm text-muted-foreground">이 기간에 집계된 손익이 없습니다.</div>
@@ -306,7 +348,7 @@ export default function AdminFinancials() {
                       {rows.map((r) => (
                         <tr key={r.key} className={r.strong && !r.muted ? "bg-muted/20" : ""}>
                           <td className={`sticky-col px-4 py-3 whitespace-nowrap ${r.muted ? "text-xs text-muted-foreground" : r.strong ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
-                            {r.label}
+                            <button type="button" className={numericButton} onClick={() => openMetric(r)} aria-label={`${r.label} 전체 합계 상세`}>{r.label}</button>
                           </td>
                           {lines.map((l) => {
                             const v = r.get(l);
@@ -321,7 +363,7 @@ export default function AdminFinancials() {
                                     : "text-foreground"
                                 }`}
                               >
-                                {fmtVal(v, r.fmt)}
+                                <button type="button" className={numericButton} onClick={() => openMetric(r, l)} aria-label={`${bizLabel(l.sector, l.label)} ${r.label} ${fmtVal(v, r.fmt)} 상세`}>{fmtVal(v, r.fmt)}</button>
                               </td>
                             );
                           })}
@@ -330,7 +372,7 @@ export default function AdminFinancials() {
                               r.muted ? "text-xs font-medium text-muted-foreground" : "font-semibold"
                             } ${!r.muted && r.total < 0 ? "text-destructive" : r.muted ? "" : "text-foreground"}`}
                           >
-                            {fmtVal(r.total, r.fmt)}
+                            <button type="button" className={numericButton} onClick={() => openMetric(r)} aria-label={`전체 ${r.label} ${fmtVal(r.total, r.fmt)} 상세`}>{fmtVal(r.total, r.fmt)}</button>
                           </td>
                         </tr>
                       ))}
@@ -341,7 +383,12 @@ export default function AdminFinancials() {
               <div className="border-t p-3 text-[11px] text-muted-foreground">
                 매출원가·판매관리비·영업외비용은 <strong className="text-foreground">고정비 항목별 ‘비용 구분’</strong> 설정을 따릅니다. (고정비 항목 관리에서 변경)
                 {data?.allocated && (data?.allocatedCommon ?? 0) > 0 && <> · 공통 비용 {won(data!.allocatedCommon)}을 부문별 매출 비율로 배분했습니다.</>}
-                {(data?.excluded ?? 0) > 0 && <> · ‘비용 아님’(부가세 납부·자산 취득 등) {won(data!.excluded)}은 손익에서 제외했습니다.</>}
+                {data && (data.excluded !== 0 || !!data.breakdown?.excluded.length) && <> ·
+                  <button type="button" className="ml-1 underline underline-offset-4" onClick={() => setDetail({
+                    title: "손익 제외 지출", subtitle: dateLabel, value: won(data.excluded), items: data.breakdown?.excluded ?? [],
+                    note: "‘비용 아님’으로 지정된 지출입니다. 실제 지출액으로 표시하며 손익에는 포함되지 않습니다.",
+                  })}>손익 제외 {won(data.excluded)} 상세</button>
+                </>}
               </div>
             </Card>
 
@@ -405,13 +452,13 @@ export default function AdminFinancials() {
                 <div className="rounded-md border p-4">
                   <p className="text-xs text-muted-foreground">거래처 미수금 (채권)</p>
                   <p className="font-display mt-1 text-lg font-semibold tabular text-foreground" data-testid="text-receivables">
-                    {won(wc?.receivables ?? 0)}
+                    <button type="button" className={numericButton} onClick={() => openBalance("receivables")} aria-label="거래처 미수금 상세">{won(wc?.receivables ?? 0)}</button>
                   </p>
                 </div>
                 <div className="rounded-md border p-4">
                   <p className="text-xs text-muted-foreground">공장 미지급금 (채무)</p>
                   <p className="font-display mt-1 text-lg font-semibold tabular text-foreground" data-testid="text-payables">
-                    {won(wc?.payables ?? 0)}
+                    <button type="button" className={numericButton} onClick={() => openBalance("payables")} aria-label="공장 미지급금 상세">{won(wc?.payables ?? 0)}</button>
                   </p>
                 </div>
                 <div className="rounded-md border p-4">
@@ -422,7 +469,7 @@ export default function AdminFinancials() {
                     }`}
                     data-testid="text-net-wc"
                   >
-                    {won(wc?.net ?? 0)}
+                    <button type="button" className={numericButton} onClick={() => openBalance("net")} aria-label="순운전자본 상세">{won(wc?.net ?? 0)}</button>
                   </p>
                 </div>
               </div>
@@ -572,6 +619,26 @@ export default function AdminFinancials() {
           </>
         )}
       </div>
+      <Dialog open={detail !== null} onOpenChange={(open) => { if (!open) setDetail(null); }}>
+        {detail && <DialogContent className="max-h-[85dvh] w-[calc(100%_-_2rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{detail.title}</DialogTitle>
+            <DialogDescription>{detail.subtitle}</DialogDescription>
+          </DialogHeader>
+          <div className="flex items-baseline justify-between gap-3 border-b pb-3">
+            <span className="text-sm text-muted-foreground">표에 표시된 값</span>
+            <strong className="tabular font-display text-lg">{detail.value}</strong>
+          </div>
+          {detail.formula && <p className="text-sm text-muted-foreground">{detail.formula}</p>}
+          {detail.items.length ? <ul className="divide-y text-sm">
+            {detail.items.map((item, i) => <li key={i} className="flex items-baseline justify-between gap-3 py-2.5">
+              <span className="min-w-0 break-words">{item.label}{item.count !== undefined && <span className="ml-2 text-xs text-muted-foreground">{item.count}건</span>}</span>
+              <span className="shrink-0 tabular">{won(item.amount)}</span>
+            </li>)}
+          </ul> : <p className="text-sm text-muted-foreground">{detail.empty ?? "이 조건에 포함된 내역이 없습니다."}</p>}
+          {detail.note && <p className="text-xs leading-relaxed text-muted-foreground">{detail.note}</p>}
+        </DialogContent>}
+      </Dialog>
     </AdminLayout>
   );
 }

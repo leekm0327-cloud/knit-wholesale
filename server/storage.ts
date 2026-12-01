@@ -1,3 +1,4 @@
+import { createFinancialBreakdown, type FinancialSourceKey } from "../shared/financial-breakdown";
 import { customers, products, productCategories, orders, payments, ecountSettings, ecountLogs, posts, comments, customerPrices, activityLogs, passwordResetTokens, favorites, suppliers, purchases, supplierPayments, storeSales, fixedCostItems, expenses, personalCategories, personalLedger, kakaoTokens, news, wholesaleInquiries, visitRequests, espressoSetup, notifications, chatMessages, quotes, posProductSales, posHourlySales } from "@shared/schema";
 import type {
   Customer,
@@ -983,7 +984,7 @@ export interface IStorage {
   seedRecommendedCostItems(): Promise<{ added: string[] }>;
   bulkImportLegacy(p: { sales?: any[]; expenses?: any[]; personal?: any[] }): Promise<{ sales: number; expenses: number; personal: number }>;
   getDashboardSummary(from: string, to: string, granularity: DashboardGranularity, sector?: "all" | Sector): Promise<DashboardSummary>;
-  getFinancialStatement(from: string, to: string, allocate?: boolean): Promise<FinancialStatement>;
+  getFinancialStatement(from: string, to: string, allocate?: boolean, includeBreakdown?: boolean): Promise<FinancialStatement>;
   getFinancialMonthly(from: string, to: string, allocate?: boolean): Promise<FinancialMonth[]>;
   getOrderItemSummary(from: string, to: string): Promise<ItemSummaryRow[]>;
   getPurchaseItemSummary(from: string, to: string): Promise<ItemSummaryRow[]>;
@@ -2254,7 +2255,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ===== 재무제표 (내부 경영용): 업종별 손익계산서 + 채권·채무 요약 =====
-  async getFinancialStatement(from: string, to: string, allocate = true): Promise<FinancialStatement> {
+  async getFinancialStatement(from: string, to: string, allocate = true, includeBreakdown = false): Promise<FinancialStatement> {
     const fromTs = new Date(`${from}T00:00:00+09:00`).getTime();
     const toTs = new Date(`${to}T23:59:59+09:00`).getTime() + 999; // .999 ms + offset 조합이 일부 런타임에서 파싱 실패(NaN) → 안전 형식
 
@@ -2279,6 +2280,13 @@ export class DatabaseStorage implements IStorage {
     const sga: Record<Sector, number> = SECTORS.reduce((a, s) => ((a[s] = 0), a), {} as Record<Sector, number>);
     const nonop: Record<Sector, number> = SECTORS.reduce((a, s) => ((a[s] = 0), a), {} as Record<Sector, number>);
 
+    const detail = includeBreakdown ? createFinancialBreakdown() : undefined;
+    const pools = { revenue: rev, cogs, sga, nonOperating: nonop };
+    const add = (key: FinancialSourceKey, sector: Sector, label: string, amount: number) => {
+      pools[key][sector] += amount;
+      detail?.add(sector, key, label, amount);
+    };
+
     // 매장 내부 계정(주문) 구분 — 매장 주문은 자기거래이므로 도매 매출에서 제외.
     // 주문에 기록된 스냅샷(isStoreOrder)을 우선 사용하고, 없으면(-1) 거래처의 현재 값으로 판정한다.
     // → 거래처를 삭제하거나 나중에 매장 여부를 바꿔도 과거 손익이 변하지 않는다.
@@ -2286,14 +2294,14 @@ export class DatabaseStorage implements IStorage {
     const isStoreOrder = (o: any): boolean =>
       typeof o.isStoreOrder === "number" && o.isStoreOrder >= 0 ? o.isStoreOrder === 1 : storeIds.has(o.customerId);
     // 매출(공급가액 기준): 도매주문은 supplyAmount, 매장·온라인 수기매출은 부가세 포함 금액이므로 ÷1.1
-    for (const o of orderRows) { if (!isStoreOrder(o)) rev.wholesale += o.supplyAmount; }
-    for (const r of storeSaleRows) rev[norm(r.sector, "store")] += supplyOf(r.amount);
+    for (const o of orderRows) { if (!isStoreOrder(o)) add("revenue", "wholesale", "도매 주문", o.supplyAmount); }
+    for (const r of storeSaleRows) add("revenue", norm(r.sector, "store"), "등록 매출 (도매 주문 외)", supplyOf(r.amount));
     // 매출원가: 공장 매입(발주)을 부문(segment)별로 — 매장 발주(store)는 음식점업(store) 매출원가,
     //  그 외는 원두도매(wholesale) 매출원가. (같은 원두가 두 부문에 이중계상되지 않도록 발주 자체를 분할)
     //  손익 기준 = 부가세 포함(매출도 부가세 포함이므로 원가도 ×1.1로 맞춘다)
     for (const p of purchaseRows) {
       const seg: Sector = (p as any).segment === "store" ? "store" : "wholesale";
-      cogs[seg] += p.totalAmount; // 발주 금액은 공급가액 기준이므로 그대로 사용
+      add("cogs", seg, "공장 매입 (발주)", p.totalAmount); // 발주 금액은 공급가액 기준이므로 그대로 사용
     }
     // 지출 분류: 항목(고정비 항목)에 지정된 비용 구분을 따른다.
     //  cogs 매출원가 / sga 판매관리비 / nonop 영업외비용 / none 손익 제외(부가세 납부·자산취득·사업주 개인 등)
@@ -2308,10 +2316,13 @@ export class DatabaseStorage implements IStorage {
       const ct = costTypeByName.get(e.category) ?? (e.category === "원부자재" ? "cogs" : "sga");
       // 손익은 공급가액 기준 — 부가세가 포함된 지출만 ÷1.1
       const amt = vatIncByName.get(e.category) === false ? e.amount : supplyOf(e.amount);
-      if (ct === "cogs") cogs[s] += amt;
-      else if (ct === "nonop") nonop[s] += amt;
-      else if (ct === "none") excluded += e.amount; // 손익 제외 금액은 실제 지출액 그대로 표기
-      else sga[s] += amt;
+      const label = e.category || "미분류";
+      if (ct === "cogs") add("cogs", s, label, amt);
+      else if (ct === "nonop") add("nonOperating", s, label, amt);
+      else if (ct === "none") {
+        excluded += e.amount;
+        detail?.exclude(label, e.amount);
+      } else add("sga", s, label, amt);
     }
 
     // 공통비 배분: '공통' 부문에 남은 비용을 부문별 매출 비율로 나눠 실제 수익성에 가깝게 만든다.
@@ -2320,7 +2331,9 @@ export class DatabaseStorage implements IStorage {
       const targets = (SECTORS as readonly Sector[]).filter((s) => s !== "common");
       const revSum = targets.reduce((n, t) => n + rev[t], 0);
       if (revSum > 0) {
-        const spread = (pool: Record<Sector, number>) => {
+        const spread = (key: Exclude<FinancialSourceKey, "revenue">) => {
+          const pool = pools[key];
+          const shares = detail ? new Map<Sector, number>() : undefined;
           const amount = pool.common;
           if (amount === 0) return;
           let rest = amount;
@@ -2330,12 +2343,14 @@ export class DatabaseStorage implements IStorage {
             if (t === biggest) continue;
             const part = Math.round((amount * rev[t]) / revSum);
             pool[t] += part;
+            shares?.set(t, part);
             rest -= part;
           }
-          pool[biggest] += rest; // 반올림 잔액은 매출이 가장 큰 부문에
+          pool[biggest] += rest;
+          if (shares) { shares.set(biggest, rest); detail?.spread(key, shares); } // 반올림 잔액은 매출이 가장 큰 부문에
           pool.common = 0;
         };
-        spread(cogs); spread(sga); spread(nonop);
+        spread("cogs"); spread("sga"); spread("nonOperating");
       }
     }
 
@@ -2387,6 +2402,10 @@ export class DatabaseStorage implements IStorage {
       allocated: allocate,
       allocatedCommon,
       excluded,
+      ...(detail && { breakdown: detail.finish(
+        custBalances.filter(b => b.balance > 0).map(b => ({ label: b.businessName, amount: b.balance })),
+        supBalances.filter(b => b.balance > 0).map(b => ({ label: b.name, amount: b.balance })),
+      ) }),
       workingCapital: { receivables, payables, net: receivables - payables },
     };
   }

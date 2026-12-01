@@ -2001,7 +2001,7 @@ export async function registerRoutes(
     const to = typeof req.query.to === "string" ? req.query.to : "";
     if (!from || !to) return res.status(400).json({ message: "기간(from, to)이 필요합니다." });
     const allocate = req.query.allocate !== "0"; // 기본: 공통비를 매출 비율로 배분
-    res.json(await storage.getFinancialStatement(from, to, allocate));
+    res.json(await storage.getFinancialStatement(from, to, allocate, req.query.breakdown === "1"));
   });
 
   // 재무제표 월별 추이
