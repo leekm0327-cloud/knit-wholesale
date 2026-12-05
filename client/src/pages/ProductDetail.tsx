@@ -249,7 +249,7 @@ function ProductDetailView({ product }: { product: Product }) {
             )}
 
             <Button
-              className="w-full"
+              className="w-full rounded-none"
               size="lg"
               disabled={soldOut || qty <= 0}
               onClick={addToCart}
