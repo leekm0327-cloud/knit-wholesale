@@ -292,7 +292,7 @@ function CatalogDesk() {
             <div className="desk-support"><Link href="/visit-setup">커피 세팅 문의</Link><button type="button" onClick={()=>document.getElementById("espresso-section")?.scrollIntoView({behavior:"smooth"})}>니트커피 레시피</button></div>
           </section>
           <aside className={`desk-ledger ${!selected.length&&!cartItems.length ? "desk-ledger-idle" : ""}`} aria-label="발주 요약">
-            <div className="desk-ledger-head"><p className="partner-kicker">ORDER SHEET</p><h2>발주 요약</h2></div>
+            <div className="desk-ledger-head"><h2 lang="en">Order Summary</h2></div>
             <div className="desk-draft-lines">{selected.length ? selected.map(p=><div key={p.id}><span>{p.name}</span><b>{qtyMap[p.id]} EA</b></div>) : !cartItems.length && <p>상품 수량을 입력하면 여기에 담깁니다.</p>}
               {cartItems.length > 0 && <p>기존 장바구니 금액을 포함합니다.</p>}</div>
             <dl className="desk-totals"><div><dt>공급가</dt><dd>{won(summarySupply)}</dd></div><div><dt>부가세</dt><dd>{won(summaryVat)}</dd></div></dl>
