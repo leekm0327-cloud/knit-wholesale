@@ -307,9 +307,7 @@ function CatalogDesk() {
           <section className="catalog-news" aria-labelledby="catalog-news-title" data-testid="section-catalog-news">
             <header className="catalog-news-header">
               <div>
-                <p className="catalog-news-kicker">NEWS & STORIES</p>
-                <h2 id="catalog-news-title">니트커피 소식</h2>
-                <p className="catalog-news-description">니트커피의 새로운 소식과 커피 이야기를 만나보세요.</p>
+                <h2 id="catalog-news-title" lang="en">News&amp;Stories</h2>
               </div>
               <Link href="/news" className="catalog-news-all">소식 전체 보기 <span aria-hidden="true">→</span></Link>
             </header>
