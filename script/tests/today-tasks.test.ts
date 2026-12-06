@@ -14,7 +14,7 @@ CREATE TABLE bank_live_postings(id INTEGER PRIMARY KEY,bank_id INTEGER,cancelled
 CREATE TABLE tax_invoice_order_links(id INTEGER PRIMARY KEY,order_id INTEGER,environment TEXT,active INTEGER,draft_id TEXT);
 CREATE TABLE tax_invoice_drafts(id TEXT PRIMARY KEY,environment TEXT,state TEXT);
 CREATE TABLE leave_requests(id INTEGER PRIMARY KEY,staff_name TEXT,start_date TEXT,end_date TEXT,half_day INTEGER,created_at INTEGER,status TEXT,reason TEXT);
-CREATE TABLE schedule_change_requests(id INTEGER PRIMARY KEY,staff_name TEXT,created_at INTEGER,status TEXT,reason TEXT);
+CREATE TABLE schedule_change_requests(id INTEGER PRIMARY KEY,staff_name TEXT,created_at INTEGER,status TEXT,reason TEXT,swap_shift_id INTEGER,swap_confirmed_at INTEGER);
 CREATE TABLE supply_orders(id INTEGER PRIMARY KEY,vendor TEXT,body TEXT,order_date TEXT);
 CREATE TABLE supply_order_meta(order_id INTEGER,status TEXT);
 INSERT INTO customers VALUES(1,0),(2,1);
@@ -41,7 +41,7 @@ for (const [id,env,state,deposit] of [[1,'production','pending',5000],[2,'produc
 }
 db.exec(`INSERT INTO bank_live_postings VALUES(1,7,NULL),(2,8,1);
 INSERT INTO leave_requests VALUES(1,'예시 직원 A','2026-09-29','2026-09-29',0,1,'pending','PRIVATE-REASON'),(2,'예시 직원 B','2026-09-30','2026-09-30',1,2,'approved','PRIVATE-REASON');
-INSERT INTO schedule_change_requests VALUES(1,'예시 직원 B',1,'pending','PRIVATE-REASON'),(2,'예시 직원 C',2,'rejected','PRIVATE-REASON');
+INSERT INTO schedule_change_requests VALUES(1,'예시 직원 B',1,'pending','PRIVATE-REASON',NULL,NULL),(2,'예시 직원 C',2,'rejected','PRIVATE-REASON',NULL,NULL),(3,'예시 직원 D',3,'pending','PRIVATE-REASON',77,NULL);
 INSERT INTO supply_orders VALUES(1,'예시 구매처','우유 2개','2026-08-01'),(2,'완료 구매처','입고 완료','2026-09-27'),(3,'기존 기록','상태 없음','2026-09-27');
 INSERT INTO supply_order_meta VALUES(1,'partial'),(2,'received');`);
 const read = (owner=true) => readTodayTasks(db,owner,now);
@@ -52,6 +52,11 @@ assert.equal(get('invoices').count,8); // unissued + draft/rejected/sending/unkn
 assert.equal(get('deposits').count,3); assert.deepEqual(get('deposits').items.map(r=>r.id),[1,2,8]);
 assert.equal(get('leave').count,1); assert.equal(get('schedule').count,1); assert.equal(get('supply').count,1);
 assert(!JSON.stringify(read()).includes('PRIVATE-REASON')); assert(!JSON.stringify(read()).includes('NEVER-EXPOSE-ACCOUNT'));
+assert(!get('schedule').items.some(r=>r.id===3));
+db.exec('UPDATE schedule_change_requests SET swap_confirmed_at=9 WHERE id=3');
+assert.equal(get('schedule').count,2);
+assert(get('schedule').items.some(r=>r.id===3&&r.title.includes('맞교대')));
+db.exec("UPDATE schedule_change_requests SET status='cancelled' WHERE id=3");
 assert.equal(read().checkedAt,now);
 assert.deepEqual(read(false).groups.map(g=>g.key),['orders','supply']);
 // Read-only, including repeated polls.

@@ -1,43 +1,131 @@
-import {useShiftTypes} from './ShiftTypesEditor';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useShiftTypes } from './ShiftTypesEditor';
 import { useTodayTarget, useTodayScroll } from '@/lib/today-target';
-import {useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
-import {apiRequest,queryClient} from '@/lib/queryClient';
-import {useAuth} from '@/lib/auth';
-import {useStaff} from '@/components/StaffLayout';
-import {type Shift} from '@shared/schema';
-import {errMsg} from '@/lib/format';
+import { apiRequest, queryClient } from '@/lib/queryClient';
+import { useAuth } from '@/lib/auth';
+import { useStaff } from '@/components/StaffLayout';
+import { type Shift } from '@shared/schema';
+import { errMsg } from '@/lib/format';
 
-export function ScheduleRequests({admin=false,shifts=[]}:{admin?:boolean;shifts?:Shift[]}) {
- const shiftConfig=useShiftTypes(admin,shifts),slotLabel=shiftConfig.label,SHIFT_SLOTS=shiftConfig.types.filter(t=>t.enabled).map(t=>t.id);
- const todayTarget=useTodayTarget('schedule');
- const {user}=useAuth();const {data:me}=useStaff();
- const allowed=!admin||(user as any)?.adminRole==='owner';
- const url=admin?'/api/admin/staff/schedule-requests':'/api/staff/schedule-requests';
- const {data=[],isError}=useQuery<any[]>({queryKey:[url],enabled:allowed,refetchInterval:30000,staleTime:0});
- const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const [form,setForm]=useState({shiftId:0,workDate:'',position:'Open',startTime:'',endTime:'',reason:''});
- const [memos,setMemos]=useState<Record<number,string>>({});
- async function act(method:string,path:string,p?:any){setBusy(true);setError('');try{await apiRequest(method,path,p);await queryClient.invalidateQueries({predicate:q=>String(q.queryKey[0]).includes('/staff/')});setOpen(false);}catch(e){setError(errMsg(e));}finally{setBusy(false);}}
- useTodayScroll(`schedule-task-${todayTarget?.id}`,admin&&!!todayTarget?.id&&data.length>0);
- if(!allowed)return null;
- const pending=data.filter(r=>r.status==='pending');
- return <section className="rounded-lg border p-4 my-4 space-y-3">
-  <div className="flex justify-between items-center"><h2 className="font-semibold">스케줄 변경 신청 {pending.length>0?`· 대기 ${pending.length}건`:''}</h2>{!admin&&<button className="border rounded px-3 py-2" onClick={()=>setOpen(!open)}>변경 신청</button>}</div>
-  <p className="text-sm text-muted-foreground">소유자가 승인하면 근무표에 반영됩니다. 다른 직원의 근무를 자동으로 교체하지 않습니다.</p>
-  {isError&&<p role="alert">신청 목록을 불러오지 못했습니다.</p>}{error&&<p role="alert" className="text-red-600">{error}</p>}
-  {open&&!admin&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();act('POST',url,form);}}>
-   <label>변경할 내 근무<select required value={form.shiftId||''} onChange={e=>{const s=shifts.find(s=>s.id===Number(e.target.value));if(s)setForm({...form,shiftId:s.id,workDate:s.workDate,position:s.position,startTime:s.startTime,endTime:s.endTime});}} className="border rounded p-2 w-full"><option value="">근무 선택</option>{shifts.filter(s=>s.staffId===me?.id).map(s=><option key={s.id} value={s.id}>{s.workDate} · {slotLabel(s.position as any)}</option>)}</select></label>
-   <label>변경할 날짜<input aria-label="변경할 날짜" type="date" required value={form.workDate} onChange={e=>setForm({...form,workDate:e.target.value})} className="border p-2 block"/></label>
-   <label>변경할 조<select value={form.position} onChange={e=>setForm({...form,position:e.target.value})} className="border p-2 ml-2">{SHIFT_SLOTS.map(s=><option key={s} value={s}>{slotLabel(s)}</option>)}</select></label>
-   <div className="flex gap-3"><label>시작<input type="time" required value={form.startTime} onChange={e=>setForm({...form,startTime:e.target.value})} className="border p-2 block"/></label><label>종료<input type="time" required value={form.endTime} onChange={e=>setForm({...form,endTime:e.target.value})} className="border p-2 block"/></label></div>
-   <label>신청 사유<textarea required maxLength={1000} value={form.reason} onChange={e=>setForm({...form,reason:e.target.value})} className="border rounded w-full p-2"/></label><button disabled={busy} className="bg-slate-800 text-white rounded p-2">승인 요청</button>
-  </form>}
-  {pending.length===0&&<p className="text-sm">대기 중인 신청이 없습니다.</p>}
-  {(admin?pending:data.filter(r=>r.status==='pending')).map(r=>{const before=JSON.parse(r.before_json),after=JSON.parse(r.after_json);return <div key={r.id} id={`schedule-task-${r.id}`} tabIndex={-1} className={`border-t pt-3 space-y-2 ${todayTarget?.id===r.id?'today-target':''}`}><b>{r.staff_name}</b><p>{before.work_date} {before.position} {before.start_time}–{before.end_time} → {after.workDate} {after.position} {after.startTime}–{after.endTime}</p><p className="whitespace-pre-wrap">{r.reason}</p>{admin?<><input aria-label={`${r.staff_name} 처리 메모`} placeholder="승인·반려 메모" value={memos[r.id]||''} onChange={e=>setMemos({...memos,[r.id]:e.target.value})} className="border p-2 w-full"/><div className="flex gap-2"><button disabled={busy} className="border rounded p-2" onClick={()=>act('PATCH',`${url}/${r.id}`,{status:'approved',memo:memos[r.id]||''})}>승인하고 근무표 반영</button><button disabled={busy} className="border rounded p-2" onClick={()=>act('PATCH',`${url}/${r.id}`,{status:'rejected',memo:memos[r.id]||''})}>반려</button></div></>:<button disabled={busy} onClick={()=>act('DELETE',`${url}/${r.id}`)}>신청 취소</button>}</div>;})}
-  <details><summary>처리 이력</summary>{data.filter(r=>r.status!=='pending').map(r=><p key={r.id} className="py-2">{r.staff_name} · {JSON.parse(r.after_json).workDate} · {({approved:'승인',rejected:'반려',cancelled:'취소'} as any)[r.status]} {r.admin_memo}</p>)}</details>
- </section>;
+type Person = { id: number; name: string };
+type ChangeRequest = {
+  id: number; staff_id: number; staff_name: string; before_json: string; after_json: string; reason: string;
+  status: 'pending'|'approved'|'rejected'|'cancelled'; admin_memo: string;
+  swap_shift_id?: number|null; swap_staff_id?: number|null; swap_confirmed_at?: number|null;
+};
+type Before = { work_date: string; position: string; start_time: string; end_time: string };
+type After = { workDate: string; position: string; startTime: string; endTime: string; partnerName?: string; partnerBefore?: Before };
+const button = 'border rounded px-3 py-2';
+const select = 'border rounded p-2 w-full';
+const emptyForm = { shiftId:0, workDate:'', position:'Open', startTime:'', endTime:'', reason:'' };
+
+export function ScheduleRequests({admin=false,shifts=[],staff=[]}:{admin?:boolean;shifts?:Shift[];staff?:Person[]}) {
+  const shiftConfig=useShiftTypes(admin,shifts),slotLabel=shiftConfig.label;
+  const todayTarget=useTodayTarget('schedule');
+  const {user}=useAuth(),{data:me}=useStaff();
+  const allowed=!admin||(user as any)?.adminRole==='owner';
+  const url=admin?'/api/admin/staff/schedule-requests':'/api/staff/schedule-requests';
+  const {data=[],isError}=useQuery<ChangeRequest[]>({queryKey:[url],enabled:allowed,refetchInterval:30000,staleTime:0});
+  const [mode,setMode]=useState<'move'|'swap'|null>(null);
+  const [form,setForm]=useState(emptyForm),[partner,setPartner]=useState(0);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [memos,setMemos]=useState<Record<number,string>>({});
+  const currentDate=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const endDate=new Date(Date.now()+9*3600000+60*86400000).toISOString().slice(0,10);
+  const rangeUrl=`/api/staff/shifts?from=${currentDate}&to=${endDate}`;
+  const upcoming=useQuery<{shifts:Shift[];staff:Person[]}>({queryKey:[rangeUrl],enabled:!admin&&mode==='swap',staleTime:0});
+  const visibleShifts=mode==='swap'?upcoming.data?.shifts??[]:shifts;
+  const mine=visibleShifts.filter(s=>s.staffId===me?.id&&s.workDate>=currentDate);
+  const names=new Map((upcoming.data?.staff??staff).map(p=>[p.id,p.name]));
+  const other=visibleShifts.filter(s=>s.staffId!==me?.id&&s.workDate>=currentDate&&names.has(s.staffId));
+  const pick=(id:number)=>{const s=mine.find(s=>s.id===id);setForm(s?{...form,shiftId:s.id,workDate:s.workDate,position:s.position,startTime:s.startTime,endTime:s.endTime}:{...form,shiftId:0});};
+  const selectedOther=other.find(s=>s.id===partner);
+  const myShift=mine.find(s=>s.id===form.shiftId);
+  const validMine=!!myShift;
+  const snapshot=(s:Shift)=>({staffId:s.staffId,workDate:s.workDate,position:s.position,startTime:s.startTime,endTime:s.endTime});
+  const open=(type:'move'|'swap')=>{setMode(mode===type?null:type);setForm(emptyForm);setPartner(0);setError('');setNotice('');};
+  const savedShift=(s:Before)=>`${s.work_date} · ${slotLabel(s.position)} ${s.start_time}–${s.end_time}`;
+  const liveShift=(s:Shift)=>`${s.workDate} · ${slotLabel(s.position)} ${s.startTime}–${s.endTime}`;
+  async function act(method:string,path:string,p?:unknown,message='처리했습니다.'){
+    setBusy(true);setError('');setNotice('');
+    try {
+      await apiRequest(method,path,p);
+      setMode(null);setNotice(message);
+      await queryClient.invalidateQueries({predicate:q=>String(q.queryKey[0]).includes('/staff/')||String(q.queryKey[0]).includes('today-tasks')});
+    } catch(e) { setError(errMsg(e)); }
+    finally { setBusy(false); }
+  }
+  useTodayScroll(`schedule-task-${todayTarget?.id}`,admin&&!!todayTarget?.id&&data.length>0);
+  if(!allowed)return null;
+  const pending=data.filter(r=>r.status==='pending');
+  return <section className="rounded-lg border p-4 my-4 space-y-3">
+    <div className="flex flex-wrap justify-between items-center gap-2">
+      <h2 className="font-semibold">근무 변경·맞교대 {pending.length>0?`· 대기 ${pending.length}건`:''}</h2>
+      {!admin&&<div className="flex flex-wrap gap-2">
+        <button type="button" aria-expanded={mode==='move'} className={button} onClick={()=>open('move')}>근무 변경 신청</button>
+        <button type="button" aria-expanded={mode==='swap'} className={button} onClick={()=>open('swap')}>맞교대 신청</button>
+      </div>}
+    </div>
+    <p className="text-sm text-muted-foreground">빈 근무로 옮기려면 ‘근무 변경’, 두 직원이 근무를 서로 바꾸려면 ‘맞교대’를 선택해 주세요. 맞교대는 상대 직원이 동의하고 소유자가 승인하면 두 근무에 함께 반영됩니다.</p>
+    {isError&&<p role="alert">신청 목록을 불러오지 못했습니다.</p>}
+    {error&&<p role="alert" className="text-red-600">{error}</p>}
+    {notice&&<p role="status" className="text-sm">{notice}</p>}
+    {mode&&!admin&&<form className="grid gap-3" onSubmit={e=>{
+      e.preventDefault();
+      if(!myShift)return;
+      if(mode==='swap'){
+        if(!selectedOther)return;
+        void act('POST',url,{kind:'swap',shiftId:form.shiftId,partnerShiftId:partner,expectedMine:snapshot(myShift),expectedPartner:snapshot(selectedOther),reason:form.reason},'맞교대를 신청했어요. 상대 직원의 동의를 기다립니다.');
+      }else void act('POST',url,form,'변경을 신청했어요. 소유자의 승인을 기다립니다.');
+    }}>
+      <label>내 근무<select className={select} required value={validMine?form.shiftId:''} onChange={e=>pick(Number(e.target.value))}>
+        <option value="">내 근무 선택</option>{mine.map(s=><option key={s.id} value={s.id}>{liveShift(s)}</option>)}
+      </select></label>
+      {mode==='swap'?<>
+        <label>상대 직원의 근무<select className={select} required value={selectedOther?partner:''} onChange={e=>setPartner(Number(e.target.value))}>
+          <option value="">상대 직원 근무 선택</option>{other.map(s=><option key={s.id} value={s.id}>{names.get(s.staffId)} · {liveShift(s)}</option>)}
+        </select></label>
+        {selectedOther&&validMine&&<p className="text-sm">승인 후 내가 맡을 근무: {liveShift(selectedOther)}<br/>{names.get(selectedOther.staffId)} 님이 맡을 근무: {liveShift(myShift!)}</p>}
+        {upcoming.isLoading?<p role="status" className="text-sm">예정 근무를 불러오는 중이에요.</p>:upcoming.isError?<p role="alert">예정 근무를 불러오지 못했어요.</p>:!other.length&&<p className="text-sm">오늘부터 60일 동안 선택할 상대 근무가 없어요.</p>}
+      </>:<>
+        <label>변경할 날짜<input type="date" min={currentDate} required value={form.workDate} onChange={e=>setForm({...form,workDate:e.target.value})} className="border p-2 block"/></label>
+        <label>변경할 조<select value={form.position} onChange={e=>setForm({...form,position:e.target.value})} className="border p-2 ml-2">{shiftConfig.types.filter(t=>t.enabled).map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+        <div className="flex flex-wrap gap-3"><label>시작<input type="time" required value={form.startTime} onChange={e=>setForm({...form,startTime:e.target.value})} className="border p-2 block"/></label><label>종료<input type="time" required value={form.endTime} onChange={e=>setForm({...form,endTime:e.target.value})} className="border p-2 block"/></label></div>
+      </>}
+      <label>{mode==='swap'?'상대 직원과 소유자에게 남길 메모 (선택)':'신청 사유'}<textarea required={mode==='move'} maxLength={1000} value={form.reason} onChange={e=>setForm({...form,reason:e.target.value})} className={select}/></label>
+      <button disabled={busy||!validMine||(mode==='swap'&&!selectedOther)} className="bg-slate-800 text-white rounded p-2 disabled:opacity-50">{mode==='swap'?'맞교대 요청':'승인 요청'}</button>
+    </form>}
+    {!pending.length&&<p className="text-sm">대기 중인 신청이 없습니다.</p>}
+    {pending.map(r=>{
+      const before=JSON.parse(r.before_json) as Before,after=JSON.parse(r.after_json) as After;
+      const swap=!!r.swap_shift_id, incoming=r.swap_staff_id===me?.id;
+      const report=swap&&after.partnerBefore
+        ? <><p>{r.staff_name}: {savedShift(before)} → {savedShift(after.partnerBefore)}</p><p>{after.partnerName}: {savedShift(after.partnerBefore)} → {savedShift(before)}</p></>
+        : <p>{savedShift(before)} → {savedShift({work_date:after.workDate,position:after.position,start_time:after.startTime,end_time:after.endTime})}</p>;
+      return <div key={r.id} id={`schedule-task-${r.id}`} tabIndex={-1} className={`border-t pt-3 space-y-2 ${todayTarget?.id===r.id?'today-target':''}`}>
+        <b>{swap?`맞교대 · ${r.staff_name} ↔ ${after.partnerName}`:r.staff_name}</b>{report}
+        {r.reason&&<p className="whitespace-pre-wrap">{r.reason}</p>}
+        {swap&&<p className="text-sm text-muted-foreground">{r.swap_confirmed_at?'소유자 승인 대기':'상대 직원 동의 대기'}</p>}
+        {admin?<>
+          <input aria-label={`${r.staff_name} 처리 메모`} placeholder="승인·반려 메모" value={memos[r.id]||''} onChange={e=>setMemos({...memos,[r.id]:e.target.value})} className="border p-2 w-full"/>
+          <div className="flex flex-wrap gap-2">
+            <button disabled={busy||(swap&&!r.swap_confirmed_at)} className={`${button} disabled:opacity-50`} onClick={()=>act('PATCH',`${url}/${r.id}`,{status:'approved',memo:memos[r.id]||''},swap?'두 사람의 근무를 맞바꿨어요.':'근무표에 반영했어요.')}>{swap?'승인하고 두 근무 교대':'승인하고 근무표 반영'}</button>
+            <button disabled={busy} className={button} onClick={()=>act('PATCH',`${url}/${r.id}`,{status:'rejected',memo:memos[r.id]||''})}>반려</button>
+          </div>
+        </>:swap&&incoming&&!r.swap_confirmed_at?<div className="flex flex-wrap gap-2">
+          <button disabled={busy} className={button} onClick={()=>act('PATCH',`${url}/${r.id}/swap-response`,{accept:true},'맞교대에 동의했어요. 소유자 승인을 기다립니다.')}>맞교대 동의</button>
+          <button disabled={busy} className={button} onClick={()=>act('PATCH',`${url}/${r.id}/swap-response`,{accept:false},'맞교대 요청을 거절했어요.')}>거절</button>
+        </div>:r.staff_id===me?.id?<button disabled={busy} className={button} onClick={()=>act('DELETE',`${url}/${r.id}`)}>신청 취소</button>:null}
+      </div>;
+    })}
+    <details><summary>처리 이력</summary>{data.filter(r=>r.status!=='pending').map(r=>{
+      const after=JSON.parse(r.after_json) as After;
+      return <p key={r.id} className="py-2">{r.staff_name}{r.swap_shift_id?` ↔ ${after.partnerName} · 맞교대`:' · 근무 변경'} · {after.partnerBefore?.work_date??after.workDate} · {({approved:'승인',rejected:'반려',cancelled:'취소'} as const)[r.status as 'approved'|'rejected'|'cancelled']} {r.admin_memo}</p>;
+    })}</details>
+  </section>;
 }
+
 
 export function ScheduleLeaveNotice({admin=false,from,to,staff}:{admin?:boolean;from:string;to:string;staff:{id:number;name:string}[]}) {
  const {data=[]}=useQuery<{staffId:number;date:string;halfDay:boolean}[]>({queryKey:[`/api/${admin?'admin/':''}staff/leave/days?from=${from}&to=${to}`],refetchInterval:30000});

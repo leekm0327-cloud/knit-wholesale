@@ -50,9 +50,9 @@ export function readTodayTasks(db: Database.Database, owner: boolean, now = Date
     group({ key: 'leave', category: '직원', title: '연차 승인 대기', description: '승인 또는 반려를 기다리는 신청', href: todayTaskHref('/admin/staff/leave', 'leave') },
       "FROM leave_requests r WHERE r.status='pending'", 'r.id,r.staff_name,r.start_date,r.end_date,r.half_day', 'r.created_at,r.id',
       r => ({ id: r.id, title: `${r.staff_name || '직원'} · ${r.half_day ? '반차' : '연차'}`, detail: r.start_date === r.end_date ? r.start_date : `${r.start_date} ~ ${r.end_date}`, href: todayTaskHref('/admin/staff/leave', 'leave', r.id) }));
-    group({ key: 'schedule', category: '직원', title: '근무 변경 승인 대기', description: '승인하면 근무표에 반영되는 신청', href: todayTaskHref('/admin/staff/schedule', 'schedule') },
-      "FROM schedule_change_requests r WHERE r.status='pending'", 'r.id,r.staff_name,r.created_at', 'r.created_at,r.id',
-      r => ({ id: r.id, title: `${r.staff_name || '직원'} · 근무 변경`, detail: `${dateOf(r.created_at)} 신청`, href: todayTaskHref('/admin/staff/schedule', 'schedule', r.id) }));
+    group({ key: 'schedule', category: '직원', title: '근무 변경·맞교대 승인 대기', description: '승인하면 근무표에 반영되는 신청', href: todayTaskHref('/admin/staff/schedule', 'schedule') },
+      "FROM schedule_change_requests r WHERE r.status='pending' AND (r.swap_shift_id IS NULL OR r.swap_confirmed_at IS NOT NULL)", 'r.id,r.staff_name,r.created_at,r.swap_shift_id', 'r.created_at,r.id',
+      r => ({ id: r.id, title: `${r.staff_name || '직원'} · ${r.swap_shift_id ? '근무 맞교대' : '근무 변경'}`, detail: `${dateOf(r.created_at)} 신청`, href: todayTaskHref('/admin/staff/schedule', 'schedule', r.id) }));
   }
 
   group({ key: 'supply', category: '구매', title: '진행 중인 직원 발주', description: '발주 필요·입고·환불 대기', href: todayTaskHref('/admin/staff/supply', 'supply') },

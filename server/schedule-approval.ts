@@ -11,15 +11,93 @@ export function initScheduleApproval(db:Database.Database) {
  db.exec(`CREATE TABLE IF NOT EXISTS schedule_change_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,staff_id INTEGER NOT NULL,staff_name TEXT NOT NULL,shift_id INTEGER NOT NULL,before_json TEXT NOT NULL,after_json TEXT NOT NULL,reason TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',decided_by TEXT NOT NULL DEFAULT '',admin_memo TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL,decided_at INTEGER);
  CREATE UNIQUE INDEX IF NOT EXISTS schedule_pending_shift ON schedule_change_requests(shift_id) WHERE status='pending';
  CREATE TABLE IF NOT EXISTS leave_schedule_audit(id INTEGER PRIMARY KEY AUTOINCREMENT,leave_id INTEGER NOT NULL,before_json TEXT NOT NULL,after_json TEXT NOT NULL,created_at INTEGER NOT NULL);`);
+ db.transaction(()=>{
+  const columns = new Set((db.prepare('PRAGMA table_info(schedule_change_requests)').all() as {name:string}[]).map(c=>c.name));
+  if(!columns.has('swap_shift_id')) db.exec('ALTER TABLE schedule_change_requests ADD COLUMN swap_shift_id INTEGER');
+  if(!columns.has('swap_staff_id')) db.exec('ALTER TABLE schedule_change_requests ADD COLUMN swap_staff_id INTEGER');
+  if(!columns.has('swap_confirmed_at')) db.exec('ALTER TABLE schedule_change_requests ADD COLUMN swap_confirmed_at INTEGER');
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS schedule_pending_swap_target ON schedule_change_requests(swap_shift_id) WHERE status='pending' AND swap_shift_id IS NOT NULL");
+ })();
 }
 export function assertNoLeave(db:Database.Database,staffId:number,date:string) {
  if(db.prepare("SELECT id FROM leave_requests WHERE staff_id=? AND status='approved' AND half_day=0 AND start_date<=? AND end_date>=?").get(staffId,date,date)) throw Error('승인된 종일 연차가 있는 날에는 근무를 배정할 수 없습니다.');
+}
+type ShiftRow={id:number;staff_id:number;work_date:string;position:string;start_time:string;end_time:string;memo:string};
+const shiftView=z.object({staffId:z.number().int().positive(),workDate:day,position:z.string().min(1).max(50),startTime:time,endTime:time});
+type ShiftView=z.infer<typeof shiftView>;
+const sameView=(row:ShiftRow,view:ShiftView)=>row.staff_id===view.staffId&&row.work_date===view.workDate&&row.position===view.position&&row.start_time===view.startTime&&row.end_time===view.endTime;
+const swapProposal=z.object({kind:z.literal('swap'),shiftId:z.number().int().positive(),partnerShiftId:z.number().int().positive(),expectedMine:shiftView,expectedPartner:shiftView,reason:z.string().trim().max(1000).default('')});
+function shiftById(db:Database.Database,id:number){
+ return db.prepare('SELECT * FROM shifts WHERE id=?').get(id) as ShiftRow|undefined;
+}
+function activePerson(db:Database.Database,id:number){
+ return db.prepare('SELECT id,name FROM staff WHERE id=? AND active=1').get(id) as {id:number;name:string}|undefined;
+}
+function pendingForShift(db:Database.Database,id:number){
+ return db.prepare("SELECT id FROM schedule_change_requests WHERE status='pending' AND (shift_id=? OR swap_shift_id=?)").get(id,id);
+}
+function validateSwap(db:Database.Database,first:ShiftRow,second:ShiftRow){
+ if(first.id===second.id || first.staff_id===second.staff_id) throw Error('서로 다른 두 직원의 근무를 선택해 주세요.');
+ if(!activePerson(db,first.staff_id)||!activePerson(db,second.staff_id)) throw Error('현재 근무 중인 직원끼리만 신청할 수 있습니다.');
+ if(first.work_date<today() || second.work_date<today()) throw Error('오늘 이후의 근무만 맞교대할 수 있습니다.');
+ assertShiftType(db,first.position); assertShiftType(db,second.position);
+ if(db.prepare('SELECT id FROM attendance WHERE staff_id IN (?,?) AND work_date IN (?,?) AND clock_in_at IS NOT NULL').get(first.staff_id,second.staff_id,first.work_date,second.work_date))
+  throw Error('두 직원 중 이미 출근한 날의 근무는 맞교대할 수 없습니다.');
+ for(const [person, destination] of [[first.staff_id,second],[second.staff_id,first]] as const){
+  assertNoLeave(db,person,destination.work_date);
+  if(db.prepare("SELECT id FROM leave_requests WHERE staff_id=? AND status='approved' AND half_day=1 AND start_date<=? AND end_date>=?").get(person,destination.work_date,destination.work_date))
+   throw Error('반차 승인일은 소유자가 근무시간을 직접 조정해 주세요.');
+  if(db.prepare('SELECT id FROM shifts WHERE id NOT IN (?,?) AND work_date=? AND (position=? OR staff_id=?)').get(first.id,second.id,destination.work_date,destination.position,person))
+   throw Error('교대 후 같은 날의 다른 근무 또는 같은 조 배정과 겹칩니다.');
+ }
+}
+export function requestSwap(db:Database.Database,requester:number,shiftId:number,partnerShiftId:number,reason:string,expected?:{mine:ShiftView,partner:ShiftView}){
+ return db.transaction(()=>{
+  const first=shiftById(db,shiftId),second=shiftById(db,partnerShiftId),me=activePerson(db,requester);
+  if(!me||!first||first.staff_id!==me.id) throw Error('본인에게 배정된 근무만 맞교대 신청할 수 있습니다.');
+  if(!second || (expected&&(!sameView(first,expected.mine)||!sameView(second,expected.partner))))
+   throw Error('표시된 근무가 바뀌었습니다. 근무표를 새로고침한 뒤 다시 신청해 주세요.');
+  if(pendingForShift(db,shiftId)||pendingForShift(db,partnerShiftId)) throw Error('두 근무 중 이미 처리 대기 중인 신청이 있습니다.');
+  validateSwap(db,first,second);
+  const partner=activePerson(db,second.staff_id)!;
+  // Do not serialize a legacy move payload for swaps: a rolled-back server must fail closed.
+  const after={kind:'swap',partnerName:partner.name,partnerBefore:second};
+  return Number(db.prepare('INSERT INTO schedule_change_requests(staff_id,staff_name,shift_id,before_json,after_json,reason,created_at,swap_shift_id,swap_staff_id) VALUES(?,?,?,?,?,?,?,?,?)')
+   .run(me.id,me.name,first.id,JSON.stringify(first),JSON.stringify(after),reason,Date.now(),second.id,partner.id).lastInsertRowid);
+ })();
+}
+export function respondToSwap(db:Database.Database,id:number,partner:number,accept:boolean){
+ return db.transaction(()=>{
+  const r=db.prepare("SELECT * FROM schedule_change_requests WHERE id=? AND status='pending' AND swap_staff_id=? AND swap_confirmed_at IS NULL").get(id,partner) as any;
+  if(!r||!activePerson(db,partner)) throw Error('본인에게 온 대기 중인 맞교대만 응답할 수 있습니다.');
+  if(accept){
+   const first=shiftById(db,r.shift_id),second=shiftById(db,r.swap_shift_id);
+   if(!first||!second||JSON.stringify(first)!==r.before_json||JSON.stringify(second)!==JSON.stringify(JSON.parse(r.after_json).partnerBefore))
+    throw Error('신청 후 근무표가 바뀌었습니다. 새로 신청해 주세요.');
+   validateSwap(db,first,second);
+   db.prepare('UPDATE schedule_change_requests SET swap_confirmed_at=? WHERE id=?').run(Date.now(),id);
+  }else{
+   db.prepare("UPDATE schedule_change_requests SET status='rejected',decided_by=?,admin_memo=?,decided_at=? WHERE id=?").run(`staff:${partner}`,'상대 직원이 거절함',Date.now(),id);
+  }
+  return r;
+ })();
+}
+function applySwap(db:Database.Database,r:any){
+ if(!r.swap_confirmed_at) throw Error('상대 직원이 동의한 뒤 승인할 수 있습니다.');
+ const first=shiftById(db,r.shift_id),second=shiftById(db,r.swap_shift_id);
+ if(!first||!second||JSON.stringify(first)!==r.before_json||JSON.stringify(second)!==JSON.stringify(JSON.parse(r.after_json).partnerBefore))
+  throw Error('신청 후 근무표가 바뀌었습니다. 새로 신청해 주세요.');
+ validateSwap(db,first,second);
+ const updated=db.prepare('UPDATE shifts SET staff_id=CASE id WHEN ? THEN ? WHEN ? THEN ? END WHERE id IN (?,?)')
+  .run(first.id,second.staff_id,second.id,first.staff_id,first.id,second.id);
+ if(updated.changes!==2) throw Error('두 사람의 근무를 모두 확인할 수 없어 반영하지 않았습니다.');
 }
 export function decideSchedule(db:Database.Database,id:number,status:'approved'|'rejected',actor:string,memo:string) {
  return db.transaction(()=>{
   const r:any=db.prepare('SELECT * FROM schedule_change_requests WHERE id=?').get(id);
   if(!r || r.status!=='pending') throw Error('대기 중인 신청이 아닙니다. 새로고침해 주세요.');
-  if(status==='approved') {
+  if(status==='approved' && r.swap_shift_id) applySwap(db,r);
+  else if(status==='approved') {
    const old=JSON.parse(r.before_json), p=JSON.parse(r.after_json);assertShiftType(db,p.position);
    const current:any=db.prepare('SELECT * FROM shifts WHERE id=?').get(r.shift_id);
    if(!current || JSON.stringify(current)!==JSON.stringify(old)) throw Error('신청 후 근무표가 변경됐습니다. 직원에게 다시 신청하도록 안내해 주세요.');
@@ -54,18 +132,28 @@ export function applyLeaveDecision(db:Database.Database,id:number,status:'approv
 }
 export function registerScheduleApproval(app:Express,db:Database.Database,staffAuth:RequestHandler,ownerAuth:RequestHandler,notify:(r:any)=>Promise<any>) {
  initScheduleApproval(db);
- app.get('/api/staff/schedule-requests',staffAuth,(req,res)=>res.json(db.prepare('SELECT * FROM schedule_change_requests WHERE staff_id=? ORDER BY id DESC LIMIT 100').all(req.session.staffId)));
+ app.get('/api/staff/schedule-requests',staffAuth,(req,res)=>res.json(db.prepare('SELECT * FROM schedule_change_requests WHERE staff_id=? OR swap_staff_id=? ORDER BY id DESC LIMIT 100').all(req.session.staffId,req.session.staffId)));
  app.post('/api/staff/schedule-requests',staffAuth,async(req,res)=>{try{
+  if(req.body?.kind==='swap'){
+   const p=swapProposal.parse(req.body);
+   return res.json({id:requestSwap(db,req.session.staffId!,p.shiftId,p.partnerShiftId,p.reason,{mine:p.expectedMine,partner:p.expectedPartner})});
+  }
   const p=proposal.parse(req.body);assertShiftType(db,p.position);
   const me:any=db.prepare('SELECT id,name FROM staff WHERE id=? AND active=1').get(req.session.staffId);
   const shift:any=db.prepare('SELECT * FROM shifts WHERE id=? AND staff_id=?').get(p.shiftId,me?.id||0);
   if(!shift) throw Error('본인에게 배정된 근무만 변경 신청할 수 있습니다.');
   if(shift.work_date<today()||p.workDate<today()) throw Error('오늘 이후의 근무를 선택해 주세요.');
-  if(db.prepare("SELECT id FROM schedule_change_requests WHERE shift_id=? AND status='pending'").get(p.shiftId)) throw Error('이 근무는 이미 변경 신청 중입니다.');
+  if(pendingForShift(db,p.shiftId)) throw Error('이 근무는 이미 변경 신청 중입니다.');
   const id=db.prepare('INSERT INTO schedule_change_requests(staff_id,staff_name,shift_id,before_json,after_json,reason,created_at) VALUES(?,?,?,?,?,?,?)').run(me.id,me.name,p.shiftId,JSON.stringify(shift),JSON.stringify(p),p.reason,Date.now()).lastInsertRowid;
   await notify({type:'staff_leave',title:`스케줄 변경 신청 · ${me.name}`,body:`${shift.work_date} ${shift.position} → ${p.workDate} ${p.position} ${p.startTime}–${p.endTime}`,link:'/admin/staff/schedule'}).catch(()=>{});
   res.json({id});
  }catch(e){res.status(400).json({message:e instanceof z.ZodError?'입력한 날짜·시간·사유를 확인해 주세요.':(e as Error).message});}});
+ app.patch('/api/staff/schedule-requests/:id/swap-response',staffAuth,async(req,res)=>{try{
+  const p=z.object({accept:z.boolean()}).parse(req.body);
+  const r=respondToSwap(db,Number(req.params.id),req.session.staffId!,p.accept);
+  if(p.accept) await notify({type:'staff_leave',title:`근무 맞교대 승인 대기 · ${r.staff_name}`,body:'두 직원이 동의했습니다. 근무표에서 두 근무를 확인해 주세요.',link:'/admin/staff/schedule'}).catch(()=>{});
+  res.json({ok:true});
+ }catch(e){res.status(409).json({message:e instanceof z.ZodError?'응답 내용을 확인해 주세요.':(e as Error).message});}});
  app.delete('/api/staff/schedule-requests/:id',staffAuth,(req,res)=>{
   const result=db.prepare("UPDATE schedule_change_requests SET status='cancelled',decided_at=? WHERE id=? AND staff_id=? AND status='pending'").run(Date.now(),Number(req.params.id),req.session.staffId);
   res.status(result.changes?200:409).json({message:result.changes?'취소했습니다.':'대기 중인 본인 신청만 취소할 수 있습니다.'});
