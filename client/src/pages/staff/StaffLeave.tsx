@@ -1,9 +1,11 @@
+import "@/components/staff-personal.css";
+import StaffQueryError from "@/components/StaffQueryError";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StaffLayout } from "@/components/StaffLayout";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { errMsg } from "@/lib/format";
+import { staffFeedback } from "@/lib/staff-feedback";
 import {
   LEAVE_STATUS_LABEL,
   LEAVE_GRANT_KIND_LABEL,
@@ -12,7 +14,7 @@ import {
   type LeaveRequest,
   type LeaveStatus,
 } from "@shared/schema";
-import { Loader2, Plus, Trash2, AlertTriangle, HelpCircle, ChevronDown, X } from "lucide-react";
+import { Plus, AlertTriangle, HelpCircle, ChevronDown, X } from "lucide-react";
 
 type Res =
   | { enabled: false }
@@ -56,7 +58,7 @@ const GUIDE: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: "어떻게 신청하나요",
-    a: "연차 신청을 눌러 날짜를 고르면 됩니다. 하루만 쉬려면 시작일과 종료일을 같은 날로 두시고, 여러 날 이어서 쉬려면 기간으로 고르시면 됩니다. 반나절만 쉴 때는 반차를 켜면 0.5일만 차감됩니다.",
+    a: "연차 신청을 눌러 날짜를 고르면 됩니다. 하루만 쉬려면 시작일과 종료일을 같은 날로 두시고, 여러 날 이어서 쉬려면 기간으로 고르시면 됩니다. 반나절만 쉴 때는 반차를 선택하면 0.5일만 차감됩니다.",
   },
   {
     q: "신청하면 바로 되나요",
@@ -78,13 +80,18 @@ export default function StaffLeave() {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const { data, isLoading } = useQuery<Res>({ queryKey: ["/api/staff/leave"] });
+  const [cancelId, setCancelId] = useState<number | null>(null);
+  const dateProblem = !start || (!half && !end)
+    ? "신청 날짜를 선택해 주세요."
+    : !half && start > end ? "종료일은 시작일과 같거나 이후여야 합니다." : "";
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery<Res>({ queryKey: ["/api/staff/leave"] });
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/staff/leave"] });
     queryClient.invalidateQueries({ queryKey: ["/api/staff/home"] });
   };
 
   async function submit() {
+    if (busy || isFetching || dateProblem) return;
     setBusy(true);
     try {
       await apiRequest("POST", "/api/staff/leave/requests", {
@@ -98,39 +105,38 @@ export default function StaffLeave() {
       setReason("");
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "신청 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "연차 신청 내역을 확인해 주세요.", description: staffFeedback(err) });
     } finally {
       setBusy(false);
     }
   }
 
   async function cancel(id: number) {
-    if (!confirm("이 신청을 취소할까요?")) return;
+    if (cancelId !== null || !confirm("이 신청을 취소할까요?")) return;
+    setCancelId(id);
     try {
       await apiRequest("DELETE", `/api/staff/leave/requests/${id}`);
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "취소 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "연차 취소 결과를 확인해 주세요.", description: staffFeedback(err) });
+    } finally {
+      setCancelId(null);
     }
   }
 
-  if (isLoading) {
+  if (isError || (!isLoading && !data)) {
     return (
       <StaffLayout title="연차" subtitle="휴가">
-        <div className="space-y-2.5">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-24 w-full animate-pulse"
-              style={{ background: "var(--s-surface)", borderRadius: "var(--s-radius)" }}
-            />
-          ))}
-        </div>
+        <StaffQueryError subject="연차 내역" error={error} loading={isFetching} retry={refetch} />
       </StaffLayout>
     );
   }
 
-  if (!data || data.enabled === false) {
+  if (isLoading || !data) {
+    return <StaffLayout title="연차" subtitle="휴가"><div role="status" className="s-card text-sm">연차 내역을 불러오는 중…</div></StaffLayout>;
+  }
+
+  if (data.enabled === false) {
     return (
       <StaffLayout title="연차" subtitle="휴가">
         <div className="s-card">
@@ -145,29 +151,26 @@ export default function StaffLeave() {
 
   return (
     <StaffLayout title="연차" subtitle="휴가">
-      {/* 잔여 */}
-      <div className="s-dark">
-        <div className="s-k">남은 연차</div>
-        <div className="mt-1 flex items-baseline gap-1">
-          <span className="text-[34px] font-semibold leading-none tracking-tight">{d(bal?.remaining ?? 0)}</span>
-          <span className="text-[14px]" style={{ color: "#a9aaa4" }}>
-            일
-          </span>
-        </div>
-        <div className="mt-3.5 flex gap-4 text-[11.5px]" style={{ color: "#a9aaa4" }}>
-          <span>부여 {d(bal?.granted ?? 0)}일</span>
-          <span>사용 {d(bal?.used ?? 0)}일</span>
-          {(bal?.pending ?? 0) > 0 && <span style={{ color: "#fff" }}>대기 {d(bal!.pending)}일</span>}
-        </div>
-        {bal?.hireDate && (
-          <div className="mt-1 text-[11px]" style={{ color: "#7b7c76" }}>
-            입사일 {koDate(bal.hireDate)}
+      {bal ? (
+        <section className="leave-balance" aria-label="연차 현황">
+          <div className="personal-heading">
+            <h2>신청 가능</h2>
+            <strong>{d(available)}<small>일</small></strong>
           </div>
-        )}
-      </div>
+          <dl>
+            <div><dt>부여</dt><dd>{d(bal.granted)}일</dd></div>
+            <div><dt>사용</dt><dd>{d(bal.used)}일</dd></div>
+            <div><dt>잔여</dt><dd>{d(bal.remaining)}일</dd></div>
+            <div><dt>승인 대기</dt><dd>{d(bal.pending)}일</dd></div>
+          </dl>
+          {bal.pending > 0 && <p className="personal-note">잔여 {d(bal.remaining)}일에서 승인 대기 {d(bal.pending)}일을 뺀 일수입니다.</p>}
+        </section>
+      ) : (
+        <p className="personal-note py-4">연차 잔여 일수를 확인할 수 없습니다. 관리자에게 문의해 주세요.</p>
+      )}
 
       {(bal?.expiringSoon ?? 0) > 0 && (
-        <div className="s-card mt-2.5 flex items-center gap-2" style={{ padding: "12px 14px" }}>
+        <div className="personal-warning flex items-center gap-2 py-2">
           <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: "var(--knit-alert, #b04626)" }} strokeWidth={1.8} />
           <span className="text-[12.5px]">
             {koDate(bal!.expiringDate)}에 <b className="font-semibold">{d(bal!.expiringSoon)}일</b> 소멸 예정
@@ -183,86 +186,53 @@ export default function StaffLeave() {
         </button>
       ) : (
         <>
-          <div className="s-sect flex items-center justify-between">
+          <div className="personal-heading mt-3">
             <span>연차 신청</span>
-            <button className="s-icon" onClick={() => setOpen(false)} aria-label="닫기">
+            <button className="s-icon" disabled={busy} onClick={() => setOpen(false)} aria-label="닫기">
               <X className="h-4 w-4" strokeWidth={1.8} />
             </button>
           </div>
-          <div className="s-card">
-            <div className="s-li" style={{ paddingTop: 2 }}>
-              <span className="text-[13.5px]">반차 (0.5일)</span>
-              <button
-                onClick={() => setHalf((v) => !v)}
-                className="relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors"
-                style={{ background: half ? "var(--s-ink)" : "#ddd" }}
-                data-testid="checkbox-half-day"
-                aria-label="반차"
-              >
-                <span
-                  className="absolute top-[3px] h-5 w-5 rounded-full bg-white transition-all"
-                  style={{ left: half ? 21 : 3 }}
-                />
+          <div className="personal-form leave-form">
+            <div className="s-seg personal-tabs" role="group" aria-label="휴가 종류">
+              <button className={!half ? "on" : ""} aria-pressed={!half} disabled={busy} onClick={() => setHalf(false)}>연차</button>
+              <button className={half ? "on" : ""} aria-pressed={half} disabled={busy} onClick={() => setHalf(true)}
+                data-testid="checkbox-half-day" aria-label="반차">반차 · 0.5일</button>
+            </div>
+            <div className={half ? "" : "personal-pair"}>
+              <label>{half ? "날짜" : "시작일"}
+                <input className="s-input" type="date" required disabled={busy} value={start}
+                  onChange={(e) => {
+                    setStart(e.target.value);
+                    if (e.target.value > end) setEnd(e.target.value);
+                  }}
+                  data-testid="input-leave-start" />
+              </label>
+              {!half && (
+                <label>종료일
+                  <input className="s-input" type="date" required min={start} disabled={busy} value={end}
+                    onChange={(e) => setEnd(e.target.value)} data-testid="input-leave-end" />
+                </label>
+              )}
+            </div>
+            {dateProblem && <p className="personal-warning" role="alert">{dateProblem}</p>}
+            <label>사유 (선택)
+              <input className="s-input" disabled={busy} maxLength={200} value={reason}
+                onChange={(e) => setReason(e.target.value)} placeholder="예시　개인 일정" />
+            </label>
+            <div className="personal-actions">
+              <button className="s-pill" onClick={submit} disabled={busy || isFetching || !!dateProblem} data-testid="button-submit-leave">
+                {busy ? "신청 중…" : half ? "반차 신청" : "연차 신청"}
               </button>
+              <button className="s-pill line" disabled={busy} onClick={() => setOpen(false)}>닫기</button>
             </div>
-
-            <div className="mt-3">
-              <label className="s-label">{half ? "날짜" : "시작일"}</label>
-              <input
-                className="s-input"
-                type="date"
-                value={start}
-                onChange={(e) => {
-                  setStart(e.target.value);
-                  if (e.target.value > end) setEnd(e.target.value);
-                }}
-                data-testid="input-leave-start"
-              />
-            </div>
-
-            {!half && (
-              <div className="mt-3">
-                <label className="s-label">종료일</label>
-                <input
-                  className="s-input"
-                  type="date"
-                  value={end}
-                  onChange={(e) => setEnd(e.target.value)}
-                  data-testid="input-leave-end"
-                />
-              </div>
-            )}
-
-            <div className="mt-3">
-              <label className="s-label">사유 (선택)</label>
-              <input
-                className="s-input"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="예: 개인 일정"
-              />
-            </div>
-
-            <p className="mt-3 text-[11.5px]" style={{ color: "var(--s-muted)" }}>
-              신청 가능 {d(available)}일
-            </p>
-          </div>
-
-          <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
-            <button className="s-pill" onClick={submit} disabled={busy} data-testid="button-submit-leave">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "신청"}
-            </button>
-            <button className="s-pill line" style={{ paddingLeft: 22, paddingRight: 22 }} onClick={() => setOpen(false)}>
-              취소
-            </button>
           </div>
         </>
       )}
 
       {/* 제도 안내 */}
-      <div className="s-card mt-2.5" style={{ padding: "13px 16px" }}>
+      <div className="leave-guide">
         <button
-          onClick={() => setGuide((v) => !v)}
+          aria-expanded={guide} onClick={() => setGuide((v) => !v)}
           className="flex w-full items-center justify-between text-left"
           data-testid="button-toggle-leave-guide"
         >
@@ -300,44 +270,21 @@ export default function StaffLeave() {
       ) : (
         data.requests.map((r) => {
           const st = r.status as LeaveStatus;
-          const tone =
-            st === "approved"
-              ? { bg: "var(--s-ink)", fg: "#fff" }
-              : st === "rejected"
-                ? { bg: "var(--s-bg)", fg: "var(--knit-alert, #b04626)" }
-                : { bg: "var(--s-accent-soft)", fg: "var(--s-accent)" };
           return (
-            <div key={r.id} className="s-card" style={{ padding: "13px 16px" }} data-testid={`row-leave-${r.id}`}>
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[13.5px] font-semibold">
-                      {koDate(r.startDate)}
-                      {r.startDate !== r.endDate ? ` ~ ${koDate(r.endDate)}` : ""}
-                    </span>
-                    <span
-                      className="rounded-full px-2 py-[3px] text-[10px] font-medium"
-                      style={{ background: tone.bg, color: tone.fg }}
-                    >
-                      {LEAVE_STATUS_LABEL[st] ?? r.status}
-                    </span>
-                  </div>
-                  <div className="s-k mt-1">
-                    {d(r.days)}일{r.halfDay === 1 ? " (반차)" : ""}
-                    {r.reason ? ` · ${r.reason}` : ""}
-                  </div>
-                  {r.adminMemo && (
-                    <p className="mt-1 text-[11.5px]" style={{ color: "var(--s-muted)" }}>
-                      메모: {r.adminMemo}
-                    </p>
-                  )}
-                </div>
-                {r.status === "pending" && (
-                  <button className="s-icon" onClick={() => cancel(r.id)} aria-label="신청 취소">
-                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
+            <div key={r.id} className="personal-record" data-testid={`row-leave-${r.id}`}>
+              <div className="personal-heading">
+                <strong>{koDate(r.startDate)}{r.startDate !== r.endDate && ` – ${koDate(r.endDate)}`}</strong>
+                <span className="personal-state" data-state={st}>{LEAVE_STATUS_LABEL[st] ?? r.status}</span>
+              </div>
+              <div className="leave-reason">
+                <span>{d(r.days)}일{r.halfDay === 1 ? " (반차)" : ""}{r.reason && ` · ${r.reason}`}</span>
+                {st === "pending" && (
+                  <button className="personal-text-button" disabled={cancelId !== null} onClick={() => cancel(r.id)} aria-label="신청 취소">
+                    {cancelId === r.id ? "취소 중…" : "신청 취소"}
                   </button>
                 )}
               </div>
+              {r.adminMemo && <p className="personal-note">관리자 메모　{r.adminMemo}</p>}
             </div>
           );
         })
@@ -345,6 +292,7 @@ export default function StaffLeave() {
 
       {/* 부여 내역 */}
       <div className="s-sect">부여 내역</div>
+      {bal?.hireDate && <div className="personal-note">입사일 {koDate(bal.hireDate)}</div>}
       {data.grants.length === 0 ? (
         <div className="s-card">
           <div className="s-empty" style={{ padding: "28px 20px" }}>
@@ -352,16 +300,16 @@ export default function StaffLeave() {
           </div>
         </div>
       ) : (
-        <div className="s-card" style={{ padding: "4px 16px" }}>
+        <div className="personal-lines mt-2">
           {data.grants.map((g) => (
             <div key={g.id} className="s-li">
               <div className="min-w-0">
                 <div className="text-[13px]">{koDate(g.grantDate)}</div>
-                <div className="s-k" style={{ fontSize: 10.5 }}>
+                <div className="s-k">
                   {LEAVE_GRANT_KIND_LABEL[g.kind] ?? g.kind} · {koDate(g.expiresAt)} 소멸
                 </div>
               </div>
-              <span className="text-[13px] font-semibold">+{d(g.days)}일</span>
+              <span className="text-[13px] font-semibold">{g.days > 0 ? "+" : ""}{d(g.days)}일</span>
             </div>
           ))}
         </div>

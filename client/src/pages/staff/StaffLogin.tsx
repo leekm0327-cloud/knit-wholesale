@@ -1,10 +1,9 @@
+import "@/components/staff-personal.css";
 import "@/components/staff-editorial.css";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useToast } from "@/hooks/use-toast";
-import { errMsg } from "@/lib/format";
 import { Loader2 } from "lucide-react";
 
 function staffDestination() {
@@ -14,7 +13,7 @@ function staffDestination() {
 }
 export default function StaffLogin() {
   const [, navigate] = useLocation();
-  const { toast } = useToast();
+  const [problem, setProblem] = useState("");
 
   // 이미 로그인되어 있으면 로그인 화면 대신 바로 들여보낸다.
   // (홈 화면 아이콘이 로그인 주소를 가리켜도 매번 다시 로그인하지 않도록)
@@ -38,13 +37,19 @@ export default function StaffLogin() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    setProblem("");
     setBusy(true);
     try {
       const res = await apiRequest("POST", "/api/staff/login", { loginId, password });
       const me = await res.json();
       queryClient.setQueryData(["/api/staff/me"], me);
     } catch (err) {
-      toast({ variant: "destructive", title: "로그인 실패", description: errMsg(err) });
+      const status = err instanceof Error ? err.message.split(":")[0] : "";
+      setProblem(status === "401" || status === "400"
+        ? "아이디와 비밀번호를 다시 확인해 주세요."
+        : status === "403" ? "로그인할 수 없는 계정입니다. 관리자에게 문의해 주세요."
+        : status === "429" ? "요청이 많습니다. 잠시 후 다시 시도해 주세요."
+        : "로그인하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.");
     } finally {
       setBusy(false);
     }
@@ -52,19 +57,16 @@ export default function StaffLogin() {
 
   return (
     <div className="staff-ui staff-editorial staff-entry flex min-h-screen flex-col justify-center px-5">
-      <div className="mx-auto w-full max-w-sm">
-        <div className="mb-6 px-1">
-          <div className="s-k" style={{ letterSpacing: "0.08em" }}>
-            KNIT STAFF
+      <div className="staff-signin mx-auto w-full max-w-sm">
+        <div className="mb-5">
+          <div className="staff-wordmark">
+            KNIT COFFEE
           </div>
           <h1 className="staff-page-title mt-1">직원 로그인</h1>
-          <p className="mt-1 text-[12.5px]" style={{ color: "var(--s-muted)" }}>
-            니트커피 내부 관리 시스템
-          </p>
         </div>
 
-        <form onSubmit={submit}>
-          <div className="s-card">
+        <form onSubmit={submit} aria-busy={busy}>
+          <div className="staff-credentials">
             <label className="s-label" htmlFor="loginId">
               아이디
             </label>
@@ -73,9 +75,10 @@ export default function StaffLogin() {
               className="s-input"
               value={loginId}
               onChange={(e) => setLoginId(e.target.value)}
+              required disabled={busy} autoComplete="username"
               autoCapitalize="none"
               autoCorrect="off"
-              placeholder="지급받은 아이디"
+              placeholder="직원 아이디"
               data-testid="input-staff-login-id"
             />
             <div className="mt-3">
@@ -85,22 +88,23 @@ export default function StaffLogin() {
               <input
                 id="password"
                 className="s-input"
-                type="password"
+                type="password" required disabled={busy} autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder="비밀번호 입력"
                 data-testid="input-staff-password"
               />
             </div>
           </div>
 
-          <button type="submit" className="s-pill wide mt-2.5" disabled={busy} data-testid="button-staff-login">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "로그인"}
+          {problem && <p role="alert" className="personal-warning mt-3">{problem}</p>}
+          <button type="submit" className="s-pill wide mt-5" disabled={busy} data-testid="button-staff-login">
+            {busy ? <Loader2 aria-label="로그인 중" className="h-4 w-4 animate-spin" /> : "로그인"}
           </button>
         </form>
 
-        <p className="mt-4 text-center text-[11px]" style={{ color: "var(--s-muted)" }}>
-          아이디는 대표님께 문의해 주세요.
+        <p className="mt-4 text-center personal-note">
+          아이디 발급과 비밀번호 재설정은 대표님께 요청해 주세요.
         </p>
       </div>
     </div>

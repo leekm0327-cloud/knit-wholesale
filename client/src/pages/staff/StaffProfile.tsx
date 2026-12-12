@@ -1,9 +1,10 @@
+import "@/components/staff-personal.css";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { StaffLayout, useStaff } from "@/components/StaffLayout";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { errMsg } from "@/lib/format";
+import { staffFeedback } from "@/lib/staff-feedback";
 import { Loader2, LogOut } from "lucide-react";
 import { staffPhoneSchema } from "@shared/staff-phone";
 
@@ -13,6 +14,7 @@ export default function StaffProfile() {
   const [, navigate] = useLocation();
 
   const [phone, setPhone] = useState("");
+  const [phoneEdited, setPhoneEdited] = useState(false);
   const [savingPhone, setSavingPhone] = useState(false);
 
   const [curPw, setCurPw] = useState("");
@@ -22,8 +24,8 @@ export default function StaffProfile() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
-    if (me) setPhone(me.phone ?? "");
-  }, [me]);
+    if (me && !phoneEdited) setPhone(me.phone ?? "");
+  }, [me, phoneEdited]);
 
   async function savePhone() {
     const parsed = staffPhoneSchema.safeParse(phone);
@@ -32,12 +34,15 @@ export default function StaffProfile() {
     try {
       await apiRequest("PATCH", "/api/staff/me", { phone: parsed.data });
       setPhone(parsed.data);
+      queryClient.setQueryData(["/api/staff/me"], (prev: typeof me) => prev ? { ...prev, phone: parsed.data } : prev);
+      setPhoneEdited(false);
       toast({ title: "휴대전화번호가 저장되었습니다." });
       queryClient.invalidateQueries({ queryKey: ["/api/staff/me"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/staff"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/staff/alerts"] });
     } catch (err) {
-      toast({ variant: "destructive", title: "저장 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "저장 실패", description: err instanceof Error && /^(400|401|403|409|422|429):/.test(err.message)
+        ? staffFeedback(err) : "연결 상태와 등록된 휴대전화번호를 확인해 주세요." });
     } finally {
       setSavingPhone(false);
     }
@@ -63,7 +68,11 @@ export default function StaffProfile() {
       setNewPw("");
       setNewPw2("");
     } catch (err) {
-      toast({ variant: "destructive", title: "변경 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "비밀번호 변경을 확인해 주세요.", description:
+        err instanceof Error && /^401:/.test(err.message)
+          ? "현재 비밀번호와 로그인 상태를 확인해 주세요."
+          : err instanceof Error && /^(400|409|422|429|403):/.test(err.message)
+            ? staffFeedback(err) : "처리 결과를 확인할 수 없습니다. 연결 상태를 확인해 주세요." });
     } finally {
       setSavingPw(false);
     }
@@ -84,65 +93,67 @@ export default function StaffProfile() {
 
   return (
     <StaffLayout title="내 정보" subtitle="설정">
-      <div className="s-card" style={{ padding: "4px 16px" }}>
+      <div className="personal-lines mt-3">
         <Row label="이름" value={me?.name ?? ""} />
         <Row label="아이디" value={me?.loginId ?? ""} />
         <Row label="직책" value={me?.position ?? ""} />
       </div>
-      <p className="mt-2 px-2 text-[11px] leading-relaxed" style={{ color: "var(--s-muted)" }}>
+      <p className="mt-2 personal-note">
         이름·아이디·직책은 대표님만 바꿀 수 있습니다.
       </p>
 
-      <div className="s-sect">휴대전화 · 알림톡 수신 번호</div>
-      <div className="s-card">
-        <p className="mb-3 text-xs" style={{ color: 'var(--s-muted)' }}>본인 휴대전화번호를 등록해 주세요. 근무와 업무 기록 안내를 이 번호로 받습니다.</p>
-        <input
-          className="s-input"
-          type="tel"
-          aria-label="내 휴대전화번호"
-          autoComplete="tel-national"
-          maxLength={30}
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="010-0000-0000"
-          inputMode="tel"
-          data-testid="input-my-phone"
-        />
-        <button
-          className="s-pill wide mt-2.5"
-          onClick={savePhone}
-          disabled={savingPhone}
-          data-testid="button-save-phone"
-        >
-          {savingPhone ? <Loader2 className="h-4 w-4 animate-spin" /> : "휴대전화번호 저장"}
-        </button>
-      </div>
+      <h2 className="personal-section">알림톡 수신 번호</h2>
+      <form className="profile-phone" onSubmit={(e) => { e.preventDefault(); if (!savingPhone) void savePhone(); }}>
+        <p className="personal-note">근무와 업무 안내를 받을 본인 휴대전화번호입니다.</p>
+        <div className="personal-actions">
+          <input
+            className="s-input"
+            type="tel"
+            aria-label="내 휴대전화번호"
+            autoComplete="tel-national"
+            maxLength={30}
+            value={phone}
+            disabled={savingPhone}
+            onChange={(e) => { setPhoneEdited(true); setPhone(e.target.value); }}
+            placeholder="010-0000-0000"
+            inputMode="tel"
+            data-testid="input-my-phone"
+          />
+          <button
+            className="s-pill" type="submit" aria-label="휴대전화번호 저장"
+            disabled={savingPhone}
+            data-testid="button-save-phone"
+          >
+            {savingPhone ? <Loader2 className="h-4 w-4 animate-spin" /> : "저장"}
+          </button>
+        </div>
+      </form>
 
-      <div className="s-sect">비밀번호 변경</div>
-      <div className="s-card">
-        <label className="s-label">현재 비밀번호</label>
+      <h2 className="personal-section">비밀번호 변경</h2>
+      <form className="profile-password" onSubmit={(e) => { e.preventDefault(); if (!savingPw) void savePassword(); }}>
+        <label htmlFor="pw-current" className="s-label">현재 비밀번호</label>
         <input
           className="s-input"
-          type="password"
+          type="password" required id="pw-current" autoComplete="current-password" disabled={savingPw}
           value={curPw}
           onChange={(e) => setCurPw(e.target.value)}
           data-testid="input-current-password"
         />
         <div className="mt-3">
-          <label className="s-label">새 비밀번호 (6자 이상)</label>
+          <label htmlFor="pw-new" className="s-label">새 비밀번호 · 6자 이상</label>
           <input
             className="s-input"
-            type="password"
+            type="password" required id="pw-new" autoComplete="new-password" disabled={savingPw}
             value={newPw}
             onChange={(e) => setNewPw(e.target.value)}
             data-testid="input-new-password"
           />
         </div>
         <div className="mt-3">
-          <label className="s-label">새 비밀번호 확인</label>
+          <label htmlFor="pw-confirm" className="s-label">새 비밀번호 확인</label>
           <input
             className="s-input"
-            type="password"
+            type="password" required id="pw-confirm" autoComplete="new-password" disabled={savingPw}
             value={newPw2}
             onChange={(e) => setNewPw2(e.target.value)}
             data-testid="input-new-password2"
@@ -150,23 +161,23 @@ export default function StaffProfile() {
         </div>
         <button
           className="s-pill wide mt-3.5"
-          onClick={savePassword}
+          type="submit"
           disabled={savingPw}
           data-testid="button-save-password"
         >
           {savingPw ? <Loader2 className="h-4 w-4 animate-spin" /> : "비밀번호 변경"}
         </button>
-        <p className="mt-2.5 text-[11px] leading-relaxed" style={{ color: "var(--s-muted)" }}>
-          비밀번호를 잊으셨다면 대표님께 요청하시면 새로 발급해 드립니다.
+        <p className="mt-2.5 personal-note">
+          비밀번호를 잊으셨다면 대표님께 재발급을 요청해 주세요.
         </p>
-      </div>
+      </form>
 
-      <div className="s-sect">계정</div>
+      <h2 className="personal-section">계정</h2>
       <button className="s-pill line wide" onClick={logout} disabled={loggingOut} data-testid="button-staff-logout">
         {loggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" strokeWidth={1.8} />}
         로그아웃
       </button>
-      <p className="mt-2.5 px-2 text-center text-[11px]" style={{ color: "var(--s-muted)" }}>
+      <p className="mt-2.5 text-center personal-note">
         공용 기기에서는 사용 후 꼭 로그아웃해 주세요.
       </p>
     </StaffLayout>
@@ -179,7 +190,7 @@ function Row({ label, value }: { label: string; value: string }) {
       <span className="s-a" style={{ color: "var(--s-muted)" }}>
         {label}
       </span>
-      <span className="text-[13.5px] font-medium">{value || "-"}</span>
+      <span className="min-w-0 text-right text-[13.5px] font-medium">{value || "-"}</span>
     </div>
   );
 }

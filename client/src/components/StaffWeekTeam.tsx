@@ -1,3 +1,4 @@
+import StaffQueryError from "@/components/StaffQueryError";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Shift } from "@shared/schema";
@@ -22,7 +23,7 @@ export default function StaffWeekTeam({ from, today, staffId, myShifts, shiftLab
     return d.toISOString().slice(0, 10);
   });
   const day = days.includes(selected) ? selected : today;
-  const { data, isLoading, isError, refetch } = useQuery<TeamSchedule>({
+  const { data, isLoading, isError, refetch, isFetching, error } = useQuery<TeamSchedule>({
     queryKey: [`/api/staff/shifts?from=${from}&to=${days[6]}`],
     refetchInterval: 60000,
   });
@@ -32,12 +33,12 @@ export default function StaffWeekTeam({ from, today, staffId, myShifts, shiftLab
   const people = Array.from(new Set(daily.map((s) => s.staffId))).map((id) => ({
     id,
     name: data?.staff.find((s) => s.id === id)?.name ?? "이름 미등록",
-    roles: Array.from(new Set(daily.filter((s) => s.staffId === id).map((s) => shiftLabel(s.position)))),
+    assignments: daily.filter((s) => s.staffId === id).sort((a, b) => (a.startTime || "").localeCompare(b.startTime || "")),
   })).sort((a, b) => Number(b.id === staffId) - Number(a.id === staffId));
 
   return (
-    <div className="s-card" data-testid="week-team">
-      <div className="grid grid-cols-7 gap-1.5" aria-label="이번 주 날짜 선택">
+    <div className="team-week" data-testid="week-team">
+      <div className="grid grid-cols-7 gap-0.5" aria-label="이번 주 날짜 선택">
         {days.map((d, i) => {
           const shift = myShifts.find((s) => s.workDate === d);
           const label = shift ? shiftLabel(shift.position) : "—";
@@ -47,7 +48,7 @@ export default function StaffWeekTeam({ from, today, staffId, myShifts, shiftLab
               className="staff-week-day min-w-0 min-h-[64px] py-2 text-center">
               <span className="block text-[11px]">{["월", "화", "수", "목", "금", "토", "일"][i]}</span>
               <b className="block text-[14px]">{Number(d.slice(8))}</b>
-              <span className="block w-full truncate text-[10px]" title={shift ? label : undefined}>{label}</span>
+              <span className="team-shift-name" title={shift ? label : undefined}>{label}</span>
             </button>
           );
         })}
@@ -58,20 +59,27 @@ export default function StaffWeekTeam({ from, today, staffId, myShifts, shiftLab
           {!isLoading && !isError && data && <span className="text-[12px]" style={{ color: "var(--s-muted)" }}>{mine ? `나 포함 ${people.length}명` : "내 근무 배정 없음"}</span>}
         </div>
         {isLoading ? <p className="mt-2 text-[13px]">근무표를 불러오는 중…</p> : isError ? (
-          <div className="mt-2 text-[13px]">근무표를 불러오지 못했습니다.
-            <button type="button" className="ml-2 underline" onClick={() => refetch()}>다시 시도</button>
-          </div>
+          <StaffQueryError subject="근무표" error={error} loading={isFetching} retry={refetch} />
         ) : people.length === 0 ? <p className="mt-2 text-[13px]" style={{ color: "var(--s-muted)" }}>아직 배정된 근무자가 없습니다.</p> : (
-          <ul className="mt-2">
-            {people.map((p) => <li key={p.id} className="flex items-baseline justify-between gap-3 py-2 text-[13px]">
-              <span className="min-w-0 break-words">{p.name}{p.id === staffId && <span className="ml-1 text-[11px]" style={{ color: "var(--s-accent)" }}>(나)</span>}</span>
-              <span className="min-w-0 max-w-[65%] text-right text-[12px] [overflow-wrap:anywhere]" style={{ color: "var(--s-muted)" }}>{p.roles.join(" · ")}</span>
-            </li>)}
+          <ul className="team-rows">
+            {people.map((p) => (
+              <li key={p.id}>
+                <span>{p.name}{p.id === staffId && <span className="personal-state"> (나)</span>}</span>
+                <div>
+                  {p.assignments.map((item) => (
+                    <div className="team-slot" key={item.id}>
+                      <span>{shiftLabel(item.position)}</span>
+                      {item.startTime && item.endTime && <time>{item.startTime}–{item.endTime}</time>}
+                    </div>
+                  ))}
+                </div>
+              </li>
+            ))}
           </ul>
         )}
-        <p className="mt-1 text-[11px]" style={{ color: "var(--s-muted)" }}>같은 날짜의 근무 배정 기준입니다.</p>
+
       </div>
-      <button type="button" className="mt-3 min-h-11 w-full text-left text-[12px]" onClick={onOpenSchedule} data-testid="link-week">전체 근무표 보기 ›</button>
+      <button type="button" className="personal-text-button" onClick={onOpenSchedule} data-testid="link-week">전체 근무표 보기 ›</button>
     </div>
   );
 }

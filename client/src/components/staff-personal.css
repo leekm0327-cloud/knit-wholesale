@@ -1,0 +1,161 @@
+/* Employee home, leave and account forms. Keep personal data inside the page column. */
+.staff-ui :is(.personal-home, .personal-lines, .personal-record, .notice-row, .leave-balance, .personal-form) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.staff-ui .personal-heading, .staff-ui .personal-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  font-weight: 600;
+  font-size: 15px;
+}
+.staff-ui .personal-heading .s-icon { height: 44px; width: 44px; }
+.staff-ui .personal-heading > strong { max-width: 100%; font-weight: 610; }
+.staff-ui .personal-note { color: var(--s-muted); font-size: 12px; line-height: 1.6; }
+.staff-ui .personal-state, .staff-ui .personal-warning {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--s-accent);
+}
+.staff-ui .personal-state[data-state=pending] { color: var(--s-ink); }
+.staff-ui .personal-warning, .staff-ui .personal-state[data-state=rejected] { color: var(--knit-alert, #b04626); }
+.staff-ui .personal-text-button {
+  min-height: 44px;
+  font-weight: 550;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--s-ink);
+}
+.staff-ui .personal-lines, .staff-ui .personal-record, .staff-ui .personal-shortcut { border-top: 1px solid var(--s-hair); }
+.staff-ui .personal-lines .s-a { flex-shrink: 0; }
+.staff-ui .personal-shortcut { display: block; width: 100%; text-align: left; padding-block: 4px; }
+.staff-ui .personal-record { font-size: 13px; padding: 12px 0; }
+.staff-ui .personal-record .personal-heading { margin-bottom: 4px; font-size: 14px; }
+.staff-ui .personal-disclosure, .staff-ui .correction { border-block: 1px solid var(--s-hair); }
+.staff-ui .personal-disclosure + .personal-disclosure, .staff-ui .correction + :is(.personal-disclosure,.correction) { border-top: 0; }
+.staff-ui .personal-disclosure > summary { padding-block: 8px; min-height: 52px; font-size: 14px; list-style: none; cursor: pointer; }
+.staff-ui .personal-disclosure > summary::-webkit-details-marker { display: none; }
+.staff-ui .personal-disclosure[open] { padding-bottom: 8px; }
+
+/* Attendance */
+.staff-ui .personal-home .s-sect { margin-inline: 0; }
+.staff-ui .punch-panel { padding: 17px 0; }
+.staff-ui .punch-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: repeat(2, minmax(0,1fr)) auto;
+  gap: 8px;
+  margin-top: 12px;
+}
+.staff-ui.staff-editorial .punch-row .staff-primary { width: clamp(86px,29vw,132px); min-width: 0; }
+.staff-ui .punch-totals { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 20px; justify-content: space-between; }
+.staff-ui .punch-totals div { display: flex; gap: 6px; font-size: 12px; }
+.staff-ui .punch-totals dt { color: var(--s-muted); }
+.staff-ui .punch-totals dd { font-weight: 560; }
+.staff-ui .correction { padding: 16px 0; }
+.staff-ui.staff-editorial .correction[data-testid=work-status-card] h3 { color: var(--s-ink); }
+.staff-ui .correction-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-ui .correction-choices button { flex: 1 0 auto; }
+.staff-ui .team-week { padding-top: 3px; }
+.staff-ui .team-shift-name {
+  display: -webkit-box;
+  line-height: 1.3;
+  min-height: 1.3em;
+  font-size: 10.5px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.staff-ui .team-rows { margin-top: 8px; border-top: 1px solid var(--s-hair); }
+.staff-ui .team-rows li {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.6fr);
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--s-hair);
+}
+.staff-ui .team-slot { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: flex-end; gap: 2px 10px; text-align: right; }
+.staff-ui .team-slot span { color: var(--s-muted); font-size: 12px; }
+.staff-ui .team-slot time { white-space: nowrap; font-weight: 550; }
+
+/* Personal forms */
+.staff-ui .personal-section { border-top: 1px solid var(--s-hair); margin: 22px 0 10px; padding-top: 18px; font-size: 15px; font-weight: 610; }
+.staff-ui .personal-form { display: grid; gap: 14px; margin-top: 12px; }
+.staff-ui .personal-form label { display: block; min-width: 0; font-size: 13px; font-weight: 540; }
+.staff-ui .personal-pair, .staff-ui .personal-actions {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.staff-ui .personal-actions { grid-template-columns: minmax(0,1fr) auto; }
+.staff-ui .personal-actions > button:last-child { min-width: 76px; }
+.staff-ui :is(.personal-form, .profile-phone, .profile-password, .staff-signin) .s-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+  padding: 9px 11px;
+  font-size: 16px;
+  font-weight: 430;
+  line-height: 1.5;
+}
+.staff-ui .personal-form .s-input { margin-top: 6px; }
+.staff-ui .personal-form textarea { resize: vertical; }
+.staff-ui .personal-form input:is([type=date],[type=time]) { padding-inline: 7px; }
+.staff-ui .profile-phone .personal-actions { margin-top: 10px; }
+.staff-ui .staff-wordmark { font-size: 12px; letter-spacing: .12em; font-weight: 690; color: var(--s-accent); }
+.staff-ui .staff-signin { padding-block: 32px; }
+.staff-ui .staff-credentials { border-top: 1px solid var(--s-ink); padding-top: 20px; }
+.staff-ui.staff-editorial :is(.staff-credentials,.profile-password) .s-label { color: var(--s-ink); font-size: 13px; }
+.staff-ui.staff-editorial .personal-tabs button { min-height: 44px; font-size: 14px; }
+.staff-ui.staff-editorial .s-seg.personal-tabs button.on { color: var(--s-accent); border-color: currentColor; }
+
+/* Leave and announcements */
+.staff-ui .leave-balance { border-block: 1px solid var(--s-hair); margin-top: 12px; padding: 12px 0 16px; }
+.staff-ui .leave-balance strong { font-size: 29px; color: var(--s-accent); }
+.staff-ui .leave-balance strong small { margin-left: 3px; font-size: 15px; }
+.staff-ui .leave-balance dl { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 10px; }
+.staff-ui .leave-balance dt { font-size: 12px; color: var(--s-muted); }
+.staff-ui .leave-balance dd { font-size: 16px; font-weight: 600; }
+.staff-ui .leave-balance p { margin-top: 12px; }
+.staff-ui .leave-guide { border-bottom: 1px solid var(--s-hair); margin-block: 10px 20px; padding-bottom: 5px; }
+.staff-ui .leave-guide > button { min-height: 44px; padding-inline-end: 5px; }
+.staff-ui .leave-guide > div { padding-bottom: 10px; }
+.staff-ui .leave-reason { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: baseline; }
+.staff-ui .leave-reason button { color: var(--s-muted); }
+.staff-ui .notice-row { border-bottom: 1px solid var(--s-hair); }
+.staff-ui .notice-row > button {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 16px;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding-block: 16px;
+}
+.staff-ui .notice-row > div { padding-bottom: 16px; font-size: 14px; }
+.staff-ui .notice-title { display: block; font-size: 14.5px; line-height: 1.5; margin-bottom: 4px; }
+.staff-ui .notice-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.staff-ui .notice-flags span { display: inline-flex; align-items: center; gap: 3px; margin-bottom: 5px; }
+@media (max-width: 379px) {
+  .staff-ui .personal-pair { grid-template-columns: minmax(0,1fr); }
+  .staff-ui .personal-home .staff-stock-shortcuts small { max-width: 112px; }
+}
+@media (max-height: 460px) and (min-width: 480px) {
+  .staff-ui .staff-signin { padding-block: 12px; max-width: 510px; }
+  .staff-ui .staff-credentials { display: grid; gap: 4px 12px; grid-template-columns: repeat(2, minmax(0,1fr)); padding-top: 10px; }
+  .staff-ui .staff-credentials > div { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+  .staff-ui .staff-credentials > input { grid-column: 1; }
+  .staff-ui .staff-credentials .s-label { margin-bottom: 0; }
+  .staff-ui .staff-credentials > div input { margin-top: 4px; }
+  .staff-ui .staff-signin .mb-5 { margin-bottom: 10px; }
+}
