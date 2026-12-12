@@ -27,13 +27,10 @@ import { useCart } from "@/lib/cart";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
 import { reorderItems } from "@/lib/reorder";
-import type { Order, OrderItem, Product } from "@shared/schema";
+import type { Order, Product } from "@shared/schema";
 import { ArrowLeft, Pencil, XCircle, FileText, Loader2, RotateCcw } from "lucide-react";
 
-function readOrderItems(value: string): OrderItem[] {
-  try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed.filter(x => x && typeof x.name === "string") : []; }
-  catch { return []; }
-}
+import { readLines, missingDocument } from "@/lib/documentData";
 
 export default function OrderDetail() {
   const [, params] = useRoute("/orders/:id");
@@ -41,7 +38,7 @@ export default function OrderDetail() {
   const { toast } = useToast();
   const id = params?.id;
 
-  const { data: order, isLoading, isError, refetch } = useQuery<Order & {shipping?:Shipping|null}>({
+  const { data: order, isLoading, isError, error, refetch } = useQuery<Order & {shipping?:Shipping|null}>({
     queryKey: ["/api/orders", id],
     enabled: !!id, refetchInterval: 15000, refetchOnWindowFocus: true, staleTime: 0,
   });
@@ -51,7 +48,7 @@ export default function OrderDetail() {
   const { add, setReorderNotice } = useCart();
   const reordering = useRef(false);
 
-  const lines = order ? readOrderItems(order.items) : [];
+  const lines = order ? readLines(order.items) : [];
   const [reorderError, setReorderError] = useState("");
   const [editing, setEditing] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -105,7 +102,7 @@ export default function OrderDetail() {
               <Button
                 variant="outline"
                 onClick={reorder}
-                disabled={productsFetching || productsError || !products}
+                disabled={!lines.length || productsFetching || productsError || !products}
                 data-testid="button-reorder"
               >
                 <RotateCcw className="mr-1.5 h-4 w-4" /> {productsFetching ? "상품 정보 확인 중" : "이 주문 다시 담기"}
@@ -121,8 +118,12 @@ export default function OrderDetail() {
           )}
         </div>
 
-        {isError ? (<LoadError onRetry={() => refetch()} title="주문을 불러오지 못했습니다." />) : isLoading || !order ? (
+        {isLoading ? (
           <Skeleton className="h-[500px] w-full rounded-none" />
+        ) : missingDocument(error) || (!order && !isError) ? (
+          <LoadError compact title="주문을 찾을 수 없습니다." description="주문 내역에서 주문번호를 확인해 주세요." />
+        ) : isError || !order ? (
+          <LoadError compact onRetry={() => refetch()} title="주문을 불러오지 못했습니다." />
         ) : (
           <>
             {reorderError && <p className="reorder-error" role="alert">{reorderError}</p>}
@@ -142,7 +143,7 @@ export default function OrderDetail() {
               {/* pending 상태일 때만 수정/취소 버튼 노출 */}
               {order.status === "pending" && !editing && (
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-order">
+                  <Button variant="outline" disabled={!lines.length} onClick={() => setEditing(true)} data-testid="button-edit-order">
                     <Pencil className="mr-1.5 h-4 w-4" /> 주문 수정
                   </Button>
                   <Button
@@ -172,6 +173,7 @@ export default function OrderDetail() {
               <div>
                 <section className="order-quick" aria-label="주문 상품">
                   <h2>주문 상품 {lines.length > 0 && `${lines.length}품목`} <span className="text-xs text-muted-foreground">· 공급가 기준</span></h2>
+                  {!lines.length && <p role="alert">품목 정보를 확인할 수 없습니다. 주문번호와 함께 문의해 주세요.</p>}
                   {lines.map((it, i) => (
                     <div className="quick-item" key={i}>
                       <span>{it.name}{Number.isFinite(it.unitPrice) && <small>단가 {won(it.unitPrice)}</small>}</span>

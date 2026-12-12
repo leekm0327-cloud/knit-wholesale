@@ -1,5 +1,6 @@
 // 거래명세서 문서 — 관리자 거래내역서 화면과 거래처 '내 거래내역서' 화면이 같은 것을 그린다.
 // 인쇄 CSS(A4 한 장)까지 함께 들고 있으므로, 요소를 추가하면 인쇄 미리보기를 다시 확인할 것.
+import { printDocument } from "@/lib/documentData";
 import { won, fmtDate } from "@/lib/format";
 
 export interface TransactionOrder {
@@ -72,44 +73,22 @@ function todayStr(): string {
 
 
 export function printStatement(result: TransactionResult | undefined) {
-
-    // 인쇄/PDF 저장 시 기본 파일명 = 문서 제목. 인쇄 직전에 바꿨다가 끝나면 원복.
-    const prevTitle = document.title;
-    if (result) {
-      const s = result.startDate.replace(/-/g, "");
-      const e = result.endDate.replace(/-/g, "");
-      // 파일명에 쓸 수 없는 문자 제거
-      const name = (result.customer.businessName || "거래처").replace(/[\\/:*?"<>|]/g, "").trim();
-      document.title = `거래명세서_${name}_${s}-${e}`;
-    }
-    const restore = () => {
-      document.title = prevTitle;
-      window.removeEventListener("afterprint", restore);
-    };
-    window.addEventListener("afterprint", restore);
-    // afterprint 미발생 브라우저 대비 안전장치
-    setTimeout(restore, 3000);
-    window.print();
-  
+  if (!result) return;
+  const start = result.startDate.replace(/-/g, "");
+  const end = result.endDate.replace(/-/g, "");
+  return printDocument(`거래명세서_${result.customer.businessName || "거래처"}_${start}-${end}`);
 }
 
 export function StatementDoc({ result }: { result: TransactionResult }) {
 
             const supplyTotal = result.orders.reduce((s, o) => s + o.supplyAmount, 0);
             const vatTotal = result.orders.reduce((s, o) => s + o.vat, 0);
-            // 서버가 전월 이월을 안 보내는 경우(구버전 배포)에도 화면이 NaN으로 깨지지 않게 한다.
-            // 다만 그 상태의 잔액은 '조회 기간분'일 뿐이므로 관리자에게만 따로 알려준다.
+            // 이월을 확인할 수 없을 때는 기간 내 순액을 부호 그대로 표시한다.
             const hasOpening = Number.isFinite(result.openingBalance as number);
             const opening = hasOpening ? (result.openingBalance as number) : 0;
             const balance = hasOpening ? result.unpaidAmount : result.totalAmount - result.paidAmount;
             return (
           <>
-          {!hasOpening && (
-            <div className="no-print mx-auto mb-3 max-w-3xl border border-amber-400/60 bg-amber-50/60 px-4 py-3 text-xs leading-relaxed text-amber-900 break-keep dark:bg-amber-950/20 dark:text-amber-200" data-testid="notice-opening-missing">
-              서버가 아직 <strong>전월 이월</strong>을 보내지 않고 있습니다. 지금 보이는 미수 잔액은 조회 기간 안의 거래만 계산한 값이라,
-              지난달 채무를 이번 달에 입금한 경우 실제보다 적게 나옵니다. <strong>server/storage.ts</strong>를 배포하면 정상 표시됩니다.
-            </div>
-          )}
           <div className="print-area txn-doc mx-auto max-w-3xl border border-foreground/70 bg-white p-6 text-foreground sm:p-8">
             {/* 제목 + 발행 정보 */}
             <div className="flex items-start justify-between border-b-2 border-foreground pb-3">
@@ -151,20 +130,26 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
                 받는 사람이 가장 먼저 알고 싶은 건 '그래서 얼마를 보내야 하나'다. */}
             <div className="txn-summary mt-5 grid grid-cols-1 border border-border sm:grid-cols-[1fr_auto]">
               <div className="divide-y divide-border">
-                <SumRow label="전월 이월" value={hasOpening ? won(opening) : "—"} />
-                <SumRow label="당월 거래" value={`+ ${won(result.totalAmount)}`} />
-                <SumRow label="입금액" value={`− ${won(result.paidAmount)}`} />
+                <SumRow label="기간 초 이월" value={hasOpening ? won(opening) : "—"} />
+                <SumRow label="기간 중 거래" value={`+ ${won(result.totalAmount)}`} />
+                <SumRow label="기간 중 입금" value={`− ${won(result.paidAmount)}`} />
               </div>
               {/* 결론이지만 소리치지는 않게 — 색을 반전하는 대신 크기와 여백으로만 구분한다 */}
               <div className="flex flex-col items-end justify-center gap-1.5 border-t border-border bg-muted/30 px-6 py-4 sm:min-w-[230px] sm:border-l sm:border-t-0">
                 <div className="text-[11px] text-muted-foreground">
-                  {balance < 0 ? "과입금액" : "미수 잔액"}
+                  {!hasOpening ? "조회 기간 순액" : balance < 0 ? "기간 말 과입금" : "기간 말 잔액"}
                 </div>
                 <div className="font-display text-xl font-semibold tabular text-foreground" data-testid="text-txn-balance">
-                  {won(Math.abs(balance))}
+                  {won(hasOpening ? Math.abs(balance) : balance)}
                 </div>
               </div>
             </div>
+
+            {!hasOpening && (
+              <p className="doc-warning" data-testid="notice-opening-missing">
+                이월 금액을 확인할 수 없어 조회 기간의 거래액에서 입금액을 뺀 순액만 표시합니다.
+              </p>
+            )}
 
             {/* 거래 명세 테이블 */}
             <h2 className="mb-2 mt-7 text-xs font-bold text-muted-foreground">거래 명세</h2>
@@ -193,6 +178,11 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
                       const ymd = (order.ecountDate && order.ecountDate.trim())
                         ? order.ecountDate.replace(/-/g, ".")
                         : fmtDate(order.createdAt).split(" ")[0];
+                      if (!order.parsedItems.length) {
+                        return <tr key={order.id}>
+                          <td colSpan={7}>{ymd} · {order.orderNo} · 품목 정보 없음 · {won(order.totalAmount)}</td>
+                        </tr>;
+                      }
                       return order.parsedItems.map((item, itemIdx) => {
                         const lineVat = Math.round(item.amount * 0.1);
                         const isFirst = itemIdx === 0;
@@ -204,8 +194,9 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
                             <td className="whitespace-nowrap px-2 py-2 align-top text-xs text-muted-foreground">
                               {isFirst && (
                                 <>
-                                  <span className="tabular text-foreground">{ymd.slice(5)}</span>
-                                  <span className="ml-1.5 text-[10px] text-muted-foreground/70">{order.orderNo.slice(-4)}</span>
+                                  <span className="doc-full-number">{ymd} · {order.orderNo}</span>
+                                  <span className="doc-short-number tabular text-foreground">{ymd.slice(5)}</span>
+                                  <span className="doc-short-number ml-1.5 text-[10px] text-muted-foreground/70">{order.orderNo.slice(-4)}</span>
                                 </>
                               )}
                             </td>
@@ -305,6 +296,11 @@ export function StatementPrintStyle() {
           .txn-doc .txn-summary > div > div { padding-top: 5px !important; padding-bottom: 5px !important; }
           .txn-doc .txn-account { margin-top: 10px !important; padding-top: 5px !important; padding-bottom: 5px !important; }
           .txn-doc .txn-foot { margin-top: 12px !important; break-inside: avoid; page-break-inside: avoid; }
+          .txn-doc .table-scroll { overflow: visible !important; }
+          .txn-doc tfoot { display: table-row-group; }
+          .txn-doc tr, .txn-doc .txn-summary, .txn-doc .txn-account { break-inside: avoid; }
+          .txn-doc h2 { break-after: avoid; }
+          .txn-doc td { overflow-wrap: anywhere; }
           .txn-doc table { width: 100%; border-collapse: collapse; font-size: 10px; }
           .txn-doc th, .txn-doc td {
             padding: 3px 5px !important;

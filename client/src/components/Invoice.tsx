@@ -1,29 +1,24 @@
 import { Wordmark } from "./Logo";
 import { SELLER } from "./StatementDoc";
 import { won, wonNum, fmtDate, CATEGORY_LABEL } from "@/lib/format";
-import type { Order, OrderItem } from "@shared/schema";
+import type { Order } from "@shared/schema";
 import { isCustomerDispatch, shipmentMethodLabel, shipmentTrackingNumbers, type CustomerShipping } from "@shared/shipping";
 
-interface Snapshot {
-  businessName: string;
-  managerName: string;
-  phone: string;
-  bizRegNo: string;
-  taxEmail: string;
-  defaultAddress: string;
-  paymentMethod: string;
-}
+import { readInvoice } from "@/lib/documentData";
+import "./document-views.css";
 
 // 화면 + 인쇄 공용 거래명세서 뷰. 부모가 .print-area 로 감싸서 인쇄.
 export function Invoice({ order }: { order: Order & { shipping?: CustomerShipping | null } }) {
-  const items: OrderItem[] = JSON.parse(order.items);
-  const snap: Snapshot = JSON.parse(order.customerSnapshot);
+  const invoice = readInvoice(order);
+  if (!invoice) return <p className="doc-warning" role="alert">품목 또는 거래처 정보를 확인할 수 없어 명세서를 표시하지 못했습니다.</p>;
+  const { items, snap } = invoice;
+  const cancelled = order.status === "cancelled";
   // 정액 할인 — 공급가액에서 이미 빠진 금액. 명세서에는 '품목 합계 → 할인 → 공급가액' 순으로 보여준다.
-  const discount = Math.max(0, (order as any).discountAmount ?? 0);
-  const discountLabel = ((order as any).discountLabel ?? "").trim();
+  const discount = Math.max(0, order.discountAmount ?? 0);
+  const discountLabel = String(order.discountLabel ?? "").trim();
 
   return (
-    <div className="print-card mx-auto w-full max-w-3xl rounded-none border bg-white p-7 text-[#222] sm:p-10">
+    <div className="print-card doc-sheet mx-auto w-full max-w-3xl rounded-none border bg-white p-7 text-[#222] sm:p-10">
       {/* 헤더 */}
       <div className="flex items-start justify-between border-b border-[#e5e5e5] pb-6">
         <Wordmark size={32} />
@@ -31,12 +26,13 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
           <div className="font-display text-lg font-semibold uppercase tracking-wide text-[#222]">
             Invoice
           </div>
-          <div className="mt-1 text-xs text-[#777]">거래명세서</div>
+          <div className="mt-1 text-xs text-[#777]">{cancelled ? "거래명세서 · 주문 취소" : order.isSample === 1 ? "거래명세서 · 샘플" : "거래명세서"}</div>
         </div>
       </div>
 
       {/* 발행 정보 — 관리자가 지정한 주문 일자(ecountDate)가 있으면 그 날짜, 없으면 생성일 */}
       <div className="mt-6 grid grid-cols-2 gap-x-8 gap-y-3 text-sm">
+        <InfoRow label="주문번호" value={order.orderNo} mono />
         <InfoRow
           label="발행일"
           value={order.ecountDate && order.ecountDate.trim() ? order.ecountDate.replace(/-/g, ".") : fmtDate(order.createdAt)}
@@ -53,6 +49,9 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
               </div>
             ))}
           </div>
+        ) : order.shipping ? (
+          (order.shipping.state === "registered" || order.shipping.state === "dispatch_confirmed") &&
+            <InfoRow label="송장번호" value={order.shipping.tracking} mono />
         ) : order.trackingNo ? <InfoRow label="송장번호" value={order.trackingNo} mono /> : null}
       </div>
 
@@ -74,7 +73,7 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
 
       {/* 품목표 */}
       <div className="mt-6 overflow-hidden rounded-none border border-[#e5e5e5]">
-        <table className="w-full border-collapse text-sm">
+        <table className="doc-products w-full border-collapse text-sm">
           <thead>
             <tr className="bg-[#f5f5f5] text-[#777]">
               <th className="px-3 py-2.5 text-left font-semibold">품목</th>
@@ -100,7 +99,7 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
       </div>
 
       {/* 합계 */}
-      <div className="mt-5 flex justify-end">
+      <div className="doc-totals mt-5 flex justify-end">
         <div className="w-full max-w-xs space-y-1.5 text-sm">
           {discount > 0 && (
             <div className="flex justify-between text-[#777]">
@@ -130,7 +129,7 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
       </div>
 
       {/* 입금 계좌 */}
-      <div className="mt-6 rounded-none border border-[#e5e5e5] bg-[#f5f5f5] p-4">
+      {!cancelled && !(order.isSample === 1 && order.totalAmount === 0) && <div className="doc-bank mt-6 rounded-none border border-[#e5e5e5] bg-[#f5f5f5] p-4">
         <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[#222]">
           입금 계좌
         </div>
@@ -139,7 +138,7 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
           <span className="font-display tabular text-base font-semibold tracking-wide">{SELLER.bankAccount}</span>
           <span className="text-[#777]">예금주 {SELLER.bankHolder}</span>
         </div>
-      </div>
+      </div>}
 
       {/* 희망 배송일 */}
       {order.desiredDate && (

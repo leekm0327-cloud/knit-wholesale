@@ -1,4 +1,5 @@
-import {CustomerShipping, CustomerOrderState, customerOrderState} from '@/components/CustomerShipping';
+import { readLines } from "@/lib/documentData";
+import { CustomerShipping, CustomerOrderState, customerOrderState, visibleTracking } from '@/components/CustomerShipping';
 import type {CustomerShipping as Shipping} from '@shared/shipping';
 import "./order-history.css";
 import { useMemo, useState } from "react";
@@ -18,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { won, fmtDate } from "@/lib/format";
-import type { Order, OrderItem } from "@shared/schema";
+import type { Order } from "@shared/schema";
 import { FileText, ClipboardList } from "lucide-react";
 
 const DAY = 1000 * 60 * 60 * 24;
@@ -36,19 +37,15 @@ export default function Orders() {
   const filtered = useMemo(() => {
     if (!orders) return [];
     const q = query.trim().toLowerCase();
+    const tracking = q.replace(/[\s-]/g, "");
     const now = Date.now();
     return orders.filter((o) => {
-      // 검색: 주문번호 또는 상품명
       if (q) {
         const inOrderNo = o.orderNo.toLowerCase().includes(q);
-        let inItems = false;
-        try {
-          const items: OrderItem[] = JSON.parse(o.items);
-          inItems = items.some((it) => it.name.toLowerCase().includes(q));
-        } catch {
-          inItems = false;
-        }
-        if (!inOrderNo && !inItems) return false;
+        const inItems = readLines(o.items).some(it => it.name.toLowerCase().includes(q));
+        const inTracking = tracking && visibleTracking(o.shipping).some(number =>
+          number.toLowerCase().replace(/[\s-]/g, "").includes(tracking));
+        if (!inOrderNo && !inItems && !inTracking) return false;
       }
       // 상태
       if (statusFilter !== "all" && customerOrderState(o.status, o.shipping, o.isSample === 1).key !== statusFilter) return false;
@@ -94,9 +91,9 @@ export default function Orders() {
         {hasOrders && (
           <div className="partner-order-filters mb-4 flex flex-wrap items-center gap-2">
             <Input
-              aria-label="주문번호 또는 상품명 검색"
+              aria-label="주문번호, 상품명 또는 송장번호 검색"
               type="search"
-              placeholder="주문번호, 상품명 검색"
+              placeholder="주문번호, 상품명, 송장번호 검색"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="max-w-xs"
@@ -184,9 +181,7 @@ export default function Orders() {
           <div className="partner-order-list">
             <div className="partner-order-legend" aria-hidden="true"><span>주문일 · 상태</span><span>주문 품목</span><span>합계</span><span></span></div>
             {filtered.map((o) => {
-              // items 파싱은 방어적으로 — 한 건이 깨져도 목록 전체가 백지가 되지 않게
-              let items: OrderItem[] = [];
-              try { const parsed = JSON.parse(o.items); if (Array.isArray(parsed)) items = parsed.filter(x => x && typeof x.name === "string"); } catch { /* show only the order metadata */ }
+              const items = readLines(o.items);
               return (
                 <Card
                   key={o.id}
@@ -200,20 +195,19 @@ export default function Orders() {
                       </span>
                       <CustomerOrderState status={o.status} shipping={o.shipping} sample={o.isSample === 1} />
                     </div>
-                    <CustomerShipping shipping={o.shipping} compact /><div className="order-lines">{items.map((it,i)=><div key={i}><span>{it.name}</span><strong>{it.qty} EA</strong></div>)}</div>
+                    <CustomerShipping shipping={o.shipping} compact /><div className="order-lines">{!items.length && <p>품목 정보 확인 필요</p>}{items.map((it,i)=><div key={i}><span>{it.name}</span><strong>{it.qty} EA</strong></div>)}</div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
                       합계 <span className="font-medium text-foreground">{won(o.totalAmount)}</span>
                     </div>
                   </div>
-                  <Button
-                    variant="outline"
-                    onClick={() => navigate(`/orders/${o.id}`)}
-                    data-testid={`button-view-order-${o.id}`}
-                    className="shrink-0"
-                  >
-                    <FileText className="mr-1.5 h-4 w-4" />
-                    주문 상세
-                  </Button>
+                  <div className="doc-order-actions">
+                    <Button variant="outline" onClick={() => navigate(`/orders/${o.id}`)}
+                      data-testid={`button-view-order-${o.id}`}>주문 상세</Button>
+                    <Button variant="outline" onClick={() => navigate(`/invoice/${o.id}`)}
+                      data-testid={`button-invoice-${o.id}`}>
+                      <FileText size={15} /> 거래명세서
+                    </Button>
+                  </div>
                 </Card>
               );
             })}

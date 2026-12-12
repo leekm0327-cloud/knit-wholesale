@@ -1,0 +1,179 @@
+/* Order documents share the same screen controls. Keep paper layouts independent. */
+.doc-full-number {display:none}
+.doc-warning {color:#a03d21;font-size:13px;line-height:1.65;margin:14px 0;word-break:keep-all}
+.doc-sheet, .doc-statement, .doc-quote, .doc-order-actions, .doc-invoice {overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.doc-sheet .doc-products td:first-child {word-break:keep-all;overflow-wrap:anywhere}
+.doc-sheet .doc-totals > div > div {gap:12px}
+.doc-sheet .doc-totals .tabular {flex:none}
+.doc-sheet .doc-products td:not(:first-child) {white-space:nowrap}
+.doc-copy span:empty {display:none}
+@media screen {
+  .doc-bar,.doc-nav,.doc-filters,.doc-sections,.doc-sums,.doc-tracking,.doc-order-actions {
+    --green:#185b45;--line:#dddeda;--ash:#626762;color:#1a1c19;
+    font-family:"Pretendard Variable",Pretendard,sans-serif;letter-spacing:0
+  }
+  .doc-bar,.doc-nav {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .doc-nav {margin-bottom:16px}
+  .doc-nav button,.doc-sections button,.doc-presets button,.doc-bar .doc-button,.doc-filters .doc-button,
+  .doc-tracking a,.doc-tracking button {
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:44px;
+    border-radius:0;font-size:14px;line-height:1.3;font-weight:550;white-space:normal;word-break:keep-all;cursor:pointer
+  }
+  :is(.doc-invoice,.doc-quote,.doc-statement) button[data-testid=button-retry][data-knit-button] {min-height:44px;border-radius:0}
+  .doc-nav button {color:var(--ash)}
+  .doc-bar {margin:0 0 20px}
+  .doc-bar p,.doc-filters>p {color:var(--ash);font-size:13px;line-height:1.55;margin:0}
+  .doc-bar :is(h1,h2),.doc-statement .doc-bar h2 {font-size:20px;line-height:1.35;letter-spacing:-.02em;font-weight:650;margin:2px 0}
+  .doc-bar .doc-button,.doc-filters .doc-button {background:var(--green);color:#fff;padding:10px 18px;border:1px solid var(--green)}
+  .doc-filters .doc-button:disabled {background:#f3f4f2;color:#727672;border-color:var(--line);cursor:default}
+  :is(.doc-statement,.doc-invoice,.doc-quote,.doc-order-actions,.doc-tracking) :is(button,input,select,a):focus-visible {
+    outline:2px solid #185b45;outline-offset:2px
+  }
+  .doc-bar button:hover,.doc-filters .doc-button:enabled:hover {background:#103f30}
+  .doc-quote {min-height:100vh;background:#f5f6f3;padding:28px 16px}
+  .doc-quote .doc-bar,.doc-sections {max-width:736px;margin:0 auto}
+  .doc-sections {display:flex;gap:24px;flex-wrap:wrap;row-gap:0;margin:12px auto 8px;border-top:1px solid var(--line)}
+  .doc-sections button {color:var(--green)}
+  .doc-sections button:hover,.doc-nav button:hover {text-decoration:underline;text-underline-offset:4px}
+  .doc-quote .qdoc :focus {outline:none;scroll-margin:16px}
+  .doc-quote .qdoc :focus-visible {outline:1px solid #185b45;outline-offset:4px}
+  .doc-statement {max-width:900px;margin:0 auto}
+  .doc-filters {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:16px 24px;align-items:end;
+    margin:22px 0 28px;padding:18px 0 22px;border-block:1px solid var(--line)}
+  .doc-filters>p,.doc-customer,.doc-filters>div:has([data-testid=button-retry]) {grid-column:1/-1}
+  .doc-filters>p.doc-warning {color:#a03d21}
+  .doc-customer,.doc-dates,.doc-presets,.doc-sums {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .doc-dates {grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end}
+  .doc-presets {grid-template-columns:44px repeat(3,minmax(0,1fr)) 44px;gap:0}
+  .doc-presets button {border-bottom:1px solid var(--line);color:var(--ash);padding:0}
+  .doc-presets button[aria-pressed=true],.doc-presets button:hover {color:var(--green);border-color:var(--green);box-shadow:inset 0 -1px var(--green);font-weight:650}
+  .doc-filters label {display:block;min-width:0;font-size:13px;font-weight:550;color:var(--ash)}
+  .doc-filters label span {color:var(--green);margin-left:6px}
+  .doc-filters :is(input,select) {display:block;margin-top:6px;border:1px solid #cacdc8;border-radius:0;background:white;
+    font:inherit;font-size:14px;font-weight:450;color:#1a1c19;height:44px;min-width:0;width:100%;max-width:100%;padding:0 10px}
+  .doc-filters input[type=date] {padding:0 6px;appearance:none}
+  .doc-filters input::-webkit-date-and-time-value {text-align:left}
+  .doc-result {margin:0 auto 24px;max-width:768px}
+  .doc-sums {grid-template-columns:repeat(4,minmax(0,1fr));padding:16px 0;border-top:1px solid #252723;border-bottom:1px solid var(--line);gap:16px}
+  .doc-sums dt {font-size:13px;color:var(--ash)}
+  .doc-sums dd {font-size:18px;line-height:1.35;font-weight:600;margin:5px 0 0}
+  .doc-sums div:last-child dd {color:var(--green)}
+  .doc-statement .txn-doc {container:statement / inline-size;border-color:#d8dad5}
+  .doc-statement .txn-doc h2 {font-size:15px;font-weight:650;letter-spacing:0;color:#1b201c}
+  .doc-statement .txn-doc .txn-summary>div:last-child {background:#f3f6f3}
+  .doc-statement .txn-doc .txn-summary [data-testid=text-txn-balance] {color:#185b45}
+  .doc-statement .txn-doc .table-scroll td {overflow-wrap:anywhere}
+  .doc-statement .txn-doc h2:has(+ .table-scroll table)::after {display:none}
+  .doc-sheet.print-card {container:invoice / inline-size;border-color:#d8dad5}
+  .doc-sheet.print-card .doc-bank {border:0;border-left:2px solid #185b45;background:#f3f6f3}
+  .doc-sheet.print-card [data-testid=invoice-total] {color:#185b45}
+  .doc-invoice main {padding-top:12px}
+  .doc-order-actions {display:grid;gap:6px;flex:0 0 100px}
+  .partner-editorial.order-history .partner-order-list .doc-order-actions button {min-height:44px;width:100%;padding:0 6px;
+    grid-column:auto;display:flex;gap:5px;font-size:13px;margin:0;color:#185b45;border:1px solid #b3c3b9;font-weight:550}
+  .partner-editorial.order-history .partner-order-list .doc-order-actions button:first-child {background:#185b45;color:white;border-color:#185b45}
+  .doc-dispatch {grid-column:1/-1;font-size:13px;line-height:1.6;color:#636761;overflow-wrap:anywhere;margin:3px 0}
+  .doc-dispatch span {font-variant-numeric:tabular-nums;margin-left:9px}
+  .order-detail section.customer-shipping-panel {padding:16px 0 0;border:0;border-top:1px solid #21251f}
+  .order-detail .customer-shipping-panel>h2 {font-size:16px;font-weight:650}
+  .doc-tracking {display:grid;grid-template-columns:minmax(0,1fr) 110px 110px;gap:8px;align-items:center;margin-top:12px}
+  .doc-tracking>span {font-size:13px;color:var(--ash)}
+  .doc-tracking strong {color:#171a16;font-size:15px;font-weight:600;margin-left:6px;user-select:all}
+  .doc-tracking a,.doc-tracking button {border:1px solid #b3c3b9;color:var(--green);text-decoration:none;width:100%;padding:0 6px}
+  .doc-tracking a {background:var(--green);border-color:var(--green);color:white}
+  .doc-tracking .doc-copy {grid-column:-2}
+  .doc-copy span:not(:empty):not(.sr-only) {display:block;margin-top:6px;word-break:keep-all}
+  .order-detail .quick-item,.order-detail .order-summary,.order-history .order-entry-content {overflow-wrap:anywhere}
+  @container invoice (max-width:510px) {
+    .doc-sheet .doc-products,.doc-products tbody {display:block}
+    .doc-products thead {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+    .doc-products tbody tr {display:grid;grid-template-columns:auto minmax(0,1fr);padding:12px;gap:4px 12px;align-items:baseline}
+    .doc-products tbody td {padding:0;text-align:left;font-size:13px}
+    .doc-products tbody td:first-child,.doc-products tbody td:last-child {grid-column:1/-1;font-size:15px;font-weight:600}
+    .doc-products tbody td:nth-child(2)::before {content:"수량 "}
+    .doc-products tbody td:nth-child(3)::before {content:"단가 "}
+    .doc-products tbody td:last-child {text-align:right}
+    .doc-products tbody td:last-child::before {content:"금액";float:left;color:#636761;font-size:13px;font-weight:450}
+    .doc-sheet .doc-products tbody td {white-space:normal}
+    .doc-sheet>.grid {grid-template-columns:1fr;gap:12px}
+  }
+  @container statement (max-width:640px) {
+    .doc-statement .txn-doc .table-scroll :is(table,tbody,tfoot) {display:block;min-width:0!important;width:100%}
+    .doc-statement .txn-doc .table-scroll thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+    .doc-statement .txn-doc .table-scroll tr {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:14px 0;border-top:1px solid #d8dad5}
+    .doc-statement .txn-doc .table-scroll td {padding:0;text-align:right;font-size:13px;overflow-wrap:anywhere;white-space:normal!important}
+    .doc-statement .txn-doc .table-scroll td::before {float:left;font-size:13px;font-weight:400;color:#616762;margin-right:10px}
+    .doc-statement .txn-doc>.table-scroll tbody td:nth-child(-n+2) {text-align:left}
+    .doc-statement .txn-doc>.table-scroll tbody td:first-child:empty {display:none}
+    .doc-statement .txn-doc>.table-scroll tbody td:nth-child(2) {font-size:15px;font-weight:600;margin-bottom:4px}
+    .doc-statement .txn-doc>.table-scroll tbody td:nth-child(3)::before {content:"수량"}
+    .doc-statement .txn-doc>.table-scroll tbody td:nth-child(4)::before {content:"단가"}
+    .doc-statement .txn-doc>.table-scroll td:nth-last-child(3)::before {content:"공급가액"}
+    .doc-statement .txn-doc>.table-scroll td:nth-last-child(2)::before {content:"세액"}
+    .doc-statement .txn-doc>.table-scroll td:last-child:not([colspan])::before {content:"합계"}
+    .doc-statement .txn-doc>.table-scroll tfoot td:first-child {text-align:left}
+    .doc-statement .txn-doc>.table-scroll tfoot td:last-child::before {content:"세금 포함"}
+    .doc-statement .txn-doc .table-scroll tfoot tr {border-top:1px solid #181b17}
+    .doc-statement .txn-doc>div>.table-scroll tbody td:nth-child(1)::before {content:"입금일"}
+    .doc-statement .txn-doc>div>.table-scroll tbody td:nth-child(2)::before {content:"방법"}
+    .doc-statement .txn-doc>div>.table-scroll tbody td:nth-child(3)::before {content:"메모"}
+    .doc-statement .txn-doc>div>.table-scroll tbody td:nth-child(4)::before {content:"입금액"}
+    .doc-statement .txn-doc>div>.table-scroll tfoot tr {display:flex;justify-content:space-between}
+    .doc-full-number {display:block;color:#185b45;font-size:12px}
+    .doc-short-number {display:none}
+  }
+}
+@media screen and (max-width:1000px) {
+  .doc-filters {grid-template-columns:minmax(0,1fr)}
+  .doc-presets {max-width:480px}
+}
+@media screen and (max-width:850px) {
+  .partner-editorial.order-history .partner-order-list .order-entry {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:16px 0}
+  .partner-editorial.order-history .partner-order-list .order-entry-content {display:flex;flex-direction:column;width:100%;gap:5px}
+  .partner-editorial.order-history .partner-order-list .partner-order-legend {display:none}
+  .doc-order-actions {grid-template-columns:1fr 1fr;gap:8px}
+  .partner-editorial.order-history .partner-order-list .order-lines {width:100%;margin-top:5px}
+  .partner-editorial .order-entry-content>div:last-child {align-self:stretch;display:flex;justify-content:space-between;align-items:baseline}
+}
+@media screen and (max-width:650px) {
+  .doc-sums {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .doc-sums dd {font-size:16px}
+  .doc-dispatch span {display:block;margin:1px 0 0;word-break:keep-all}
+  .doc-tracking {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .doc-tracking>span {grid-column:1/-1}
+  .doc-tracking+.doc-tracking {margin-top:18px}
+  .doc-sheet.print-card {padding:14px 12px}
+  .doc-statement .doc-filters {gap:14px;margin:12px 0 24px;padding:14px 0}
+  .doc-customer {grid-template-columns:1fr}
+  .doc-dates {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px}
+  .doc-dates button {grid-column:1/-1}
+  .doc-quote {padding:20px 12px}
+  .doc-sections {justify-content:space-between;gap:10px}
+  .doc-statement .txn-doc {padding:14px 12px}
+  .doc-statement .txn-doc>div:first-child {display:block}
+  .doc-statement .txn-doc>div:first-child>div {text-align:left;margin-top:6px}
+  .doc-statement .txn-doc h1 {font-size:19px;letter-spacing:.12em}
+}
+@media screen and (max-width:639px) {
+  /* 독립 명세서 경로에는 일반 거래처 화면의 body 속성이 없다. */
+  .doc-invoice .knit-tabs {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:white}
+  .doc-invoice .knit-tabs>:is(a,button) {display:flex;position:relative;flex-direction:column;gap:4px;align-items:center;
+    justify-content:center;min-width:0;min-height:52px;font-size:12px;color:#565a55}
+  .doc-invoice .knit-tabs>[aria-current=page] {font-weight:650;color:#185b45}
+  body:has(.doc-invoice) .customer-mobile-sheet.knit-menu {background:#fff;max-height:90dvh;overflow:auto}
+}
+@media screen and (max-width:480px) {
+  .doc-bar .doc-button {width:100%}
+  .doc-bar :is(h1,h2) {font-size:18px}
+  .doc-bar {margin-bottom:14px}
+}
+@media print {
+  .doc-quote,.doc-invoice {min-height:0!important;margin:0!important;padding:0!important;background:#fff!important}
+  .doc-invoice .print-area .print-card {padding:6mm!important}
+  .doc-products tr,.doc-bank,.doc-totals,.doc-sheet>.grid {break-inside:avoid}
+  .doc-products th,.doc-products td {font-size:11px;padding:5px 7px}
+  .doc-sheet:has(.doc-products)>.overflow-hidden {overflow:visible}
+  .doc-sheet>.grid {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .doc-sheet>div {margin-top:12px}
+  .doc-warning {color:#252525}
+}

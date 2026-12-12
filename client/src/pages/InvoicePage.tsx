@@ -2,64 +2,58 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
 import { AppHeader } from "@/components/AppHeader";
 import { Invoice } from "@/components/Invoice";
-import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/LoadError";
 import { Skeleton } from "@/components/ui/skeleton";
+import { missingDocument, printDocument, readInvoice } from "@/lib/documentData";
 import type { Order } from "@shared/schema";
-import { Printer, ArrowLeft, CheckCircle2 } from "lucide-react";
+import { Printer, ArrowLeft } from "lucide-react";
+import "@/components/document-views.css";
 
 export default function InvoicePage() {
   const [, params] = useRoute("/invoice/:id");
   const [, navigate] = useLocation();
   const id = params?.id;
-
-  const { data: order, isLoading } = useQuery<Order>({
+  const { data: order, isFetching, error, refetch } = useQuery<Order>({
     queryKey: ["/api/orders", id],
     enabled: !!id,
+    staleTime: 0,
   });
+  const missing = missingDocument(error) || (!error && !order);
 
   return (
-    <div className="min-h-screen bg-background partner-editorial partner-invoice">
-      <div className="no-print">
-        <AppHeader />
-      </div>
-
+    <div className="min-h-screen bg-background partner-editorial partner-invoice doc-invoice">
+      <div className="no-print"><AppHeader /></div>
       <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
-        {/* 액션 바 (인쇄 시 숨김) */}
-        <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => navigate("/orders")}
-            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-            data-testid="link-back-orders"
-          >
-            <ArrowLeft className="h-4 w-4" /> 주문내역
+        <div className="doc-nav no-print">
+          <button onClick={() => navigate("/orders")} data-testid="link-back-orders">
+            <ArrowLeft size={16} /> 주문 내역
           </button>
-          <Button onClick={() => window.print()} data-testid="button-print">
-            <Printer className="mr-1.5 h-4 w-4" />
-            PDF 다운로드 / 인쇄
-          </Button>
+          {order && !error && !isFetching && (
+            <button onClick={() => navigate(`/orders/${order.id}`)}>주문 상세</button>
+          )}
         </div>
-
-        {/* 주문 완료 안내 */}
-        <div className="no-print mb-5 flex items-start gap-2.5 rounded-none border border-border bg-[#f5f5f5] p-4">
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-foreground" />
-          <div className="text-sm">
-            <p className="font-medium text-foreground">거래명세서가 발행되었습니다.</p>
-            <p className="mt-0.5 text-muted-foreground">
-              아래 입금 계좌로 송금해 주세요. 'PDF 다운로드 / 인쇄' 버튼으로 저장하거나 인쇄할 수 있습니다.
-            </p>
-          </div>
-        </div>
-
-        {isLoading ? (
-          <Skeleton className="h-[700px] w-full rounded-none" />
-        ) : !order ? (
-          <div className="py-20 text-center text-muted-foreground">
-            주문을 찾을 수 없습니다.
-          </div>
+        {isFetching ? (
+          <div role="status">주문을 확인하고 있습니다.<Skeleton className="mt-4 h-72 w-full" /></div>
+        ) : error || !order ? (
+          <LoadError compact title={missing ? "주문을 찾을 수 없습니다." : "거래명세서를 불러오지 못했습니다."}
+            description={missing ? "주문 내역에서 주문번호를 확인해 주세요." : "연결 상태를 확인하고 다시 시도해 주세요."}
+            onRetry={missing ? undefined : () => void refetch()} />
+        ) : !readInvoice(order) ? (
+          <LoadError compact title="명세서에 필요한 정보가 부족합니다."
+            description="다시 조회한 뒤에도 열리지 않으면 주문번호와 함께 문의해 주세요." onRetry={() => void refetch()} />
         ) : (
-          <div className="print-area">
-            <Invoice order={order} />
-          </div>
+          <>
+            <div className="doc-bar no-print">
+              <div>
+                <p>{order.status === "cancelled" ? "취소된 주문 · 보관용" : order.isSample === 1 ? "샘플 주문" : "주문별 거래명세서"}</p>
+                <h1>{order.orderNo}</h1>
+              </div>
+              <button className="doc-button" onClick={() => printDocument(`거래명세서_${order.orderNo}`)} data-testid="button-print">
+                <Printer size={16} /> 인쇄 / PDF 저장
+              </button>
+            </div>
+            <div className="print-area"><Invoice order={order} /></div>
+          </>
         )}
       </main>
     </div>
