@@ -168,7 +168,7 @@ export default function StaffLeave() {
 
       {(bal?.expiringSoon ?? 0) > 0 && (
         <div className="s-card mt-2.5 flex items-center gap-2" style={{ padding: "12px 14px" }}>
-          <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: "#a2483f" }} strokeWidth={1.8} />
+          <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: "var(--knit-alert, #b04626)" }} strokeWidth={1.8} />
           <span className="text-[12.5px]">
             {koDate(bal!.expiringDate)}에 <b className="font-semibold">{d(bal!.expiringSoon)}일</b> 소멸 예정
           </span>
@@ -195,7 +195,7 @@ export default function StaffLeave() {
               <button
                 onClick={() => setHalf((v) => !v)}
                 className="relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors"
-                style={{ background: half ? "var(--s-ink)" : "#dedcd6" }}
+                style={{ background: half ? "var(--s-ink)" : "#ddd" }}
                 data-testid="checkbox-half-day"
                 aria-label="반차"
               >
@@ -304,7 +304,7 @@ export default function StaffLeave() {
             st === "approved"
               ? { bg: "var(--s-ink)", fg: "#fff" }
               : st === "rejected"
-                ? { bg: "#efe3e1", fg: "#8d4038" }
+                ? { bg: "var(--s-bg)", fg: "var(--knit-alert, #b04626)" }
                 : { bg: "var(--s-accent-soft)", fg: "var(--s-accent)" };
           return (
             <div key={r.id} className="s-card" style={{ padding: "13px 16px" }} data-testid={`row-leave-${r.id}`}>

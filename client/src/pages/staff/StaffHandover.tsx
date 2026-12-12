@@ -167,7 +167,7 @@ export default function StaffHandover() {
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
                   {r.important === 1 && (
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" style={{ color: "#a2483f" }} strokeWidth={1.8} />
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--knit-alert, #b04626)" }} strokeWidth={1.8} />
                   )}
                   <span className="truncate text-[13.5px] font-semibold">{r.staffName}</span>
                   <span className="s-k shrink-0">{hhmm(r.createdAt)}</span>
@@ -237,8 +237,7 @@ export default function StaffHandover() {
                   </span>
                 ) : (
                   <button
-                    className="shrink-0 rounded-full px-3 py-1.5 text-[11.5px] font-medium"
-                    style={{ background: "var(--s-ink)", color: "#fff" }}
+                    className="s-pill shrink-0"
                     onClick={() => confirmRead(r)}
                     data-testid={`button-read-handover-${r.id}`}
                   >
@@ -269,7 +268,7 @@ export default function StaffHandover() {
           <button
             onClick={() => setImportant((v) => !v)}
             className="relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors"
-            style={{ background: important ? "var(--s-ink)" : "#dedcd6" }}
+            style={{ background: important ? "var(--s-ink)" : "#ddd" }}
             data-testid="toggle-handover-important"
             aria-label="중요 표시"
           >

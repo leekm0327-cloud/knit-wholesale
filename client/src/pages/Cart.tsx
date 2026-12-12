@@ -1,3 +1,4 @@
+import { pendingBeans } from "@/lib/pendingBeans";
 import { useState, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -45,24 +46,7 @@ export default function Cart() {
   // 오늘(KST) 접수 중인 내 주문 — 서버가 같은 날 주문을 합치므로, 5kg 판정도 합산 기준으로 미리 보여준다.
   // (서버 조건과 동일: pending · 오늘 생성 · 샘플 아님 · 음수 라인 없음)
   const { data: myOrders } = useQuery<Order[]>({ queryKey: ["/api/orders/mine"], staleTime: 0 });
-  const todayPending = (() => {
-    const kst = 9 * 3600 * 1000;
-    const now = new Date(Date.now() + kst);
-    const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - kst;
-    const end = start + 24 * 3600 * 1000;
-    return (myOrders ?? []).find((o: any) => {
-      if (o.status !== "pending" || o.createdAt < start || o.createdAt >= end || o.isSample === 1) return false;
-      try { return !(JSON.parse(o.items) as any[]).some((i) => Number(i?.qty) < 0); } catch { return false; }
-    });
-  })();
-  const existingBeanQty = (() => {
-    if (!todayPending) return 0;
-    try {
-      return (JSON.parse(todayPending.items) as any[])
-        .filter((i) => beanKeys.has(i?.category))
-        .reduce((s, i) => s + (Number(i?.qty) || 0), 0);
-    } catch { return 0; }
-  })();
+  const { todayPending, existingBeanQty } = pendingBeans(myOrders, beanKeys);
 
   // A-4: 원두 수량 합 최소 5kg(5개) 검증 (원두 = 카테고리 관리의 isBean)
   const beanQty = items
@@ -151,7 +135,7 @@ export default function Cart() {
             <Button variant="outline" onClick={() => { setSubmitUnknown(false); setReviewError(""); }}>접수 내역이 없는 것을 확인했어요</Button>
           </div>}
         </div>}
-        {reorderNotice && <section className="mb-5 border border-[#ded8cc] bg-[#f5f1e9] p-4 text-sm text-[#39352b]" aria-labelledby="reorder-notice-heading">
+        {reorderNotice && <section className="mb-5 border border-border p-4 text-sm text-foreground" aria-labelledby="reorder-notice-heading">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="reorder-notice-heading" className="font-semibold">{reorderNotice.orderNo}에서 {reorderNotice.added}개 품목을 다시 담았어요</h2>
             <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setReorderNotice(null)}>안내 닫기</button>
@@ -205,7 +189,7 @@ export default function Cart() {
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
-                      <span className="w-8 text-center text-sm font-semibold tabular">{i.qty}</span>
+                      <span className="knit-qty min-w-8 text-center text-sm font-semibold tabular">{i.qty}</span>
                       <button
                         onClick={() => setQty(i.productId, i.qty + 1)}
                         className="grid h-11 w-11 place-items-center text-muted-foreground hover-elevate disabled:opacity-40"
@@ -292,7 +276,7 @@ export default function Cart() {
                   </div>
                 </div>
                 {quickRequest && (
-                  <div className="rounded-none border border-amber-300/60 bg-amber-50/30 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+                  <div className="knit-attention border-l-2 border-current px-3 py-2 text-xs">
                     퀵 요청이 선택되었습니다.
                   </div>
                 )}
@@ -304,8 +288,7 @@ export default function Cart() {
                 )}
                 {belowMin && (
                   <div className="rounded-none border border-destructive/60 bg-destructive/5 px-3 py-2 text-xs text-destructive" data-testid="text-min-order-warning">
-                    원두는 최소 5kg(수량 5개)부터 주문 가능합니다. 현재 {beanQty}개
-                    {existingBeanQty > 0 ? ` (오늘 주문 포함 ${beanQty + existingBeanQty}개)` : ""}.
+                    원두 {beanQty + existingBeanQty}kg{existingBeanQty > 0 ? " (오늘 접수분 포함)" : ""} · 최소 5kg까지 {5 - beanQty - existingBeanQty}kg 더 필요
                   </div>
                 )}
                 {minViolations.map((v) => (

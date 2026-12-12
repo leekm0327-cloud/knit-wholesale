@@ -161,12 +161,12 @@ export default function StaffHome() {
 
       {/* 새 인수인계 — 출퇴근 아래에서 펼쳐 읽고 확인한다 */}
       {newHandovers.length > 0 && (
-        <details className="s-card group mt-3" style={{ padding: "13px 15px", boxShadow: "0 2px 10px rgba(92,115,87,.16)" }}>
+        <details className="s-card group mt-3" style={{ paddingBlock: "13px" }}>
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden" data-testid="toggle-home-handovers">
             <span className="flex flex-wrap items-center gap-2">
               <span className="text-[14px] font-semibold">새 인수인계 {newHandovers.length}건</span>
               {newHandovers.some((h) => h.important === 1) && (
-                <span className="flex items-center gap-1 text-[12px] font-medium" style={{ color: "#a2483f" }}>
+                <span className="flex items-center gap-1 text-[12px] font-medium" style={{ color: "var(--knit-alert, #b04626)" }}>
                   <AlertCircle className="h-3.5 w-3.5" />
                   중요 {newHandovers.filter((h) => h.important === 1).length}건
                 </span>
@@ -182,14 +182,13 @@ export default function StaffHome() {
             <div key={h.id} className="mt-2.5" data-testid={`home-handover-${h.id}`}>
               <div className="flex items-center gap-1.5">
                 {h.important === 1 && (
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" style={{ color: "#a2483f" }} strokeWidth={1.8} />
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--knit-alert, #b04626)" }} strokeWidth={1.8} />
                 )}
                 <span className="text-[12.5px] font-semibold">{h.staffName}</span>
               </div>
               <p className="mt-1 whitespace-pre-wrap text-[13px] leading-relaxed">{h.body}</p>
               <button
-                className="mt-2 flex items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] font-medium"
-                style={{ background: "var(--s-ink)", color: "#fff" }}
+                className="s-pill mt-2 flex items-center gap-1"
                 onClick={() => readHandover(h.id)}
                 data-testid={`home-read-handover-${h.id}`}
               >

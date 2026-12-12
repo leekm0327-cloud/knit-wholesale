@@ -42,8 +42,7 @@ export default function StaffWeekTeam({ from, today, staffId, myShifts, onOpenSc
           return (
             <button key={d} type="button" onClick={() => setSelected(d)}
               aria-pressed={d === day} aria-label={`${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일 근무자 보기`}
-              className="min-h-[64px] rounded-xl py-2 text-center"
-              style={{ background: d === day ? "var(--s-ink)" : shift ? "var(--s-accent-soft)" : "var(--s-bg)", color: d === day ? "#fff" : "var(--s-ink)" }}>
+              className="staff-week-day min-h-[64px] py-2 text-center">
               <span className="block text-[11px]">{["월", "화", "수", "목", "금", "토", "일"][i]}</span>
               <b className="block text-[14px]">{Number(d.slice(8))}</b>
               <span className="block text-[10px]">{shift ? slotLabel(shift.position || "근무") : "—"}</span>

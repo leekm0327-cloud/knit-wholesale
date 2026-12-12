@@ -1,0 +1,122 @@
+/* Customer and staff screens share only these semantic tokens and action styles.
+   Back-office, roastery and standalone print views do not set this attribute. */
+body[data-knit-surface] {
+  --knit-action: #185b45;
+  --knit-alert: #b04626;
+  --knit-paper: #fff;
+  --knit-ink: #151515;
+  --knit-muted: #606060;
+  --knit-rule: #dedede;
+  --foreground: 0 0% 8%;
+  --muted-foreground: 0 0% 38%;
+  --border: 0 0% 87%;
+  --ring: 160 58% 23%;
+  --destructive: 14 64% 42%;
+  --elevate-1: transparent;
+  --elevate-2: transparent;
+  --font-mono: var(--font-content);
+  font-family: var(--font-content);
+  background: var(--knit-paper);
+  color: var(--knit-ink);
+  accent-color: var(--knit-action);
+}
+
+body[data-knit-surface] :is(.knit-qty, .staff-qty-number, [data-testid=text-qty][data-chosen=true]) {
+  color: var(--knit-action);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+body[data-knit-surface] :is(.knit-attention, .public-error, .reorder-error, .text-red-600, p[role=alert], [data-testid^="text-min-"]) {
+  color: var(--knit-alert);
+  font-weight: 590;
+}
+body[data-knit-surface] :is(.public-error,.reorder-error,[data-testid^="text-min-"]) {
+  background: transparent;
+  border: 0;
+  border-inline-start: 2px solid var(--knit-alert);
+}
+body[data-knit-surface] :is(button, a, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--knit-action);
+  outline-offset: 2px;
+}
+
+/* Buttons remain transparent in all states. Ghost controls retain their hit areas. */
+body[data-knit-surface] :is([data-knit-button]:not([data-knit-button=ghost]), .knit-public .public-btn, .feature-page .f-primary) {
+  background: transparent;
+  color: var(--knit-action);
+  border: 1px solid currentColor;
+  border-radius: 0;
+  box-shadow: none;
+  font-weight: 610;
+  letter-spacing: -.015em;
+}
+body[data-knit-surface] :is([data-knit-button=secondary], [data-knit-button=outline], .knit-public .public-btn.secondary) {
+  color: var(--knit-ink);
+  border-color: #999;
+}
+body[data-knit-surface] :is(button,a)[data-knit-button=destructive]:not(:disabled) {color: var(--knit-alert)}
+body[data-knit-surface] :is([data-knit-button], .knit-public .public-btn, .staff-editorial .s-pill):disabled {
+  color: #6d6d6d;
+  border-color: #ccc;
+  opacity: .8;
+  cursor: not-allowed;
+}
+body[data-knit-surface] :is([data-knit-button]:not([data-knit-button=ghost]), .knit-public .public-btn, .staff-editorial .s-pill):enabled:hover,
+body[data-knit-surface] .knit-public a.public-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+body[data-knit-surface=partner] .knit-public {
+  --kp-paper: var(--knit-paper);
+  --kp-white: var(--knit-paper);
+  --kp-ink: var(--knit-ink);
+  --kp-muted: var(--knit-muted);
+  --kp-line: var(--knit-rule);
+  --kp-field-line: #aaa;
+  --kp-accent: var(--knit-ink);
+  --kp-focus: var(--knit-action);
+  --kp-red: var(--knit-alert);
+}
+body[data-knit-surface=partner] .knit-public .public-btn { min-height: 46px; }
+body[data-knit-surface=partner] .partner-editorial :is([data-testid=button-submit-order],[data-testid=button-confirm-order],[data-testid=button-reorder]) {
+  background: transparent; color: var(--knit-action); border: 1px solid currentColor; min-height: 48px;
+}
+body[data-knit-surface=partner] .order-history .customer-order-state {
+  background: transparent; border-color: var(--knit-rule); color: var(--knit-ink); border-radius: 0;
+}
+body[data-knit-surface=partner] .partner-cart [data-testid^=row-cart-] :has(> [data-testid^=button-cart-minus-]) {
+  border: 0;
+}
+body[data-knit-surface=partner] .partner-cart :is([data-testid^=button-cart-minus-],[data-testid^=button-cart-plus-]) {
+  min-width: 44px; min-height: 44px;
+}
+body[data-knit-surface=partner] .catalog-compact .catalog-news {
+  background: white; border-color: var(--knit-rule); padding-inline: 0;
+}
+body[data-knit-surface=partner] .catalog-compact .catalog-news-card { border-color: var(--knit-rule); }
+body[data-knit-surface=partner] .catalog-compact .catalog-news-image { background: #f6f6f6; }
+
+/* Shared workspace features are also used by administrators. */
+body[data-knit-surface=staff] .feature-page :is(.f-card,button,.f-button,input,select,textarea) {
+  border-radius: 0; border-color: var(--knit-rule); box-shadow: none;
+}
+body[data-knit-surface=staff] .feature-page :is(button,.f-button) {
+  background: transparent; color: var(--knit-ink); min-height: 44px;
+}
+body[data-knit-surface=staff] .feature-page :is(.f-primary,button[aria-pressed=true]) {
+  color: var(--knit-action); background: transparent; border: 1px solid currentColor; font-weight: 620;
+}
+body[data-knit-surface=staff] .feature-page .f-calendar button { min-height: 56px; }
+
+body[data-knit-surface=staff] .espresso-sensory :is(button, select, input, .sensory-category-nav) {
+  background: transparent;
+  border-radius: 0;
+  color: var(--knit-ink);
+}
+body[data-knit-surface=staff] .espresso-sensory button.selected,
+body[data-knit-surface=staff] .espresso-sensory .sensory-groups button[aria-pressed=true] {
+  border-color: currentColor;
+  color: var(--knit-action);
+  font-weight: 650;
+}

@@ -71,7 +71,7 @@ function shortDate(iso: string): string {
 function ratingTone(n: number): { bg: string; fg: string } {
   if (n >= 4) return { bg: "var(--s-accent-soft)", fg: "var(--s-accent)" };
   if (n === 3) return { bg: "var(--s-bg)", fg: "#6d6c67" };
-  if (n > 0) return { bg: "#efe3e1", fg: "#8d4038" };
+  if (n > 0) return { bg: "var(--s-bg)", fg: "var(--knit-alert, #b04626)" };
   return { bg: "var(--s-bg)", fg: "var(--s-faint)" };
 }
 

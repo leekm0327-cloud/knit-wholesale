@@ -1,6 +1,6 @@
 import "./pages/partner-editorial.css";
 import {AppUpdateNotice} from '@/components/AppUpdateNotice';
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { Switch, Route, Router, useLocation, Redirect } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
@@ -133,8 +133,18 @@ function RequireCustomer({ children }: { children: React.ReactNode }) {
 }
 
 function AppRouter() {
-  const [, navigate] = useLocation();
+  const [path, navigate] = useLocation();
   const { user, isLoading } = useAuth();
+
+  // Include dialogs portaled to body. The back office and shipping console keep their own styles.
+  const section = path.split(/[/?]/)[1];
+  const surface = user?.role === "roastery" || ["admin", "roastery", "invoice", "quote"].includes(section)
+    ? null : section === "staff" ? "staff" : "partner";
+  useLayoutEffect(() => {
+    if (!surface) return;
+    document.body.dataset.knitSurface = surface;
+    return () => { delete document.body.dataset.knitSurface; };
+  }, [surface]);
 
   // 루트 진입 시 적절한 페이지로 분기
   useEffect(() => {

@@ -106,8 +106,7 @@ export function StaffLayout({
           </div>
           <button
             onClick={() => navigate("/staff/me")}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
-            style={{ background: "var(--s-surface)", boxShadow: "0 1px 3px rgba(0,0,0,.05)" }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center border border-[var(--s-hair)]"
             data-testid="button-open-profile"
             aria-label="내 정보"
           >
@@ -145,7 +144,7 @@ export function StaffLayout({
                       navigate(m.href);
                     }}
                     className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left"
-                    style={active ? { background: "var(--s-accent-soft)" } : undefined}
+                    aria-current={active ? "page" : undefined}
                     data-testid={`more-staff-${m.label}`}
                   >
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--s-bg)" }}>

@@ -1,3 +1,4 @@
+import { pendingBeans } from "@/lib/pendingBeans";
 import { productDetailKind } from "@shared/product-detail-kind";
 import "./catalog.css";
 import { useMemo, useState, useRef } from "react";
@@ -16,7 +17,7 @@ import { won } from "@/lib/format";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Product, Order } from "@shared/schema";
 import { reorderItems, lastRealOrder, summarizeItems } from "@/lib/reorder";
-import { Plus, Minus, Star, ChevronDown } from "lucide-react";
+import { Plus, Minus, Star, ChevronDown, ArrowRight, Search } from "lucide-react";
 import { fmtDate } from "@/lib/format";
 
 // ③ 소식 카드 요약 타입
@@ -245,8 +246,11 @@ function CatalogDesk() {
       if (!beanKeys.has(p.category)) return sum;
       return sum + (qtyMap[p.id] ?? 0);
     }, 0);
-    return { total: inCart + typing, inCart, typing };
+    return { total: inCart + typing, beanKeys };
   }, [available, qtyMap, cartItems, categoryRows]);
+  const { existingBeanQty } = pendingBeans(myOrders, beanProgress.beanKeys);
+  const beanTotal = beanProgress.total + existingBeanQty;
+  const kgRemaining = Math.max(0, 5 - beanTotal);
 
   function addAllToCart() {
     if (advancing.current || isError || isLoading || isFetching || (!selected.length && !cartItems.length)) return;
@@ -262,16 +266,15 @@ function CatalogDesk() {
   return (
     <div className="partner-editorial min-h-screen bg-background catalog-compact">
       <AppHeader />
-      <KakaoChannelButton />
 
       <main className="catalog-main desk-catalog mx-auto max-w-[1200px] px-5 pb-56 pt-8 sm:px-8 sm:pb-60 sm:pt-10">
         <div className="desk-grid">
           <section className="desk-work" aria-labelledby="desk-title">
             <div className="desk-title"><h1 id="desk-title">새 발주</h1><span>원두 5kg부터</span></div>
             {lastOrder && <div className="partner-reorder desk-reorder" data-testid="card-reorder-last">
-              <div><h2>지난 주문 불러오기</h2><p>{summarizeItems(lastOrder) || fmtDate(lastOrder.createdAt)}</p></div>
+              <div><h2>지난 주문</h2><p>{summarizeItems(lastOrder) || fmtDate(lastOrder.createdAt)}</p></div>
               <Button onClick={reorderLast} disabled={isError || isFetching || !products} data-testid="button-reorder-last">
-                {replaceArmed ? "지난 주문 수량으로 교체" : "수량 채우기"}
+                {replaceArmed ? "지난 주문 수량으로 교체" : "수량 불러오기"}
               </Button>
             </div>}
             {reorderError && <p className="desk-note" role="alert">{reorderError}</p>}
@@ -281,24 +284,40 @@ function CatalogDesk() {
             <div className="desk-tools"><div className="desk-toggle" role="group" aria-label="상품 목록">
               {frequentIds.size>0 && <button type="button" aria-pressed={activeMode==="frequent"} onClick={()=>{setMode("frequent");setSearch("");}}>자주 주문한 품목</button>}
               <button type="button" aria-pressed={activeMode==="all"} onClick={()=>{setMode("all");setSearch("");}}>전체 상품</button>
-            </div><label><span className="sr-only">상품 검색</span><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="상품명 검색" /></label></div>
-            <div className="desk-legend" aria-hidden="true"><span>상품</span><span>단가</span><span>수량</span></div>
+            </div><label><Search size={17} aria-hidden="true" /><span className="sr-only">상품 검색</span><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="상품명 검색" /></label></div>
+            <div className="desk-legend" aria-hidden="true"><span>상품명 · 단위</span><span>단가</span><span>수량 (EA)</span><span>품목 금액</span></div>
             {isLoading ? <Skeleton className="h-40 w-full" /> : isError ? <LoadError onRetry={()=>refetch()} title="상품 목록을 불러오지 못했습니다." /> : !grouped.length ? <p className="desk-note" role="status">표시할 상품이 없습니다.</p> :
               grouped.map(group=><section key={group.key} className="desk-group" aria-label={group.label}>
                 {activeMode==="all" && grouped.length>1 && <h2>{group.groupLabel ? group.groupLabel+" · " : ""}{group.label}</h2>}
                 <ul>{group.items.map(p=><ProductRow key={p.id} product={p} qty={qtyMap[p.id] ?? 0} onQtyChange={q=>setQty(p.id,q)} onToggleFavorite={()=>toggleFavorite(p)} />)}</ul>
               </section>)}
-            <p className="desk-note">단가는 부가세 별도입니다. 평일 12시 이전 주문은 택배 당일 출고 대상이며 주문량에 따라 지연될 수 있습니다.</p>
-            <div className="desk-support"><Link href="/visit-setup">커피 세팅 문의</Link><button type="button" onClick={()=>document.getElementById("espresso-section")?.scrollIntoView({behavior:"smooth"})}>니트커피 레시피</button></div>
+            <p className="desk-note">단가와 품목 금액은 부가세 별도입니다. 평일 12시 이전 주문은 택배 당일 출고 대상이며 주문량에 따라 지연될 수 있습니다.</p>
+            <div className="desk-support"><KakaoChannelButton /><Link href="/visit-setup">커피 세팅 문의</Link><button type="button" onClick={()=>document.getElementById("espresso-section")?.scrollIntoView({behavior:"smooth"})}>니트커피 레시피</button></div>
           </section>
           <aside className={`desk-ledger ${!selected.length&&!cartItems.length ? "desk-ledger-idle" : ""}`} aria-label="발주 요약">
             <div className="desk-ledger-head"><h2 lang="en">Order Summary</h2></div>
             <div className="desk-draft-lines">{selected.length ? selected.map(p=><div key={p.id}><span>{p.name}</span><b>{qtyMap[p.id]} EA</b></div>) : !cartItems.length && <p>상품 수량을 입력하면 여기에 담깁니다.</p>}
               {cartItems.length > 0 && <p>기존 장바구니 금액을 포함합니다.</p>}</div>
             <dl className="desk-totals"><div><dt>공급가</dt><dd>{won(summarySupply)}</dd></div><div><dt>부가세</dt><dd>{won(summaryVat)}</dd></div></dl>
-            <div className="desk-total"><span>예상 합계 <small>부가세 포함</small></span><strong data-testid="text-total">{won(summaryTotal)}</strong>
-              <p data-testid="text-bean-progress">{beanProgress.total ? `원두 ${beanProgress.total}kg${beanProgress.total < 5 ? " · 최소 주문 5kg" : ""}` : "원두 최소 주문 5kg"}</p></div>
-            <Button disabled={(!selected.length&&!cartItems.length)||isError||isLoading||isFetching} onClick={addAllToCart} data-testid="button-add-all-to-cart">발주 확인</Button>
+            <div className="desk-total" aria-live="polite" aria-atomic="true">
+              <p data-testid="text-bean-progress">
+                {beanProgress.total === 0 ? "원두 최소 주문 5kg" : <>
+                  <b>원두 {beanTotal}kg</b>
+                  {existingBeanQty > 0 && <small>오늘 접수분 포함</small>}
+                  {kgRemaining > 0
+                    ? <span className="knit-attention">{kgRemaining}kg 더 필요</span>
+                    : <span>최소 수량 충족</span>}
+                </>}
+              </p>
+              {beanProgress.total > 0 && <div className="desk-progress" aria-hidden="true">
+                {[1, 2, 3, 4, 5].map(n => <i key={n} data-met={beanTotal >= n} />)}
+              </div>}
+              <div className="desk-grand">
+                <span>예상 합계 <small>부가세 포함</small></span>
+                <strong data-testid="text-total">{won(summaryTotal)}</strong>
+              </div>
+            </div>
+            <Button disabled={(!selected.length&&!cartItems.length)||isError||isLoading||isFetching} onClick={addAllToCart} data-testid="button-add-all-to-cart">발주 확인<ArrowRight aria-hidden="true" /></Button>
           </aside>
         </div>
 
@@ -368,8 +387,8 @@ function StarButton({
       data-testid={`button-favorite-${productId}`}
       className={`shrink-0 rounded p-0.5 transition-colors ${
         isFavorite
-          ? "text-amber-400 hover:text-amber-500"
-          : "text-muted-foreground/40 hover:text-amber-400"
+          ? "text-foreground"
+          : "text-muted-foreground hover:text-foreground"
       }`}
     >
       <Star className={`h-4 w-4 ${isFavorite ? "fill-current" : ""}`} />
@@ -404,7 +423,7 @@ function ProductRow({
       data-testid={`row-product-${product.id}`}
     >
       {/* 상단: 상품명 / 가격 / 수량 (한 줄, 반응형 공통) */}
-      <div className="product-line flex items-center gap-3">
+      <div className="desk-row">
         <StarButton productId={product.id} isFavorite={isFavorite} onToggle={onToggleFavorite} />
         <div className="min-w-0 flex-1">
           {soldOut && (
@@ -420,23 +439,26 @@ function ProductRow({
           </Link>
         </div>
         <div className="shrink-0 text-right" data-testid={`text-price-${product.id}`}>
-          <div className="font-ui text-sm tabular text-foreground">{won(unitPrice)}</div>
+          <div className="font-ui text-sm tabular text-foreground"><span className="desk-mobile-label">단가 </span>{won(unitPrice)}</div>
           {hasCustomPrice && (
-            <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-teal-600">전용가</div>
+            <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">전용가</div>
           )}
           {/* 상품별 최소 주문 수량 — 장바구니에서야 알게 되지 않도록 여기서 미리 표시 */}
           {(product as any).minOrderQty > 0 && (
             <div className="text-[9px] text-muted-foreground">최소 {(product as any).minOrderQty} EA</div>
           )}
         </div>
-        <div className="shrink-0">
+        <div className="desk-quantity" data-chosen={qty > 0}>
           <QtyControl productId={product.id} qty={qty} soldOut={soldOut} onQtyChange={onQtyChange} compact />
+        </div>
+        <div className="desk-amount" data-chosen={qty > 0}>
+          {qty > 0 ? <><span className="desk-mobile-label">금액 </span>{won(unitPrice * qty)}</> : "–"}
         </div>
       </div>
 
       {/* Coffee Information — 접이식 */}
       {hasInfo && (
-        <div className="mt-2 pl-7">
+        <div className="desk-info">
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
@@ -526,10 +548,10 @@ function QtyControl({
   }
 
   return (
-    <div className="qty-control flex items-center border border-border">
+    <div className="qty-control flex items-center">
       <button
         type="button"
-        disabled={soldOut}
+        disabled={soldOut || (qty === 0 && !draft)}
         onClick={() => onQtyChange(qty - 1)}
         className="px-2 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40"
         aria-label="수량 감소"
@@ -543,6 +565,7 @@ function QtyControl({
         pattern="[0-9]*"
         disabled={soldOut}
         value={display}
+        placeholder="0"
         onChange={(e) => {
           const v = e.target.value.replace(/[^0-9]/g, "");
           setDraft(v);
@@ -562,7 +585,6 @@ function QtyControl({
         className={`${compact ? "w-9" : "w-11"} border-x border-border bg-transparent py-1.5 text-center font-ui text-sm tabular text-foreground outline-none focus:bg-muted/40 disabled:opacity-40`}
         data-testid={`input-qty-${productId}`}
       />
-      <span className="ea-unit">EA</span>
       <button
         type="button"
         disabled={soldOut}

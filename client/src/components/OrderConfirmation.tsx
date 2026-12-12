@@ -23,7 +23,7 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
             <h3 className="text-[18px] font-medium">{i.name}</h3>
             <p className="mt-2 text-xs text-muted-foreground">단가 {won(i.unitPrice)} · 공급가 {won(i.amount)}</p>
           </div>
-          <span className="shrink-0 font-ui text-[21px] font-medium tabular-nums">{i.qty} EA</span>
+          <span className="knit-qty shrink-0 font-ui text-[21px] font-medium tabular-nums">{i.qty} EA</span>
         </div>)}
         <div className="flex justify-between pt-4 text-sm"><span>이번 주문 수량</span><span>{quote.items.reduce((s,i)=>s+i.qty,0)} EA</span></div>
       </Card>
@@ -45,7 +45,7 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
     </div>
     <div><Card className="space-y-5 p-5 lg:sticky lg:top-24">
       <h2 className="font-display text-lg font-semibold">주문 요약</h2>
-      {quote.mergeOrderNo && <div className="space-y-3 border border-[#ded8cc] bg-[#f5f1e9] p-4 text-sm text-[#39352b]">
+      {quote.mergeOrderNo && <div className="space-y-3 border border-border p-4 text-sm text-foreground">
         <p><strong>{quote.mergeOrderNo}</strong>에 추가됩니다. 새 주문을 따로 만들지 않습니다.</p>
         {merge && <p className="font-semibold tabular-nums">
           {merge.previousBeanQty > 0 || merge.addedBeanQty > 0

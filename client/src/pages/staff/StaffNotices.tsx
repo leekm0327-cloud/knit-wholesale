@@ -70,7 +70,7 @@ export default function StaffNotices() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     {a.pinned === 1 && <Pin className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--s-muted)" }} />}
-                    {a.important === 1 && <AlertCircle className="h-3.5 w-3.5 shrink-0" style={{ color: "#a2483f" }} />}
+                    {a.important === 1 && <AlertCircle className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--knit-alert, #b04626)" }} />}
                     <span className={`truncate text-[14px] ${a.read ? "font-medium" : "font-semibold"}`}>{a.title}</span>
                     {!a.read && (
                       <span

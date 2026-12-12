@@ -74,13 +74,15 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
       {available.length===0&&<p>현재 주문 가능한 원두가 없습니다.</p>}
       {available.map(p=><div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center py-2 border-b border-[var(--s-hair)]">
         <label htmlFor={`bean-order-qty-${p.id}`}>{p.name}{p.minQty>1&&<small className="block">최소 {p.minQty}개</small>}</label>
-        <div className="staff-qty-controls flex items-center gap-1">
+        <div className="staff-qty-controls flex items-center gap-1" data-chosen={Number(amounts[p.id]) > 0}>
           <button className="s-pill line !px-0 w-11 h-11" type="button" aria-label={p.name+' 수량 줄이기'} onClick={()=>adjust(p.id,-1)} disabled={busy||review||awaitingRetry||!(Number(amounts[p.id])>0)}>−</button>
           <input id={`bean-order-qty-${p.id}`} className="s-input !px-1 !w-[50px] min-w-0 h-11 text-center" type="number" min={0} max={1000} step={1} inputMode="numeric" aria-label={p.name+' 수량'} placeholder="0" value={amounts[p.id]??''} disabled={busy||review||awaitingRetry} onChange={e=>{const value=e.target.value;setAmounts(old=>({...old,[p.id]:value}));}}/>
           <button className="s-pill line !px-0 w-11 h-11" type="button" aria-label={p.name+' 수량 늘리기'} onClick={()=>adjust(p.id,1)} disabled={busy||review||awaitingRetry||Number(amounts[p.id])>=1000}>+</button>
         </div>
       </div>)}
-      <div className="flex flex-wrap items-center justify-between gap-2 my-3 staff-order-totals" aria-live="polite"><span>합계 <strong className="staff-total-number">{Number.isFinite(qty)?qty:0}개</strong></span><small>{qty>=5&&valid?'주문 가능':'합계 5개와 품목별 최소 수량을 확인해 주세요.'}</small></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 my-3 staff-order-totals" aria-live="polite"><span>합계 <strong className="staff-total-number">{Number.isFinite(qty)?qty:0}개</strong></span><small className={qty > 0 && (qty < 5 || !valid) ? "knit-attention" : undefined}>
+        {qty >= 5 && valid ? "주문 가능" : qty > 0 && qty < 5 && valid ? (5 - qty) + "개 더 필요" : "합계 5개와 품목별 최소 수량을 확인해 주세요."}
+      </small></div>
       {error&&<p role="alert" className="text-sm my-2">{error}</p>}
       {notice&&<p role="status" className="text-sm my-2">{notice}</p>}
       {review ? <section aria-labelledby="staff-bean-review" className="mb-3 rounded-xl border p-3">
