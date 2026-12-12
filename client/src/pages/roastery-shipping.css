@@ -205,3 +205,87 @@ body[data-knit-surface=admin] .ship-management [data-review] .ship-status {color
   .ship-management .ship-inline button {grid-column:1/-1}
   .ship-management .ship-view-links {gap:0 12px;font-size:13px}
 }
+
+/* Dispatch can also be opened independently by a roastery account. */
+@media screen {
+  .roastery:is(.ship-partner,.ship-management) {
+    --queue-ink:var(--knit-ink,#151515);
+    --queue-muted:var(--knit-muted,#606060);
+    --queue-action:var(--knit-action,#185b45);
+    --queue-alert:var(--knit-alert,#b04626);
+    --queue-rule:var(--knit-rule,#dedede);
+    color:var(--queue-ink);font:inherit;font-size:14px;font-variant-numeric:tabular-nums;
+    background:#fff;letter-spacing:-.012em
+  }
+  .roastery .ship-day[hidden],.roastery .ship-order[hidden] {display:none}
+  .roastery .ship-heading {align-items:start}
+  .roastery .ship-heading h1 {word-break:keep-all;line-height:1.25;margin:6px 0}
+  .roastery .ship-heading>button {white-space:nowrap;min-height:44px;border:0;padding:0;font-size:13px;text-decoration:underline;text-underline-offset:4px}
+  .roastery .ship-heading .ship-kicker {font-size:11px;letter-spacing:.09em;color:var(--queue-muted)}
+  .roastery .ship-admin-tools {font-size:13px;color:var(--queue-muted)}
+  .ship-admin-tools>summary {line-height:24px;min-height:44px;padding:10px 0;cursor:pointer;width:fit-content}
+  .ship-admin-tools a {display:inline-block;min-height:40px;padding-block:8px;text-decoration:underline;text-underline-offset:4px}
+  .roastery .ship-queues {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 16px;
+    border-block:1px solid var(--queue-rule);margin-top:22px}
+  .ship-partner .ship-queues {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .roastery .ship-queues button {display:flex;flex-direction:column;align-items:start;gap:5px;line-height:1.4;
+    border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--queue-muted);
+    padding:13px 0;font-size:14px;word-break:keep-all}
+  .roastery .ship-queues span {font-weight:600;line-height:1.2;font-size:24px;color:var(--queue-ink)}
+  .roastery .ship-queues button[aria-pressed=true] {font-weight:650;color:var(--queue-action);border-color:currentColor}
+  .roastery .ship-queues [aria-pressed=true] span {color:var(--queue-action)}
+  .roastery .ship-queues [data-attention=true] span {color:var(--queue-alert)}
+  .roastery .ship-toolbar .ship-view-select {display:none}
+  .roastery .ship-toolbar {flex-wrap:wrap;gap:10px 18px;align-items:end;margin:18px 0 0}
+  .roastery .ship-toolbar label:first-child {flex:1 1 260px;max-width:480px}
+  .roastery .ship-toolbar-actions {display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-width:0}
+  .roastery .ship-toolbar input[type=search] {padding-inline:0;border-width:0 0 1px;height:44px;font-size:15px}
+  .roastery .ship-queue-count {margin:14px 0;color:var(--queue-muted);font-size:14px}
+  .roastery .ship-editor-head {display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .roastery .ship-editor-head h2 {margin:0}
+  .roastery .ship-editor-head button {font-size:13px;border:0;text-decoration:underline;text-underline-offset:4px}
+  .ship-partner .ship-day {gap:0 26px}
+  .ship-partner .ship-day>h2 {font-size:15px;color:var(--queue-ink);border-bottom:1px solid currentColor;margin-top:18px;padding-block:12px}
+  .ship-partner .ship-day>h2::after {display:none}
+  .ship-partner .ship-day small {color:var(--queue-muted)}
+  .ship-partner .ship-order {border:0;border-bottom:1px solid var(--queue-rule);border-radius:0;padding:20px 0}
+  .ship-partner.roastery :is(button,input,select) {background:transparent;border-radius:0;min-height:44px;border-color:#999;color:var(--queue-ink)}
+  .ship-partner.roastery .ship-queues button {border-color:transparent;color:var(--queue-muted)}
+  .ship-partner.roastery .ship-queues button[aria-pressed=true] {border-color:currentColor;color:var(--queue-action)}
+  .ship-partner.roastery :is(.ship-primary,.ship-inline>button) {border-color:currentColor;color:var(--queue-action);font-weight:630}
+  .ship-partner.roastery :is(.ship-panel,.dispatch-form,.ship-detail-body) {background:transparent;border:0;border-top:1px solid var(--queue-rule);border-radius:0;padding:16px 0}
+  .ship-partner.roastery :is(.ship-muted,.ship-store p,.ship-brief-title,.ship-brief small,.ship-heading p) {color:var(--queue-muted)}
+  .ship-partner.roastery .ship-status {background:transparent;padding:0;color:var(--queue-action);font-size:13px;font-weight:620}
+  .ship-partner.roastery :is(.ship-error,.ship-warning) {background:transparent;color:var(--queue-alert);border-radius:0}
+  .ship-partner.roastery .ship-notice {background:none;color:var(--queue-action);border-radius:0;border:1px solid currentColor}
+  .roastery .dispatch-inline fieldset,.roastery .dispatch-form fieldset {min-width:0;width:100%}
+  .dispatch-progress,.dispatch-index {color:var(--knit-muted,#606060);font-size:13px;line-height:1.5}
+  .dispatch-progress {margin-block:6px 10px}
+  .dispatch-progress strong {color:var(--knit-alert,#b04626)}
+  .dispatch-index {grid-column:1/-1;align-self:center}
+  .dispatch-saved-numbers p {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .roastery .dispatch-parcels:has(.dispatch-index) {grid-template-columns:minmax(0,1fr)}
+  .roastery .dispatch-parcels:has(.dispatch-index) select {max-width:180px}
+  .roastery :is(.ship-order,.ship-panel,.ship-fields,.ship-draft,.dispatch-box,.ship-detail-body)>* {min-width:0}
+  .roastery :is(.ship-toolbar,.ship-queues,.ship-day,.ship-panel) button:focus-visible {outline:2px solid var(--queue-action);outline-offset:2px}
+}
+@media screen and (max-width:720px) {
+  .roastery:is(.ship-management,.ship-partner) {padding:18px 16px 60px}
+  .roastery .ship-heading h1 {font-size:21px}
+  .roastery .ship-queues {grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px;margin-top:16px}
+  .roastery .ship-queues button {font-size:13px;padding:10px 0;gap:4px}
+  .roastery .ship-queues span {font-size:20px}
+  .roastery .ship-toolbar label:first-child {flex-basis:100%;max-width:none}
+  .roastery .ship-toolbar-actions button {font-size:13px;padding:7px 10px}
+  .roastery .ship-toolbar input[type=search],.roastery .dispatch-box input {font-size:16px}
+  .roastery .ship-toolbar input[type=search]::placeholder {font-size:14px}
+  .roastery .ship-queue-count {margin-bottom:0}
+  .roastery .ship-view-links {gap:0 12px;flex-wrap:wrap;font-size:13px;margin-bottom:0}
+  .roastery .ship-panel input[type=file] {font-size:13px;padding:6px 4px}
+  .roastery .ship-inline,.roastery .dispatch-parcels {grid-template-columns:minmax(0,1fr)}
+  .roastery .ship-inline select,.roastery .dispatch-parcels select {max-width:180px}
+}
+@media screen and (forced-colors:active) {
+  .ship-management .ship-queues {display:none}
+  .ship-management .ship-toolbar .ship-view-select {display:flex}
+}

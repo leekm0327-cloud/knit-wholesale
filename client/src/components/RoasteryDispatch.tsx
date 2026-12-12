@@ -25,7 +25,7 @@ export function DispatchHistory({ dispatch }: { dispatch: DispatchSummary }) {
           {new Date(shipment.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
         </time>
         {shipment.dispatchDay&&shipment.dispatchDay!==dispatchDayKst(shipment.createdAt)&&<p>실제 출고일 {shipment.dispatchDay}</p>}
-        {shipment.method === 'parcel' && <div>
+        {shipment.method === 'parcel' && <div className="dispatch-saved-numbers">
           {numbers.map((number, index) => <p key={number}>
             {numbers.length > 1 && `상자 ${index + 1} · `}{carrierNames[shipment.carrier] || shipment.carrier} {number}
           </p>)}
@@ -143,12 +143,17 @@ export default function RoasteryDispatch({ dispatch, disabled, orderNo, initialT
           </label>
         </>}
         {showDispatchDay&&<label>실제 출고일<input type="date" required max={dispatchDayKst()} value={dispatchDay} onChange={e=>setDispatchDay(e.target.value)}/></label>}
+        {method === "parcel" && numbers.length > 1 && <p className="dispatch-progress" aria-live="polite">
+          송장 입력 {numbers.filter(value => value.length >= 8 && value.length <= 30).length} / {numbers.length}상자
+          {new Set(numbers.filter(Boolean)).size < numbers.filter(Boolean).length && <strong className="ship-warning"> · 중복 번호 확인</strong>}
+        </p>}
         {method === 'parcel' && <div className={showCarrier ? "dispatch-parcels" : "dispatch-boxes"}>
           {showCarrier && <select aria-label={`${orderNo} 택배사`} value={carrier} onChange={e => setCarrier(e.target.value)}>
             {Object.entries(carrierNames).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>}
           <div className="dispatch-boxes">
             {numbers.map((number, index) => <div key={index} className="dispatch-box">
+              {numbers.length > 1 && <span className="dispatch-index" aria-hidden="true">{index + 1}번 상자</span>}
               <input ref={input => { inputs.current[index] = input; }} aria-label={`${orderNo} ${index + 1}번 상자 송장번호`}
                 required inputMode="numeric" autoComplete="off" pattern="[0-9]{8,30}" title="송장번호 8~30자리를 입력해 주세요."
                 placeholder={numbers.length === 1 ? '송장번호' : `상자 ${index + 1} 송장번호`} value={number}

@@ -14,6 +14,7 @@ import type { Order } from "@shared/schema";
 import { LayoutDashboard, ShoppingBag, ShoppingCart, Package, Store, Users, Wallet, Settings, Search, Menu, LogOut, Loader2, ExternalLink } from "lucide-react";
 import "./admin-erp.css";
 import "./admin-coverage.css";
+import "@/pages/admin/admin-operations.css";
 
 const menuTerms: Record<string, string> = {
   "/admin/purchases": "매입 공장 원두 OEM",
@@ -21,6 +22,9 @@ const menuTerms: Record<string, string> = {
   "/admin/supplier-balances": "미지급 원장",
   "/admin/supplier-payments": "송금 지급내역",
   "/admin/orders": "송장 택배 배송 출고",
+  "/admin/roastery-shipping/manage": "송장 택배 배송 출고 알림톡 검토 부분출고 배정",
+  "/admin/web-analytics": "방문자 트래픽 유입 페이지뷰 조회수 사이트 통계",
+  "/admin/products": "매장 원두 재고 실측",
   "/admin/staff/supply": "입고 식자재 비품",
   "/admin/staff/logs": "생산 폐기 추출",
   "/admin/staff/attendance": "출근 퇴근",
@@ -54,6 +58,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
  const active = activeAdminItem(location);
  const groupId = location === '/admin' ? 'today' : location.startsWith('/admin/workspace/') ? location.split('/').pop() : active?.group;
  const group = adminModules.find(g=>g.id===groupId);
+ const browseGroups = sections.filter(section => items.some(item => item.group === section.id));
  const matches = items.filter(item => {
    if (searchGroup && item.group !== searchGroup) return false;
    const groupLabel = sections.find(section => section.id === item.group)?.label ?? "";
@@ -178,18 +183,33 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   <main className="min-w-0">{children}</main></div>
   <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
     <DialogContent className="erp-admin erp-search-dialog" aria-describedby={undefined}>
-      <DialogTitle>{searchGroup ? group?.label : "메뉴 검색"}</DialogTitle>
+      <DialogTitle>메뉴 검색</DialogTitle>
+      <div className="ops-sections" role="group" aria-label="업무 범위">
+        <button type="button" aria-pressed={!searchGroup} onClick={() => setSearchGroup("")}>전체</button>
+        {browseGroups.map(section => <button key={section.id} type="button"
+          aria-pressed={searchGroup === section.id} onClick={() => setSearchGroup(section.id)}>
+          {section.label}
+        </button>)}
+      </div>
       <input autoFocus type="search" aria-label="메뉴 이름" placeholder="메뉴 이름 또는 업무 검색" value={search}
-        onChange={e => setSearch(e.target.value)} />
+        onChange={e => setSearch(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing && matches.length === 1) {
+            e.preventDefault();
+            setSearchOpen(false);
+            navigate(matches[0].path);
+          }
+        }} />
       <div className="erp-match-count">
         <span role="status">{matches.length}개 메뉴</span>
         {searchGroup && <button onClick={() => setSearchGroup("")}>전체 업무에서 찾기</button>}
+        {search && <button onClick={() => setSearch("")}>검색 지우기</button>}
       </div>
-      <div className="erp-search-results">
+      <div className="erp-search-results" key={searchGroup + ":" + search}>
         {matches.map(item => (
           <Link key={item.path} href={item.path} aria-current={active?.path === item.path ? "page" : undefined}
             onClick={() => setSearchOpen(false)}>
-            {item.label}<small>{sections.find(g => g.id === item.group)?.label}</small>
+            <span>{item.label}{item.owner && <small className="ops-owner-label">대표 전용</small>}</span><small>{sections.find(g => g.id === item.group)?.label}</small>
           </Link>
         ))}
         {!matches.length && <p>일치하는 메뉴가 없습니다.</p>}

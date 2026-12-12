@@ -18,7 +18,7 @@ type Operations = {today:string;team:{id:number;staffId:number;name:string;start
 const statusName:Record<string,string>={needed:'발주 필요',ordered:'입고 대기',partial:'일부 입고',refund_pending:'환불 대기'};
 
 function QueryState({query,children}:{query:{isError:boolean;isPending:boolean;refetch:()=>unknown};children:React.ReactNode}){return query.isError?<div className="erp-error" role="alert">데이터를 불러오지 못했습니다.<button onClick={()=>query.refetch()}>다시 시도</button></div>:query.isPending?<p className="erp-empty">불러오는 중…</p>:<>{children}</>;}
-function Panel({title,href,children}:{title:string;href?:string;children:React.ReactNode}){return <section className="erp-panel"><div className="erp-panel-head"><h2>{title}</h2>{href&&<Link href={href}>전체 보기 →</Link>}</div>{children}</section>;}
+function Panel({title,href,children,id}:{id?:string;title:string;href?:string;children:React.ReactNode}){return <section className="erp-panel" id={id} tabIndex={id ? -1 : undefined}><div className="erp-panel-head"><h2>{title}</h2>{href&&<Link href={href}>전체 보기 →</Link>}</div>{children}</section>;}
 export default function OperationsHome(){
  const {user}=useAuth();const {toast}=useToast();const enabled=user?.role==='admin';
  const oq=useQuery<Order[]>({queryKey:['/api/admin/orders'],enabled,staleTime:0,refetchOnWindowFocus:true,refetchInterval:30000});
@@ -28,11 +28,21 @@ export default function OperationsHome(){
  useEffect(()=>{const timer=window.setInterval(()=>setToday(kstOrderDate(Date.now())),30000);return()=>clearInterval(timer);},[]);
  const seen=useRef<Set<number>|null>(null);
  useEffect(()=>{if(!oq.data)return;if(seen.current){const fresh=oq.data.filter(o=>!seen.current!.has(o.id));if(fresh.length){toast({title:'신규 주문',description:`${fresh.length}건의 새 주문이 접수되었습니다.`});if(typeof Notification!=='undefined'&&Notification.permission==='granted'){try{new Notification('니트커피 · 신규 주문',{body:`${fresh.length}건의 새 주문이 접수되었습니다.`});}catch{}}}}seen.current=new Set(oq.data.map(o=>o.id));},[oq.data,toast]);
- const scrollToSupply=()=>{const target=document.getElementById("operations-supply");target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});};
+ const [supplyFilter, setSupplyFilter] = useState("all");
+ const [orderFilter, setOrderFilter] = useState("all");
+ const jump = (id:string) => {
+   const target = document.getElementById("operations-" + id);
+   target?.scrollIntoView({block:"start"});
+   target?.focus({preventScroll:true});
+ };
+ const scrollToSupply = () => { setSupplyFilter("receipts"); jump("supply"); };
  const orders=[...(oq.data||[])].sort((a,b)=>b.createdAt-a.createdAt);
  const pending=orders.filter(o=>o.status==='pending');
  const data=ops.data;
  const receipts=data?.supply.filter(s=>s.status==='ordered'||s.status==='partial')||[];
+ const visibleSupply = supplyFilter === "receipts" ? receipts :
+   (data?.supply ?? []).filter(row => supplyFilter === "all" || row.status === supplyFilter);
+ const recent = (orderFilter === "pending" ? pending : orders).slice(0,6);
  const team=data?.today===today?data.team:[];
  const {label: shiftLabel}=useShiftTypes(true, [], enabled && team.length > 0);
  const todayHref=orderViewHref({...emptyOrderView,range:"received",from:today});
@@ -52,18 +62,45 @@ export default function OperationsHome(){
  <button type="button" onClick={scrollToSupply}><small>입고 대기</small><strong>{count(ops.isError,ops.isPending,receipts.length)}</strong><em>직원 발주 · 일부 입고 포함</em></button>
  <Link href="/admin/staff/schedule"><small>오늘 근무</small><strong>{count(ops.isError,ops.isPending||data?.today!==today,new Set(team.map(t=>t.staffId)).size)}</strong><em>근무표 기준 · 명</em></Link>
  </div>
+ <nav className="ops-jump" aria-label="오늘 화면 바로가기">
+   {[["tasks","할 일"],["orders","주문"],["supply","발주"],["stock","재고"],["team","근무"]].map(([id,label]) =>
+     <button key={id} type="button" onClick={() => jump(id)}>{label}</button>)}
+   <Link href="/admin/roastery-shipping/manage">출고 ↗</Link>
+ </nav>
  <section aria-label="운영 작업함" className="admin-operations-inbox">
  {user&&<TodayTasks key={user.id} userId={user.id} owner={user.adminRole==='owner'}/>}
  <nav className="admin-operations-jumps" aria-label="출고 빠른 확인"><a href="#/admin/roastery-shipping/review">송장 검토 대기 <span aria-hidden="true">↗</span></a><a href="#/admin/roastery-shipping/notice">출고 알림 확인 <span aria-hidden="true">↗</span></a></nav>
  </section>
  <div className="erp-columns"><div>
- <Panel title="최근 주문" href="/admin/orders"><QueryState query={oq}>{orders.length?<div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>거래처 / 주문</th><th className="erp-optional">접수일</th><th>상태</th><th>금액</th></tr></thead><tbody>{orders.slice(0,6).map(o=><tr key={o.id}><td><button onClick={()=>setSelected(o)}>{orderShop(o)||'거래처 정보 없음'}</button><small>{o.orderNo}</small></td><td className="erp-optional">{fmtDate(o.createdAt)}</td><td><span className={'erp-pill '+(o.status==='pending'?'warning':'')}>{adminOrderState(o)}</span></td><td>{won(o.totalAmount)}</td></tr>)}</tbody></table></div>:<p className="erp-empty">등록된 주문이 없습니다.</p>}</QueryState></Panel>
- <section id="operations-supply" tabIndex={-1}><Panel title="직원 발주 진행 현황" href="/admin/staff/supply"><QueryState query={ops}>{data?.supply.length?data.supply.map(s=><div className="erp-task" key={s.id}><div><strong>{s.vendor||'구매처 미입력'} · {s.body}</strong><p>{s.orderDate} 기록{s.expectedDate?` · 입고 예정 ${s.expectedDate}`:''}</p></div><span className="erp-pill">{statusName[s.status]||s.status}</span></div>):<p className="erp-empty">진행 중인 발주가 없습니다.</p>}</QueryState></Panel></section>
+ <Panel id="operations-orders" title="최근 주문" href="/admin/orders">
+   <QueryState query={oq}>
+     <div className="ops-filters" role="group" aria-label="최근 주문 범위">
+       <button type="button" aria-pressed={orderFilter === "all"} onClick={() => setOrderFilter("all")}>전체</button>
+       <button type="button" aria-pressed={orderFilter === "pending"} onClick={() => setOrderFilter("pending")}>확정 대기</button>
+       <small aria-live="polite">최근 {recent.length}건</small>
+     </div>
+     {recent.length?<div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>거래처 / 주문</th><th className="erp-optional">접수일</th><th>상태</th><th>금액</th></tr></thead><tbody>{recent.map(o=><tr key={o.id}><td><button onClick={()=>setSelected(o)}>{orderShop(o)||'거래처 정보 없음'}</button><small>{o.orderNo}</small></td><td className="erp-optional">{fmtDate(o.createdAt)}</td><td><span className={'erp-pill '+(o.status==='pending'?'warning':'')}>{adminOrderState(o)}</span></td><td>{won(o.totalAmount)}</td></tr>)}</tbody></table></div>:<p className="erp-empty">{orderFilter === "pending" ? "확정 대기 중인 주문이 없습니다." : "등록된 주문이 없습니다."}</p>}</QueryState></Panel>
+ <Panel id="operations-supply" title="직원 발주 진행 현황" href="/admin/staff/supply">
+   <QueryState query={ops}>
+     <div className="ops-filters" role="group" aria-label="직원 발주 상태">
+       {[["all","전체"],["needed","발주 필요"],["receipts","입고 대기"],["refund_pending","환불 대기"]].map(([key,label]) =>
+         <button key={key} type="button" aria-pressed={supplyFilter === key} onClick={() => setSupplyFilter(key)}>{label}</button>)}
+     </div>
+     {visibleSupply.length ? visibleSupply.map(row => (
+       <div className="erp-task" key={row.id}>
+         <div><strong>{row.vendor || "구매처 미입력"} · {row.body}</strong>
+           <p>{row.orderDate} 기록{row.expectedDate ? ` · 입고 예정 ${row.expectedDate}` : ""}</p>
+         </div>
+         <span className="erp-pill">{statusName[row.status] || row.status}</span>
+       </div>
+     )) : <p className="erp-empty" role="status">{supplyFilter === "all" ? "진행 중인 발주가 없습니다." : "이 상태의 발주가 없습니다."}</p>}
+   </QueryState>
+ </Panel>
  <Link className="erp-text-link" href="/admin/order-summary">도매 매출 · 거래처별 주문 요약 보기 →</Link>
  </div><aside className="erp-right">
- <Panel title="원두 재고"><QueryState query={ops}><BeanStockList stock={data?.stock ?? []} /></QueryState></Panel>
- <Panel title="오늘 함께 일하는 사람" href="/admin/staff/schedule">
-  <QueryState query={ops}>{team.length ? team.map(t=>(
+ <Panel id="operations-stock" title="원두 재고"><QueryState query={ops}><BeanStockList stock={data?.stock ?? []} /></QueryState></Panel>
+ <Panel id="operations-team" title="오늘 함께 일하는 사람" href="/admin/staff/schedule">
+  <QueryState query={ops}>{data?.today !== today ? <p className="erp-empty" role="status">오늘 근무표를 확인 중입니다.</p> : team.length ? team.map(t=>(
    <div className="erp-worker" key={t.id}>
     <div className="min-w-0">
      <strong>{t.name}</strong>

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fmtDate } from "@/lib/format";
 import "./admin-management.css";
@@ -13,23 +14,39 @@ export type BeanStock = {
 
 const kg = (grams: number) => (grams / 1000).toLocaleString("ko-KR", { maximumFractionDigits: 3 }) + " kg";
 
+function isLow(row: BeanStock) {
+  return row.grams !== null && row.minimumGrams !== null && row.grams <= row.minimumGrams;
+}
+
 export function BeanStockList({ stock }: { stock: BeanStock[] }) {
+  const [filter, setFilter] = useState<"all" | "low" | "unknown">("all");
+  const lowRows = stock.filter(isLow);
+  const unknown = stock.filter(row => row.grams === null);
+  const visible = filter === "all" ? stock : filter === "low" ? lowRows : unknown;
   if (!stock.length) return <p className="erp-empty">직원 화면에서 관리할 원두를 추가하면 표시됩니다.</p>;
   return (
+    <>
+    <div className="ops-filters ops-stock" role="group" aria-label="재고 상태">
+      <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>전체 {stock.length}</button>
+      <button type="button" aria-pressed={filter === "low"} onClick={() => setFilter("low")}>기준 이하 {lowRows.length}</button>
+      <button type="button" aria-pressed={filter === "unknown"} onClick={() => setFilter("unknown")}>미입력 {unknown.length}</button>
+    </div>
+    {!visible.length && <p role="status" className="erp-empty">해당하는 원두가 없습니다.</p>}
     <ul className="bean-stock-list">
-      {stock.map(({ productId, name, grams, minimumGrams, updatedAt, updatedBy }) => {
+      {visible.map(({ productId, name, grams, minimumGrams, updatedAt, updatedBy }) => {
         const low = grams !== null && minimumGrams !== null && grams <= minimumGrams;
         return (
           <li key={productId} className="bean-level" data-attention={low}>
             <div><strong>{name}</strong><strong>{grams === null ? "미입력" : kg(grams)}</strong></div>
             <p>{minimumGrams === null ? "기준 미설정" : `기준 ${kg(minimumGrams)}`}
-              {low && <span>기준 재고 이하</span>}
+              {low && <span>기준 재고 이하{minimumGrams > grams ? ` · ${kg(minimumGrams - grams)} 부족` : " · 기준과 같음"}</span>}
             </p>
             {updatedAt !== null && <p>{fmtDate(updatedAt)}{updatedBy && ` · ${updatedBy}`}</p>}
           </li>
         );
       })}
     </ul>
+    </>
   );
 }
 

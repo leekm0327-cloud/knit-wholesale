@@ -6,6 +6,24 @@ import { useAuth } from '@/lib/auth';
 import "./admin-finance.css";
 
 const sections: Record<string, { title: string; paths: string[] }[]> = {
+ online: [
+  { title: "채널별 주문", paths: ["smartstore-orders", "cafe24-orders"] },
+  { title: "리뷰와 방문", paths: ["review-alerts", "web-analytics"] },
+ ],
+ purchase: [
+  { title: "발주와 출고", paths: ["purchases", "roastery-shipping/manage"] },
+  { title: "공급처와 매장", paths: ["suppliers", "staff/supply"] },
+ ],
+ store: [
+  { title: "오늘의 운영", paths: ["operations-calendar", "staff/handover", "staff/logs"] },
+  { title: "메뉴와 품질", paths: ["manuals", "espresso", "dessert-items"] },
+  { title: "매출과 성과", paths: ["store-performance", "pos-sales", "store-sales"] },
+  { title: "고객 안내", paths: ["news", "popup-notices"] },
+ ],
+ people: [
+  { title: "근무 관리", paths: ["staff/schedule", "staff/attendance", "staff/leave"] },
+  { title: "계정과 공지", paths: ["staff", "staff/notices"] },
+ ],
  sales: [
   { title: "상담과 방문", paths: ["inquiries", "visit-setups", "chat", "board"] },
   { title: "거래처 관리", paths: ["customers", "customer-activity"] },

@@ -15,7 +15,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { Users, Eye, Globe, ArrowUpRight, AlertCircle } from "lucide-react";
+import { Globe, ArrowUpRight, AlertCircle } from "lucide-react";
 
 type Analytics = {
   configured: boolean;
@@ -33,22 +33,30 @@ export default function AdminWebAnalytics() {
   const { user } = useAuth();
   const isOwner = (user as any)?.adminRole === "owner";
   const [days, setDays] = useState(7);
-  const { data, isLoading } = useQuery<Analytics>({
+  const [metric, setMetric] = useState<"visits" | "pageviews">("visits");
+  const { data, isLoading, isError, refetch, isFetching } = useQuery<Analytics>({
     queryKey: ["/api/admin/web-analytics", days],
+    enabled: user?.role === "admin" && isOwner,
     queryFn: async () => (await apiRequest("GET", `/api/admin/web-analytics?days=${days}`)).json(),
     refetchInterval: 5 * 60 * 1000,
   });
 
   const chartData = (data?.daily ?? []).map((d) => ({
     label: d.date.slice(5).replace("-", "."),
+    date: d.date,
     visits: d.visits,
+    pageviews: d.pageviews,
   }));
 
+  const metricLabel = metric === "visits" ? "방문" : "페이지 조회";
+  const totals = data?.totals;
+  const depth = totals && totals.visits > 0 && Number.isFinite(totals.pageviews)
+    ? (totals.pageviews / totals.visits).toLocaleString("ko-KR", {maximumFractionDigits: 2}) : "—";
   if (!isOwner) {
     return (
       <AdminLayout>
         <div className="mx-auto max-w-4xl px-4 py-16 text-center">
-          <p className="text-sm text-muted-foreground">사장님(Owner) 전용 메뉴입니다.</p>
+          <p className="text-sm text-muted-foreground">대표 전용 메뉴입니다.</p>
         </div>
       </AdminLayout>
     );
@@ -56,15 +64,14 @@ export default function AdminWebAnalytics() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl px-5 py-8 sm:px-8">
+      <div className="erp-page ops-analytics">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <div className="eyebrow">Web Analytics</div>
-            <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-foreground">방문자 통계</h1>
-            <AdminFold id="AdminWebAnalytics.tsx-intro-0"><p className="mt-1 text-sm text-muted-foreground">Cloudflare Web Analytics 기준 · 익명 집계</p></AdminFold>
+            <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-foreground">사이트 방문 통계</h1>
+            <AdminFold id="AdminWebAnalytics.tsx-intro-0"><p className="mt-1 text-sm text-muted-foreground">Cloudflare Web Analytics 익명 집계입니다. 한 사람이 여러 번 방문할 수 있으며, 방문당 조회는 전체 페이지 조회 수를 방문 횟수로 나눈 값입니다.</p></AdminFold>
           </div>
           {/* 기간 토글 */}
-          <div className="flex gap-1 rounded-lg border border-border p-1">
+          <div className="ops-filters" role="group" aria-label="조회 기간">
             {[
               { d: 7, label: "최근 7일" },
               { d: 30, label: "최근 30일" },
@@ -73,9 +80,7 @@ export default function AdminWebAnalytics() {
                 key={o.d}
                 onClick={() => setDays(o.d)}
                 data-testid={`range-${o.d}`}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  days === o.d ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
-                }`}
+                aria-pressed={days === o.d}
               >
                 {o.label}
               </button>
@@ -91,36 +96,37 @@ export default function AdminWebAnalytics() {
             </div>
             <Skeleton className="h-64 w-full" />
           </div>
-        ) : data && data.configured === false ? (
+        ) : !isError && data?.configured === false ? (
           <SetupNotice />
-        ) : data?.error ? (
-          <Card className="flex flex-col items-start gap-2 border-destructive/30 bg-destructive/5 p-6">
-            <div className="flex items-center gap-2 text-sm font-semibold text-destructive">
-              <AlertCircle className="h-4 w-4" /> 통계를 불러오지 못했습니다
-            </div>
-            <p className="text-sm text-muted-foreground">{data.error}</p>
-            <p className="text-xs text-muted-foreground">토큰 권한(Account Analytics: Read)이 맞는지 확인해 주세요. 문제가 계속되면 알려주세요.</p>
-          </Card>
+        ) : isError || data?.error || !totals || !Number.isFinite(totals.visits) || !Number.isFinite(totals.pageviews) ? (
+          <div className="ops-failure" role="alert">
+            <AlertCircle size={17} aria-hidden="true" />방문 통계를 불러오지 못했습니다.
+            <button type="button" disabled={isFetching} onClick={() => refetch()}>다시 시도</button>
+          </div>
         ) : (
           <>
-            {/* KPI */}
-            <div className="mb-6 grid grid-cols-2 gap-3">
-              <Kpi icon={Users} label="방문자 (visits)" value={num(data?.totals?.visits)} />
-              <Kpi icon={Eye} label="페이지뷰 (page views)" value={num(data?.totals?.pageviews)} />
-            </div>
+            {data?.range && <p className="ops-period">{data.range.start} – {data.range.end}</p>}
+            <dl className="ops-figures">
+              <div><dt>방문 횟수</dt><dd>{num(totals.visits)}<small>회</small></dd></div>
+              <div><dt>페이지 조회</dt><dd>{num(totals.pageviews)}<small>회</small></dd></div>
+              <div><dt>방문당 조회</dt><dd>{depth}{depth !== "—" && <small>회</small>}</dd></div>
+            </dl>
 
-            {/* 일별 방문 차트 */}
-            <Card className="mb-6 p-5">
-              <h2 className="mb-4 text-sm font-semibold text-foreground">일별 방문자</h2>
+            <section className="ops-trend" aria-label="일별 추이">
+              <div className="ops-trend-head">
+                <h2>일별 추이</h2>
+                <div className="ops-filters" role="group" aria-label="차트 지표">
+                  <button type="button" onClick={() => setMetric("visits")} aria-pressed={metric === "visits"}>방문 횟수</button>
+                  <button type="button" onClick={() => setMetric("pageviews")} aria-pressed={metric === "pageviews"}>페이지 조회</button>
+                </div>
+              </div>
               {chartData.length === 0 ? (
                 <div className="flex h-56 items-center justify-center text-center text-sm text-muted-foreground">
-                  아직 집계된 방문 데이터가 없습니다.
-                  <br />
-                  방문이 발생하면 몇 분 내로 표시됩니다.
+                  이 기간에는 일별 방문 기록이 없습니다.
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height={240}>
-                  <BarChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                  <BarChart data={chartData} margin={{ top: 8, right: 8, left: -4, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
@@ -129,17 +135,26 @@ export default function AdminWebAnalytics() {
                       contentStyle={{
                         background: "hsl(var(--popover))",
                         border: "1px solid hsl(var(--border))",
-                        borderRadius: 8,
+                        borderRadius: 0,
                         fontSize: 12,
                         color: "hsl(var(--popover-foreground))",
                       }}
-                      formatter={(v: number) => [`${num(v)}명`, "방문자"]}
+                      formatter={(v: number) => [`${num(v)}회`, metricLabel]}
                     />
-                    <Bar dataKey="visits" fill="hsl(var(--foreground))" radius={[3, 3, 0, 0]} maxBarSize={40} />
+                    <Bar dataKey={metric} fill="var(--knit-action)" maxBarSize={38} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
-            </Card>
+              {chartData.length > 0 && <details className="ops-daily">
+                <summary>날짜별 수치 보기</summary>
+                <table>
+                  <thead><tr><th scope="col">날짜</th><th scope="col">방문 횟수</th><th scope="col">페이지 조회</th></tr></thead>
+                  <tbody>{chartData.map(row => <tr key={row.date}>
+                    <th scope="row">{row.date}</th><td>{num(row.visits)}</td><td>{num(row.pageviews)}</td>
+                  </tr>)}</tbody>
+                </table>
+              </details>}
+            </section>
 
             {/* 유입 경로 + 국가 */}
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -150,18 +165,6 @@ export default function AdminWebAnalytics() {
         )}
       </div>
     </AdminLayout>
-  );
-}
-
-function Kpi({ icon: Icon, label, value }: { icon: any; label: string; value: string }) {
-  return (
-    <Card className="p-4">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <Icon className="h-4 w-4" />
-        <span className="text-xs">{label}</span>
-      </div>
-      <div className="mt-1.5 font-display text-2xl font-semibold tabular text-foreground">{value}</div>
-    </Card>
   );
 }
 
@@ -180,11 +183,11 @@ function RankCard({ title, icon: Icon, rows, unit }: { title: string; icon: any;
           {rows.map((r, i) => (
             <div key={i} data-testid={`rank-${title}-${i}`}>
               <div className="mb-1 flex items-center justify-between text-sm">
-                <span className="min-w-0 flex-1 truncate text-foreground">{r.name}</span>
+                <span className="min-w-0 flex-1 text-foreground">{r.name}</span>
                 <span className="ml-2 shrink-0 tabular text-muted-foreground">{num(r.count)}{unit}</span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-foreground/70" style={{ width: `${Math.max(4, (r.count / max) * 100)}%` }} />
+              <div className="ops-rank" aria-hidden="true">
+                <div className="h-full" style={{ width: `${(r.count / max) * 100}%` }} />
               </div>
             </div>
           ))}
@@ -196,16 +199,15 @@ function RankCard({ title, icon: Icon, rows, unit }: { title: string; icon: any;
 
 function SetupNotice() {
   return (
-    <Card className="flex flex-col items-start gap-3 border-teal-600/20 bg-teal-50/40 p-6 dark:bg-teal-950/20">
+    <Card className="ops-setup" role="status">
       <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-        <AlertCircle className="h-4 w-4 text-teal-700" /> 연동 준비가 필요합니다
+        <AlertCircle className="h-4 w-4" /> 연동 준비가 필요합니다
       </div>
       <p className="text-sm leading-relaxed text-muted-foreground">
         Cloudflare에서 발급한 <span className="font-semibold text-foreground">읽기 전용 API 토큰</span>을 Railway 환경변수
         <code className="mx-1 rounded bg-muted px-1.5 py-0.5 text-xs">CLOUDFLARE_API_TOKEN</code>에 등록하면
-        이 화면에 방문자 수·페이지뷰·유입 경로가 표시됩니다.
+        이 화면에 방문 횟수·페이지 조회·유입 경로가 표시됩니다.
       </p>
-      <p className="text-xs text-muted-foreground">토큰 발급·등록 방법은 담당(클로드)에게 문의하세요.</p>
     </Card>
   );
 }
