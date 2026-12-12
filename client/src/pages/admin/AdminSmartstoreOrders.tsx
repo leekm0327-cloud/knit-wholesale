@@ -1,25 +1,25 @@
-import {OrderActions} from '@/components/orders/OrderActions';
-import {kstDay,saveCsv} from '@/components/orders/order-tools';
-import {useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
-import {AdminLayout} from '@/components/AdminLayout';
-import {useAuth} from '@/lib/auth';
-import {API_BASE} from '@/lib/queryClient';
-import {Button} from '@/components/ui/button';
-import {Input} from '@/components/ui/input';
-import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
-import {RefreshCw,ChevronLeft,ChevronRight,AlertCircle} from 'lucide-react';
+import { OrderActions } from "@/components/orders/OrderActions";
+import { kstDay, saveCsv } from "@/components/orders/order-tools";
+import { OnlineHeading, OrderRange, OnlineOrders, OnlineError, localTime } from "@/components/orders/OnlineOrderView";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AdminLayout } from "@/components/AdminLayout";
+import { useAuth } from "@/lib/auth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { API_BASE } from "@/lib/queryClient";
 import {smartstoreStatusNames,type SmartstoreConnection,type SmartstoreDetail,type SmartstoreOrder,type SmartstoreRangePage} from '@shared/smartstore';
-function today(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);}
 function time(v:string){return v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'—';}
 function money(v:number|null){return v===null?'금액 확인 필요':new Intl.NumberFormat('ko-KR',{style:'currency',currency:'KRW'}).format(v);}
 async function getJson<T>(path:string):Promise<T>{const r=await fetch(API_BASE+path,{credentials:'include',cache:'no-store'});if(!r.ok){const b=await r.json().catch(()=>null);throw new Error(b?.message||'조회에 실패했습니다.');}return r.json();}
-function ErrorBox({error,retry}:{error:unknown;retry?:()=>void}){return <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900"><div className="flex gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>{error instanceof Error?error.message:String(error)}</span></div>{retry&&<Button type="button" className="mt-3" variant="outline" size="sm" onClick={retry}>다시 조회</Button>}</div>;}
 export default function AdminSmartstoreOrders(){
  const {user}=useAuth();const isAdmin=user?.role==='admin';
- const [start,setStart]=useState(()=>kstDay(-29)),[end,setEnd]=useState(today),[text,setText]=useState(''),[queue,setQueue]=useState('all'),[chosen,setChosen]=useState<string[]>([]),[progress,setProgress]=useState('');
- const [status,setStatus]=useState(''),[number,setNumber]=useState(''),[formError,setFormError]=useState(''),[selected,setSelected]=useState('');
- const [filter,setFilter]=useState(()=>({start:kstDay(-29),end:kstDay(),status:'',page:1}));
+ const [progress, setProgress] = useState("");
+ const [number, setNumber] = useState("");
+ const [formError, setFormError] = useState("");
+ const [selected, setSelected] = useState("");
+ const [filter, setFilter] = useState(() => ({ start: kstDay(-29), end: kstDay() }));
  const connection=useQuery<SmartstoreConnection>({queryKey:['/api/admin/smartstore/status'],queryFn:()=>getJson('/api/admin/smartstore/status'),enabled:isAdmin,retry:false,staleTime:0});
  // Configuration is not represented as a successful live connection. First query verifies it.
  const canQuery=!!connection.data&&connection.data.state!=='not_configured';
@@ -35,40 +35,93 @@ export default function AdminSmartstoreOrders(){
   throw Error('주문이 많아 조회 한도에 도달했습니다. 기간을 줄여서 다시 조회해 주세요.');
  },enabled:isAdmin&&canQuery,retry:false,staleTime:0,gcTime:0});
  const detail=useQuery<SmartstoreDetail>({queryKey:['smartstore-detail',selected],queryFn:()=>getJson('/api/admin/smartstore/orders/'+encodeURIComponent(selected)),enabled:isAdmin&&canQuery&&!!selected,retry:false,staleTime:0,gcTime:0});
- function search(e:React.FormEvent){e.preventDefault();setFormError('');if(!start||!end||start>end||Date.parse(end)-Date.parse(start)>=90*86400000){setFormError('시작일과 종료일을 확인해 주세요. 최대 90일까지 조회할 수 있어요.');return;}setChosen([]);const next={start,end,status,page:1};if(start===filter.start&&end===filter.end)void list.refetch();else setFilter(next);}
- function preset(days:number){const start=kstDay(1-days),end=kstDay();setStart(start);setEnd(end);setChosen([]);setFilter({start,end,status:'',page:1});}
+ function apply(start: string, end: string) {
+   setProgress("");
+   setFormError("");
+   if (start === filter.start && end === filter.end) void list.refetch();
+   else setFilter({ start, end });
+ }
  function inQueue(o:SmartstoreOrder,key:string){if(key==='new')return o.status==='PAYED'&&o.placeStatus==='NOT_YET'&&!o.claimStatus;if(key==='ready')return o.status==='PAYED'&&o.placeStatus==='OK'&&!o.claimStatus;if(key==='shipping')return o.status==='DELIVERING';if(key==='claim')return !!o.claimStatus||['CANCELED','RETURNED','EXCHANGED'].includes(o.status);if(key==='late')return o.status==='PAYED'&&!!o.shippingDueDate&&Date.parse(o.shippingDueDate)<Date.now();return true;}
- const orders=(list.data?.orders||[]).filter(o=>inQueue(o,queue)&&(!status||o.status===status)&&(!text||[o.id,o.orderId,o.buyerName,o.name,o.option].join(' ').toLowerCase().includes(text.toLowerCase())));
- const visible=orders.slice((filter.page-1)*50,filter.page*50);
- const selectedOrders=(list.data?.orders||[]).filter(o=>chosen.includes(o.id));
- function exportOrders(){saveCsv(`스마트스토어-준비목록-${filter.start}-${filter.end}.csv`,[['상품주문번호','주문번호','구매자','상품','옵션','잔여수량','상태','발송기한'],...selectedOrders.map(o=>[o.id,o.orderId,o.buyerName,o.name,o.option,o.remainingQuantity??o.quantity,smartstoreStatusNames[o.status]||o.status,o.shippingDueDate])]);}
+ function exportOrders(selectedOrders: SmartstoreOrder[]){saveCsv(`스마트스토어-준비목록-${filter.start}-${filter.end}.csv`,[['상품주문번호','주문번호','구매자','상품','옵션','잔여수량','상태','발송기한'],...selectedOrders.map(o=>[o.id,o.orderId,o.buyerName,o.name,o.option,o.remainingQuantity??o.quantity,smartstoreStatusNames[o.status]||o.status,o.shippingDueDate])]);}
  function find(e:React.FormEvent){e.preventDefault();if(!/^\d{8,25}$/.test(number.trim())){setFormError('8~25자리 숫자로 된 상품주문번호를 입력해 주세요.');return;}setFormError('');setSelected(number.trim());}
- const verified=!!list.data&&!list.isError;
- return <AdminLayout><div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-7">
-  <div className="flex flex-wrap justify-between gap-3"><div><p className="text-xs text-muted-foreground">온라인 주문 / NAVER</p><h1 className="mt-1 text-2xl font-semibold">스마트스토어 주문</h1><p className="mt-2 text-sm text-muted-foreground">신규 주문 확인부터 포장 준비와 발송까지 관리하세요.</p></div><Button variant="outline" disabled={connection.isFetching||list.isFetching} onClick={()=>{void connection.refetch();if(canQuery)void list.refetch();}}><RefreshCw className="mr-2 h-4 w-4"/>새로고침</Button></div>
-  <nav aria-label="온라인 판매 채널" className="flex gap-2 text-sm"><a className="rounded-md border px-4 py-2" href="#/admin/cafe24-orders">자사몰</a><span aria-current="page" className="rounded-md bg-black px-4 py-2 text-white">스마트스토어</span></nav>
-  {connection.isError?<ErrorBox error={connection.error} retry={()=>void connection.refetch()}/>:<div className="rounded-lg border bg-muted/20 p-4"><p className="font-medium">{verified?'네이버 주문 조회 확인됨':connection.isLoading?'연결 상태 확인 중':connection.data?.state==='connected'?'네이버 연결 확인됨':'네이버 연결 준비'}</p><p className="mt-1 text-sm text-muted-foreground">{verified?'네이버에서 최신 주문 정보를 가져왔습니다.':connection.data?.message}</p><p className="mt-2 text-xs text-muted-foreground">주문 상세에서 발주 확인과 송장 입력 · 발송을 처리할 수 있어요.</p></div>}
-  {connection.data?.state==='not_configured'&&<div className="rounded-lg border bg-white p-5"><h2 className="font-semibold">연결 준비 사항</h2><ol className="mt-3 list-decimal space-y-2 pl-5 text-sm"><li>네이버 커머스API센터에서 내 스토어 애플리케이션 등록</li><li>서버의 고정 발신 IP 등록과 주문 조회 권한 설정</li><li>서버에 앱 ID·시크릿 저장 후 실제 주문 조회 확인</li></ol><p className="mt-4 text-sm text-muted-foreground">아직 네이버에 연결되지 않았습니다. 주문이 없는 상태와는 다릅니다.</p></div>}
-  {canQuery&&<>
-   <div className="flex flex-wrap gap-2">{[1,7,30,90].map(d=><Button key={d} variant="outline" disabled={list.isFetching} onClick={()=>preset(d)}>{d===1?'오늘':`최근 ${d}일`}</Button>)}</div>
-   <form onSubmit={search} className="grid gap-3 rounded-lg border bg-white p-4 sm:grid-cols-3"><label className="text-xs">결제일 시작<Input type="date" className="mt-1" value={start} onInput={e=>setStart(e.currentTarget.value)} onChange={e=>setStart(e.target.value)} required/></label><label className="text-xs">결제일 종료<Input type="date" className="mt-1" value={end} onInput={e=>setEnd(e.currentTarget.value)} onChange={e=>setEnd(e.target.value)} required/></label><Button type="submit" disabled={list.isFetching} className="self-end">기간 조회</Button></form>
-   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">{Object.entries({all:'전체',new:'신규 주문',ready:'발송 대기',shipping:'배송 중',late:'발송 기한 초과',claim:'취소·반품·교환'}).map(([key,label])=><button key={key} aria-pressed={queue===key} className={`rounded-lg border p-3 text-left ${queue===key?'bg-black text-white':'bg-white'}`} onClick={()=>{setQueue(key);setChosen([]);setFilter(f=>({...f,page:1}));}}><span className="text-xs">{label}</span><strong className="mt-1 block text-xl">{list.isFetching||list.isError?'—':(list.data?.orders||[]).filter(o=>inQueue(o,key)).length}</strong></button>)}</div>
-   <div className="flex flex-wrap gap-3"><label className="min-w-0 flex-1 text-xs">불러온 기간 내 검색<Input placeholder="주문번호 · 구매자 · 상품 · 옵션" value={text} onChange={e=>{setText(e.target.value);setFilter(f=>({...f,page:1}));setChosen([]);}}/></label><label className="text-xs">상품주문 상태<select className="block h-10 rounded border bg-white px-3" value={status} onChange={e=>{setStatus(e.target.value);setFilter(f=>({...f,page:1}));setChosen([]);}}><option value="">전체</option>{Object.entries(smartstoreStatusNames).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label></div>
-   <form onSubmit={find} className="flex flex-wrap items-end gap-3"><label className="min-w-0 flex-1 text-xs">상품주문번호로 상세 찾기<Input className="mt-1" inputMode="numeric" placeholder="네이버 상품주문번호" value={number} onChange={e=>setNumber(e.target.value)}/></label><Button variant="outline" type="submit">상세 찾기</Button></form>
-   {formError&&<ErrorBox error={formError}/>}
-   <p className="text-xs text-muted-foreground">선택 기간의 결제일 기준 · 기간 밖 주문과 미결제 주문은 포함되지 않아요. 카운트는 선택 기간 전체 기준입니다.{list.data&&` · 조회 ${time(list.data.fetchedAt)}`}</p>
-   {list.isFetching&&<p role="status" className="text-sm">네이버에서 기간 내 주문을 불러오는 중이에요. {progress}</p>}
-   {list.isError?<ErrorBox error={list.error} retry={()=>void list.refetch()}/>:list.data&&!list.isFetching&&<>
-    {orders.length===0?<div className="rounded-lg border p-10 text-center text-sm">선택한 조건에 해당하는 상품주문이 없습니다.</div>:<div className="space-y-3"><div className="flex flex-wrap items-center gap-3"><Button variant="outline" onClick={()=>setChosen(visible.map(o=>o.id))}>현재 페이지 선택</Button><Button variant="outline" disabled={!chosen.length} onClick={()=>setChosen([])}>선택 해제</Button><Button disabled={!chosen.length} onClick={exportOrders}>선택 {chosen.length}건 준비 목록 다운로드</Button></div>{visible.map(o=><div key={o.id} className="flex items-start gap-2"><input type="checkbox" aria-label={`${o.id} 선택`} className="mt-5 h-4 w-4 shrink-0" checked={chosen.includes(o.id)} onChange={e=>setChosen(ids=>e.target.checked?[...ids,o.id]:ids.filter(id=>id!==o.id))}/><button type="button" key={o.id} onClick={()=>setSelected(o.id)} className="w-full rounded-lg border bg-white p-4 text-left hover:bg-muted/30"><div className="flex flex-wrap justify-between gap-3"><div><p className="break-all font-semibold">{o.id}</p><p className="mt-1 text-xs text-muted-foreground">결제 {time(o.paidAt)} · {o.buyerName||'주문자 정보 없음'}</p></div><div className="text-right"><p className="font-semibold">{money(o.amount)}</p><p className="text-xs">{smartstoreStatusNames[o.status]||o.status||'상태 확인 필요'}</p></div></div><p className="mt-3 break-words text-sm">{o.name} · {o.option} · {o.quantity??'—'}개</p>{o.remainingQuantity!==null&&o.remainingQuantity!==o.quantity&&<p className="mt-1 text-xs text-muted-foreground">잔여 수량 {o.remainingQuantity}개 · 잔여 결제액 {money(o.remainingAmount)}</p>}<span className="mt-3 block text-xs underline">주문·배송 상세 보기</span></button></div>)}</div>}
-    <div className="flex items-center justify-between"><Button variant="outline" disabled={filter.page<=1||list.isFetching} onClick={()=>setFilter(f=>({...f,page:f.page-1}))}><ChevronLeft className="h-4 w-4"/>이전</Button><span className="text-sm">{filter.page}페이지 · 검색 결과 {orders.length}건</span><Button variant="outline" disabled={filter.page*50>=orders.length||list.isFetching} onClick={()=>setFilter(f=>({...f,page:f.page+1}))}>다음<ChevronRight className="h-4 w-4"/></Button></div>
+
+ return <AdminLayout><div className="erp-page online-page">
+   <OnlineHeading channel="Naver" title="스마트스토어 주문" busy={connection.isFetching || list.isFetching}
+     refresh={() => { void connection.refetch(); if (canQuery) void list.refetch(); }} />
+   {connection.isError ? <OnlineError message={connection.error.message} retry={() => void connection.refetch()} />
+     : connection.isLoading ? <p role="status">연결 상태를 확인하고 있습니다.</p>
+     : connection.data?.state === "not_configured" ? (
+       <section className="on-setup">
+         <h2>네이버 주문 조회 연결 필요</h2>
+         <p>{connection.data.message}</p>
+         <ol>
+           <li>네이버 커머스API센터에서 내 스토어 애플리케이션을 등록합니다.</li>
+           <li>고정 발신 IP와 주문 조회 권한을 설정합니다.</li>
+           <li>서버에 앱 ID와 시크릿을 저장한 후 주문 조회를 확인합니다.</li>
+         </ol>
+       </section>
+     ) : (
+       <p className="on-note on-stamp" data-alert={list.isError}>
+         {list.isError ? "네이버 주문 조회 실패" : list.data ? "네이버 조회 " + localTime(list.data.fetchedAt, true) : connection.data?.message}
+       </p>
+     )}
+   {canQuery && <>
+     <OrderRange basis="결제일" applied={filter} busy={list.isFetching}
+       preset={days => apply(kstDay(1 - days), kstDay())} submit={apply}
+       extra={<>
+         <form onSubmit={find} className="on-find">
+           <label>상품주문번호로 상세 찾기
+             <Input inputMode="numeric" placeholder="네이버 상품주문번호" value={number}
+               onChange={e => { setNumber(e.target.value); setFormError(""); }} />
+           </label>
+           <Button variant="outline" type="submit">상세 찾기</Button>
+         </form>
+         {formError && <OnlineError message={formError} />}
+         <p className="on-note">결제일 기준으로 최대 90일까지 조회합니다. 미결제 주문은 제외됩니다.</p>
+       </>} />
+     {list.isFetching && <p className="on-note" role="status">네이버 주문을 불러오는 중입니다. {progress}</p>}
+     {list.isError && <OnlineError message={list.error.message} retry={() => void list.refetch()} />}
+     {list.data && <div hidden={list.isFetching || list.isError}>
+       <OnlineOrders orders={list.data.orders} select={setSelected} download={exportOrders}
+         queues={[
+           { title: "신규 주문", short: "신규", match: o => inQueue(o, "new") },
+           { title: "발송 대기", match: o => inQueue(o, "ready") },
+           { title: "배송 중", match: o => inQueue(o, "shipping") },
+           { title: "발송 기한 초과", short: "기한 초과", match: o => inQueue(o, "late"), alert: true },
+           { title: "취소·반품·교환", short: "취소 등", match: o => inQueue(o, "claim"), alert: true },
+         ]}
+         searchText={o => [o.orderId, o.name, o.option].join(" ")}
+         status={{ labels: smartstoreStatusNames, value: o => o.status }}
+         render={o => <>
+           <span className="on-meta">
+             <strong data-alert={inQueue(o, "claim")} data-action={inQueue(o, "new") || inQueue(o, "ready")}>
+               {inQueue(o, "new") ? "신규 주문" : inQueue(o, "ready") ? "발송 대기" : smartstoreStatusNames[o.status] || o.status || "상태 확인 필요"}
+             </strong>
+             <span>{localTime(o.paidAt)} · {o.buyerName || "주문자 정보 없음"}</span>
+           </span>
+           <span className="on-items">
+             <strong>{o.name || "상품명 확인 필요"} · {o.quantity ?? "—"}개</strong>
+             {o.option && <span>{o.option}</span>}
+             {o.remainingQuantity !== null && o.remainingQuantity !== o.quantity &&
+               <span>잔여 {o.remainingQuantity}개 · 잔여 결제액 {money(o.remainingAmount)}</span>}
+             {o.status === "PAYED" && o.shippingDueDate && (
+               <span data-alert={inQueue(o, "late")}>발송 기한{inQueue(o, "late") && " 초과"} · {localTime(o.shippingDueDate)}</span>
+             )}
+             {o.claimStatus && <span data-alert="true">취소·반품·교환 내역 확인</span>}
+           </span>
+           <span className="on-amount"><strong>{money(o.amount)}</strong>
+             {(inQueue(o, "new") || inQueue(o, "ready")) && <span>{smartstoreStatusNames[o.status]}</span>}
+           </span>
+           <span className="on-id">상품주문 {o.id}</span>
+         </>} />
+     </div>}
    </>}
-  </>}
-  <Dialog open={!!selected} onOpenChange={open=>{if(!open)setSelected('');}}><DialogContent className="max-h-[85dvh] w-[calc(100%-32px)] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle className="break-all pr-5">상품주문 {selected}</DialogTitle><DialogDescription>네이버에 등록된 주문·배송정보입니다.</DialogDescription></DialogHeader>
-   {detail.isFetching&&<p role="status">배송정보를 불러오는 중이에요.</p>}{detail.isError&&<ErrorBox error={detail.error} retry={()=>void detail.refetch()}/>}
-   {detail.data&&!detail.isError&&<div className="space-y-4 text-sm"><div className="rounded-md border p-4"><p className="font-medium">{detail.data.order.name}</p><p>{detail.data.order.option}</p><p className="mt-2">최초 수량 {detail.data.order.quantity??'—'}개 · 최초 결제액 {money(detail.data.order.amount)}</p>{detail.data.order.remainingQuantity!==null&&<p>잔여 수량 {detail.data.order.remainingQuantity}개 · 잔여 결제액 {money(detail.data.order.remainingAmount)}</p>}<p className="mt-2">{smartstoreStatusNames[detail.data.order.status]||detail.data.order.status}</p><p className="mt-2 break-all text-xs text-muted-foreground">주문번호 {detail.data.order.orderId||'—'} · 상품주문번호 {detail.data.order.id}</p>{detail.data.order.shippingDueDate&&<p className="mt-2">발송 기한 {time(detail.data.order.shippingDueDate)}</p>}</div>
-    <div><h3 className="mb-2 font-semibold">배송받는 분</h3><div className="rounded-md bg-muted/30 p-4 leading-7"><p>{detail.data.recipient.name||'수령인 정보 없음'}</p><p>{detail.data.recipient.phones.join(' / ')||'연락처 정보 없음'}</p><p className="break-words">{detail.data.recipient.zipcode&&`(${detail.data.recipient.zipcode}) `}{detail.data.recipient.address||'주소 정보 없음'}</p><p>배송 요청: {detail.data.recipient.message||'없음'}</p></div></div>
-    <div><h3 className="mb-2 font-semibold">배송·송장 정보</h3><div className="rounded-md border p-4 leading-7"><p>택배사 코드: {detail.data.delivery.carrier||'미등록'}</p><p className="break-all">송장번호: {detail.data.delivery.trackingNo||'미등록'}</p><p>배송 상태: {detail.data.delivery.status||'정보 없음'}</p>{detail.data.delivery.sentAt&&<p>발송 {time(detail.data.delivery.sentAt)}</p>}{detail.data.delivery.wrongTracking&&<p className="text-red-700">네이버에서 송장 오류로 표시한 주문입니다.</p>}</div></div>
-    {(detail.data.hasClaims||detail.data.order.claimStatus)&&<p className="rounded-md border border-amber-200 bg-amber-50 p-3">취소·반품·교환 정보가 있는 주문입니다. 상세 처리 내역과 환불 금액은 스마트스토어센터에서 확인해 주세요.</p>}
+  <Dialog open={!!selected} onOpenChange={open=>{if(!open)setSelected('');}}><DialogContent className="on-dialog"><DialogHeader><DialogTitle className="break-all pr-5">상품주문 {selected}</DialogTitle><DialogDescription>네이버에 등록된 주문·배송정보입니다.</DialogDescription></DialogHeader>
+   {detail.isFetching&&<p role="status">배송정보를 불러오는 중이에요.</p>}{detail.isError&&<OnlineError message={detail.error.message} retry={()=>void detail.refetch()}/>}
+   {detail.data&&!detail.isError&&<div className="space-y-4 text-sm"><div className="on-detail-block"><p className="font-medium">{detail.data.order.name}</p><p>{detail.data.order.option}</p><p className="mt-2">최초 수량 {detail.data.order.quantity??'—'}개 · 최초 결제액 {money(detail.data.order.amount)}</p>{detail.data.order.remainingQuantity!==null&&<p>잔여 수량 {detail.data.order.remainingQuantity}개 · 잔여 결제액 {money(detail.data.order.remainingAmount)}</p>}<p className="mt-2">{smartstoreStatusNames[detail.data.order.status]||detail.data.order.status}</p><p className="mt-2 break-all text-xs text-muted-foreground">주문번호 {detail.data.order.orderId||'—'} · 상품주문번호 {detail.data.order.id}</p>{detail.data.order.shippingDueDate&&<p className="mt-2">발송 기한 {time(detail.data.order.shippingDueDate)}</p>}</div>
+    <div><h3 className="mb-2 font-semibold">배송받는 분</h3><div className="on-delivery"><p>{detail.data.recipient.name||'수령인 정보 없음'}</p><p>{detail.data.recipient.phones.join(' / ')||'연락처 정보 없음'}</p><p className="break-words">{detail.data.recipient.zipcode&&`(${detail.data.recipient.zipcode}) `}{detail.data.recipient.address||'주소 정보 없음'}</p><p>배송 요청: {detail.data.recipient.message||'없음'}</p></div></div>
+    <div><h3 className="mb-2 font-semibold">배송·송장 정보</h3><div className="on-delivery"><p>택배사 코드: {detail.data.delivery.carrier||'미등록'}</p><p className="break-all">송장번호: {detail.data.delivery.trackingNo||'미등록'}</p><p>배송 상태: {detail.data.delivery.status||'정보 없음'}</p>{detail.data.delivery.sentAt&&<p>발송 {time(detail.data.delivery.sentAt)}</p>}{detail.data.delivery.wrongTracking&&<p className="text-red-700">네이버에서 송장 오류로 표시한 주문입니다.</p>}</div></div>
+    {(detail.data.hasClaims||detail.data.order.claimStatus)&&<p className="on-error">취소·반품·교환 정보가 있는 주문입니다. 상세 처리 내역과 환불 금액은 스마트스토어센터에서 확인해 주세요.</p>}
     <OrderActions key={selected} channel="smartstore" id={selected} canConfirm={detail.data.order.status==='PAYED'&&detail.data.order.placeStatus==='NOT_YET'&&!detail.data.hasClaims&&!detail.data.order.claimStatus} canDispatch={detail.data.order.status==='PAYED'&&detail.data.order.placeStatus==='OK'&&!detail.data.hasClaims&&!detail.data.order.claimStatus&&!detail.data.delivery.trackingNo} refresh={()=>{void detail.refetch();void list.refetch();}}/>
     <p className="text-xs text-muted-foreground">개인정보 제공 기간이나 가림 처리에 따라 일부 정보가 표시되지 않을 수 있어요. 조회 {time(detail.data.fetchedAt)}</p>
    </div>}
