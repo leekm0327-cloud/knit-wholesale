@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -6,8 +6,7 @@ import { errMsg } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { saveAccount } from "@/lib/savedAccounts";
 import { ArrowDown, ArrowUpRight, Loader2 } from "lucide-react";
-import "./landing.css";
-import "./wholesale-editorial.css";
+import { EntryInput, markInquiryType } from "@/components/PartnerEntry";
 
 // 공개 소개 페이지가 읽는 원두 정보 — /api/public/blends
 // 단가는 내려오지 않고, 상품 관리에서 고치면 이 화면도 함께 바뀐다.
@@ -73,6 +72,20 @@ export default function Login() {
 
   const { data: blends, isLoading: blendsLoading, isError: blendsError, refetch: retryBlends } = useQuery<PublicBlend[]>({ queryKey: ["/api/public/blends"] });
 
+  const [openBlends, setOpenBlends] = useState<number[]>([]);
+  const detailIds = (blends ?? []).filter(b => b.tagline || b.components?.length).map(b => b.id);
+  const allOpen = detailIds.length > 0 && detailIds.every(id => openBlends.includes(id));
+
+  useLayoutEffect(() => {
+    if (addAccount || window.history.state?.partnerLogin) {
+      const panel = document.getElementById("partner-login");
+      panel?.focus({ preventScroll: true });
+      panel?.scrollIntoView({ block: "nearest" });
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, [addAccount]);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting.current) return;
@@ -102,13 +115,10 @@ export default function Login() {
   function markNormalRegistration() {
     try { sessionStorage.removeItem("knit.sampleIntent"); } catch {}
   }
-  function markInquiryType(t: string) {
-    try { sessionStorage.setItem("knit.inquiryType", t); } catch {}
-  }
 
   function goTo(id: string) {
     const section = document.getElementById(id);
-    section?.focus({ preventScroll: true });
+    (id === "partner-login" ? document.getElementById("businessName") : section)?.focus({ preventScroll: true });
     section?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }
 
@@ -117,27 +127,34 @@ export default function Login() {
       <header className="landing-header"><div className="landing-wrap landing-bar">
         <img className="landing-logo" src="/knit-logo-horizontal.svg" alt="니트커피" width="112" height="28" />
         <nav aria-label="도매 사이트 소개">
-          <button type="button" onClick={() => goTo("our-coffee")}>원두</button>
+          <button type="button" onClick={() => goTo("our-coffee")}>원두 비교</button>
           <button type="button" onClick={() => goTo("knit-consulting")}>컨설팅</button>
-          <Link href="/inquiry" onClick={() => markInquiryType("wholesale")}>신규 거래 문의</Link>
+          <button className="entry-jump" type="button" onClick={() => goTo("partner-login")}>로그인</button>
         </nav>
       </div></header>
 
       <main>
         <div className="landing-wrap entry-grid">
           <div className="entry-intro">
-            <p className="public-kicker">WHOLESALE · SEOUL</p>
-            <h1>니트커피 도매</h1>
-            <p className="entry-copy">카페를 위한 스페셜티 원두 납품과 컨설팅.<br className="editorial-desktop" /> 원두 선택부터 매장에 맞는 추출까지 함께합니다.</p>
+            <p className="public-kicker" lang="en">KNIT COFFEE / WHOLESALE</p>
+            <h1>매장에 맞는 원두를<br />먼저 맛보세요</h1>
+            <p className="entry-copy">호주 커피 문화를 지향하는 니트커피입니다.<br />원두 선택부터 매장에서의 첫 추출까지 함께합니다.</p>
+            <dl className="entry-terms">
+              <div><dt>최소 발주량</dt><dd>5kg</dd></div>
+              <div><dt>무료 샘플</dt><dd>최대 2종 <span>· 각 500g</span></dd></div>
+            </dl>
             <div className="public-actions">
-              <button type="button" className="editorial-action" onClick={() => goTo("our-coffee")}>원두 비교하기 <ArrowDown size={16} aria-hidden="true" /></button>
-              <button type="button" className="editorial-action" onClick={() => goTo("sample-terms")}>샘플 조건 보기</button>
+              <Link className="public-btn" href="/register" onClick={markSampleIntent}>무료 샘플 신청 <ArrowUpRight size={16} aria-hidden="true" /></Link>
+              <Link className="public-btn secondary" href="/inquiry" onClick={() => markInquiryType("wholesale")}>원두 납품 문의 <ArrowUpRight size={16} aria-hidden="true" /></Link>
             </div>
-            <p className="entry-note">원두 납품 5kg부터 · 승인된 거래처당 무료 샘플 1회</p>
+            <div className="entry-note">
+              <span>샘플은 사업자 승인을 받은 거래처당 1회 제공됩니다.</span>
+              <button type="button" className="editorial-action" onClick={() => goTo("sample-terms")}>신청 조건 <ArrowDown size={14} aria-hidden="true" /></button>
+            </div>
           </div>
           <section className="login-panel" id="partner-login" tabIndex={-1} aria-labelledby="partner-login-title">
-            <h2 id="partner-login-title">{addAccount ? "거래처 계정 추가" : "기존 거래처"}</h2>
-            <p className="panel-intro">{addAccount ? "개인 기기에서만 사용하세요. 로그인하면 이 브라우저에 계정이 저장됩니다." : "발주, 배송조회, 거래명세서를 확인하세요."}</p>
+            <h2 id="partner-login-title">{addAccount ? "거래처 계정 추가" : "거래처 로그인"}</h2>
+            <p className="panel-intro">{addAccount ? "개인 기기에서만 사용하세요. 로그인하면 이 브라우저에 계정이 저장됩니다." : "발주와 배송 조회, 거래명세서 확인이 가능합니다."}</p>
             {loggedIn && (
               <p className="public-note">현재 <strong>{loggedIn.businessName || loggedIn.email}</strong> 계정으로 로그인되어 있습니다.</p>
             )}
@@ -148,7 +165,7 @@ export default function Login() {
               </div>
               <div className="public-field">
                 <label htmlFor="password">비밀번호</label>
-                <input id="password" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required data-testid="input-password" aria-describedby={loginError ? "login-error" : undefined} />
+                <EntryInput label="비밀번호" id="password" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required data-testid="input-password" aria-describedby={loginError ? "login-error" : undefined} />
               </div>
               {!addAccount && <label className="public-check">
                 <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} data-testid="checkbox-remember-me" />
@@ -170,18 +187,25 @@ export default function Login() {
           <div className="landing-wrap editorial-section">
             <div className="landing-section-title">
               <p className="public-kicker">01 / COFFEE</p>
-              <h2 id="coffee-title">원두</h2>
-              <p>맛과 추천 메뉴로<br className="editorial-desktop" /> 먼저 비교하세요.</p>
+              <h2 id="coffee-title">원두 비교</h2>
+              <p>자주 내리는 메뉴에 어울리는 맛을 찾아보세요.</p>
+              {!blendsError && detailIds.length > 1 && (
+                <button className="editorial-action" type="button" aria-controls="blend-list"
+                  onClick={() => setOpenBlends(allOpen ? [] : detailIds)}>
+                  {allOpen ? "배합 모두 접기" : "배합 모두 보기"}
+                </button>
+              )}
             </div>
             <div className="editorial-body">
             {blendsLoading ? <p className="public-note" role="status">원두 정보를 불러오는 중입니다.</p> : blendsError ? (
               <div className="public-note" role="alert">원두 정보를 불러오지 못했습니다. <button className="public-link" type="button" onClick={() => retryBlends()}>다시 시도</button></div>
             ) : blends?.length ? (
-              <div className="blend-grid">
+              <div id="blend-list" className="blend-grid">
                 <div className="blend-guide" aria-hidden="true"><span>블렌드</span><span>맛</span><span>추천 메뉴</span><span>로스팅</span></div>
                 {blends.map((b) => {
                   const kr = baseName(b.name);
                   const english = BLEND_EN[kr];
+                  const expanded = openBlends.includes(b.id);
                   return (
                     <article className="blend-card" key={b.id}>
                       <div className="blend-line">
@@ -192,11 +216,19 @@ export default function Login() {
                           <div><dt>로스팅</dt><dd>{b.roastLevel || "—"}</dd></div>
                         </dl>
                       </div>
-                      {(b.tagline || b.components?.length > 0) && <details>
-                        <summary aria-label={kr + " 소개와 배합"}>소개와 배합</summary>
-                        {b.tagline && <p>{b.tagline}</p>}
-                        {!!b.components?.length && <ul>{b.components.map((c, j) => <li key={j}>{c.name} <b>{String(c.ratio).replace(/%$/, "")}%</b></li>)}</ul>}
-                      </details>}
+                      {detailIds.includes(b.id) && <>
+                        <button type="button" className="entry-disclosure" aria-label={kr + " 소개와 배합"}
+                          aria-expanded={expanded} aria-controls={`blend-info-${b.id}`}
+                          onClick={() => setOpenBlends(ids => ids.includes(b.id) ? ids.filter(id => id !== b.id) : [...ids, b.id])}>
+                          소개와 배합 <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+                        </button>
+                        <div className="entry-blend-info" id={`blend-info-${b.id}`} hidden={!expanded}>
+                          {b.tagline && <p>{b.tagline}</p>}
+                          {!!b.components?.length && <ul>{b.components.map((c, j) =>
+                            <li key={j}>{c.name} <b>{String(c.ratio).replace(/%$/, "")}%</b></li>
+                          )}</ul>}
+                        </div>
+                      </>}
                     </article>
                   );
                 })}
@@ -206,8 +238,8 @@ export default function Login() {
             <div id="sample-terms" className="sample-band" tabIndex={-1} role="region" aria-labelledby="sample-heading">
               <div>
                 <h3 id="sample-heading">납품 조건과 샘플</h3>
-                <p className="sample-minimum">원두는 5kg부터 주문할 수 있습니다.</p>
-                <p>승인된 거래처당 1회, 블렌드 최대 2종을 각 500g씩 무료로 신청할 수 있습니다. 거래처 가입 후 사업자 승인과 원두 선택이 필요합니다.</p>
+                <p className="sample-minimum">원두는 5kg부터 발주할 수 있습니다.</p>
+                <p>거래처 가입 후 사업자 승인을 받으면 신청 가능한 원두를 최대 2종까지 선택할 수 있습니다. 무료 샘플은 각 500g씩, 거래처당 한 번 제공됩니다.</p>
               </div>
               <div className="sample-actions">
                 <Link href="/register" className="public-btn" onClick={markSampleIntent}>가입하고 샘플 신청</Link>
