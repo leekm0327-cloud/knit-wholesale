@@ -5,7 +5,6 @@ import { PartnerSupport, SupportError } from "@/components/PartnerSupport";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { errMsg, CATEGORY_LABEL, won } from "@/lib/format";
@@ -159,9 +158,9 @@ export default function SampleRequest() {
         {eligError ? (
           <SupportError label="샘플 신청 자격을 확인하지 못했습니다." retry={() => checkEligibility()} busy={checking} />
         ) : eligLoading ? (
-          <Skeleton className="h-40 w-full" />
+          <p role="status" className="py-8 text-sm text-muted-foreground">샘플 신청 자격을 확인하고 있습니다.</p>
         ) : !eligible ? (
-          <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center" data-testid="card-not-eligible">
+          <section className="sample-empty flex flex-col items-center gap-3 py-10 text-center" data-testid="card-not-eligible">
             <PackageCheck className="h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm text-muted-foreground break-keep">
               {eligibility?.reason || "현재 샘플을 신청할 수 없습니다."}
@@ -173,17 +172,17 @@ export default function SampleRequest() {
                 카탈로그로 이동
               </Button>
             )}
-          </Card>
+          </section>
         ) : (
           prodError ? <SupportError label="원두 목록을 불러오지 못했습니다." retry={() => reloadProducts()} busy={reloading} /> :
           <div className="sample-desk">
             <div className="space-y-3">
               {prodLoading ? (
-                <Skeleton className="h-64 w-full" />
+                <p role="status" className="py-8 text-sm text-muted-foreground">신청 가능한 원두를 불러오고 있습니다.</p>
               ) : beans.length === 0 ? (
-                <Card className="py-12 text-center text-sm text-muted-foreground">
+                <p role="status" className="py-12 text-center text-sm text-muted-foreground">
                   신청 가능한 원두가 없습니다.
-                </Card>
+                </p>
               ) : (
                 beans.map((p) => {
                   const on = selected.includes(p.id);
@@ -200,7 +199,7 @@ export default function SampleRequest() {
                         <span aria-hidden="true">{on && <Check size={15} />}</span>
                         <span>
                           <strong>{p.name}</strong>
-                          <small>{CATEGORY_LABEL[p.category] ?? p.category}</small>
+                          <small>{CATEGORY_LABEL[p.category] ?? p.category}{on && " · 선택됨"}</small>
                         </span>
                         <span>500g · 무료</span>
                       </button>

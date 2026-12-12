@@ -1,5 +1,4 @@
 import { PartnerSupport, SupportSearch } from "@/components/PartnerSupport";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
@@ -50,7 +49,7 @@ function Steps({ items }: { items: React.ReactNode[] }) {
     <ol className="mt-4 space-y-3">
       {items.map((it, i) => (
         <li key={i} className="flex gap-3">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-foreground font-ui text-xs font-bold text-background">
+          <span className="flex h-6 w-5 shrink-0 items-center font-ui text-sm font-semibold">
             {i + 1}
           </span>
           <div className="flex-1 leading-relaxed text-foreground/85">{it}</div>
@@ -183,7 +182,7 @@ export default function Help() {
               <H2>4. 원두 발주</H2>
               <Steps items={[
                 <>모바일에서는 <b>발주</b>, PC에서는 <b>상품 발주</b>를 선택하세요. 상품명이나 향미를 검색할 수 있어요.</>,
-                <>수량을 입력하고 <b>선택 품목</b>에서 확인하세요. <b>담고 확인</b>을 누르면 기존 장바구니에 선택한 수량이 더해져요.</>,
+                <>수량을 입력하고 <b>선택 품목</b>에서 확인하세요. 검색 결과에 보이지 않는 상품도 선택한 수량이 유지돼요. <b>담고 확인</b>을 누르면 기존 장바구니에 더해져요.</>,
                 <>장바구니에서 수량과 요청사항을 확인하고 <b>주문 최종 확인</b>을 누르세요.</>,
                 <>배송지와 부가세를 포함한 금액을 확인한 뒤 <b>이 내용으로 주문</b>을 누르세요. 합산 주문은 <b>기존 주문에 추가</b>로 표시돼요.</>,
                 <>주문을 마치면 거래명세서에서 입금 계좌와 금액을 확인할 수 있어요.</>,
@@ -198,24 +197,18 @@ export default function Help() {
             {/* 5. 주문 내역 */}
             <section id="orders" tabIndex={-1}>
               <H2>5. 주문 내역 확인</H2>
-              <P><b>주문 내역</b>에서 지난 주문을 모두 확인할 수 있어요.</P>
-              <Bullets
-                items={[
-                  <><b>검색</b>: 주문번호 / 품목명으로 검색</>,
-                  <><b>상태 필터</b>: 접수됨 · 출고 준비 중 · 송장 등록 · 부분 출고 등</>,
-                  <><b>기간 필터</b>: 최근 1주, 1개월, 3개월 또는 직접 설정</>,
-                  <>주문을 클릭하면 <b>주문 상세</b>로 이동</>,
-                ]}
-              />
-
-              <H3>주문 상세에서 할 수 있는 것</H3>
-              <Bullets
-                items={[
-                  <><b>거래명세서 보기</b> · 인쇄 가능한 명세서 페이지 열림</>,
-                  <><b>주문 수정</b> · "접수됨" 상태일 때만 가능</>,
-                  <><b>주문 취소</b> · "접수됨" 상태일 때만 가능</>,
-                ]}
-              />
+              <P>주문번호, 상품명 또는 송장번호로 주문을 찾을 수 있어요. 송장번호는 공백이나 하이픈을 빼고 입력해도 돼요.</P>
+              <Bullets items={[
+                <>주문 상태와 기간을 함께 선택하면 원하는 주문만 볼 수 있어요.</>,
+                <><b>주문 상세</b>에서 상자별로 배송을 조회하거나 송장번호를 복사할 수 있어요.</>,
+                <>주문이 <b>접수됨</b> 상태일 때는 주문 상세에서 수정하거나 취소할 수 있어요.</>,
+              ]} />
+              <H3>거래명세서와 거래내역서</H3>
+              <P>주문 한 건의 품목과 금액은 <b>거래명세서</b>에서, 일정 기간의 주문과 입금 내역은 <b>거래내역서</b>에서 확인하세요. 두 문서 모두 인쇄하거나 PDF로 저장할 수 있어요.</P>
+              <div className="help-order-links">
+                <Link href="/orders">주문 내역 보기</Link>
+                <Link href="/statement">거래내역서 조회</Link>
+              </div>
               <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
@@ -344,7 +337,7 @@ export default function Help() {
             </section>
 
             {/* 푸터 안내 */}
-            <Card className="mt-10 bg-muted/30 p-6">
+            <footer className="help-download mt-8 border-t border-border pt-6">
               <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div className="flex items-center gap-2">
@@ -364,7 +357,7 @@ export default function Help() {
                   </a>
                 </Button>
               </div>
-            </Card>
+            </footer>
           </article>
         </div>
     </PartnerSupport>

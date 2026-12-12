@@ -4,11 +4,9 @@ import { useLocation } from "wouter";
 import { AppHeader } from "@/components/AppHeader";
 import { Card } from "@/components/ui/card";
 import { LoadError } from "@/components/LoadError";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -90,7 +88,7 @@ export default function Account() {
         </nav>
 
         {ledgerLoading && !ledger && (
-          <Card className="mb-6 p-5"><Skeleton className="h-24 w-full" /></Card>
+          <p className="mb-6 py-4 text-sm text-muted-foreground" role="status">거래 잔액을 확인하고 있습니다.</p>
         )}
         {ledgerError && !ledger && (
           <Card className="mb-6">
@@ -124,26 +122,20 @@ export default function Account() {
                 <summary className="cursor-pointer px-5 py-3 text-sm font-medium">최근 거래 {Math.min(ledger.rows.length, 8)}건</summary>
                 <div className="divide-y">
                   {ledger.rows.slice(0, 8).map((r) => (
-                    <div key={`${r.kind}-${r.id}`} className="flex items-center justify-between px-5 py-2.5 text-xs">
-                      <div className="flex min-w-0 items-center gap-2">
-                        {r.kind === "order" ? (
-                          <Badge variant="outline" className="text-[10px]">주문</Badge>
-                        ) : (
-                          <Badge variant="secondary" className="text-[10px]">입금</Badge>
-                        )}
-                        <span className="text-muted-foreground">{fmtDate(r.date)}</span>
-                        {r.kind === "order" && <span className="truncate text-foreground">{r.orderNo}</span>}
-                        {r.kind === "payment" && <span className="truncate text-muted-foreground">{METHOD_LABEL[r.method] ?? r.method}</span>}
-                      </div>
-                      <div className="shrink-0 tabular text-foreground">
-                        {r.kind === "order" ? won(r.debit) : <span className="text-muted-foreground">-{won(r.credit)}</span>}
-                      </div>
+                    <div key={`${r.kind}-${r.id}`} className="partner-ledger-line" data-kind={r.kind}>
+                      <span>{r.kind === "order" ? "주문" : "입금"}</span>
+                      <span className="text-muted-foreground">{fmtDate(r.date)}</span>
+                      {r.kind === "order" ? (
+                        <button type="button" onClick={() => navigate(`/orders/${r.id}`)}
+                          aria-label={`${r.orderNo} 주문 상세`}>{r.orderNo}</button>
+                      ) : <span>{METHOD_LABEL[r.method] ?? r.method}</span>}
+                      <strong>{r.kind === "order" ? won(r.debit) : `-${won(r.credit)}`}</strong>
                     </div>
                   ))}
                 </div>
               </details>
             )}
-            <div className="flex items-center justify-between gap-3 border-t bg-muted/30 px-5 py-2.5 text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-3 border-t px-5 py-2.5 text-[11px] text-muted-foreground">
               <span>입금은 관리자가 확인 후 반영됩니다.</span>
               <button
                 type="button"

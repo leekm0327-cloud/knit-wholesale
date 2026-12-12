@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
@@ -54,7 +53,7 @@ export default function VisitSetup() {
     <PartnerSupport page="visit" title="방문 커피 세팅 신청"
       description="니트커피가 매장을 방문해 에스프레소 추출과 그라인더 세팅을 함께 점검합니다.">
         {done ? (
-          <Card className="flex flex-col items-center gap-4 p-10 text-center" data-testid="card-visit-done">
+          <section className="flex flex-col items-center gap-4 border-t border-border py-10 text-center" data-testid="card-visit-done">
             <CheckCircle2 className="h-12 w-12 text-teal-600" />
             <h2 ref={doneHeading} tabIndex={-1} className="font-display text-xl font-semibold text-foreground">신청이 접수되었습니다</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
@@ -72,7 +71,7 @@ export default function VisitSetup() {
                 추가 신청하기
               </Button>
             </div>
-          </Card>
+          </section>
         ) : (
           <div className="visit-grid">
             <aside className="visit-guide">
@@ -146,9 +145,10 @@ export default function VisitSetup() {
                 />
               </div>
 
-              <div className="visit-summary" aria-live="polite">
-                <span>{VISIT_PURPOSE_LABELS[purpose]}</span><span>희망일 · {dates}</span>
-              </div>
+              <dl className="visit-summary" aria-live="polite">
+                <div><dt>방문 목적</dt><dd>{VISIT_PURPOSE_LABELS[purpose]}</dd></div>
+                <div><dt>희망일</dt><dd>{dates}</dd></div>
+              </dl>
               <Button type="submit" className="w-full" size="lg" disabled={loading} data-testid="button-submit-visit">
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 방문 세팅 신청하기

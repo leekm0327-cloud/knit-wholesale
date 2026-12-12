@@ -9,7 +9,6 @@ import { KakaoChannelButton } from "@/components/KakaoChannelButton";
 import { EspressoLogCharts } from "@/components/EspressoLogCharts";
 import { LoadError } from "@/components/LoadError";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/lib/auth";
@@ -236,6 +235,7 @@ function CatalogDesk() {
   }), [available, categories, term]);
   const visible = results.filter(p => (!category || p.category === category)
     && (activeMode === "selected" ? qtyMap[p.id] > 0 : activeMode === "all" || frequentIds.has(p.id)));
+  const hiddenCount = selected.length - visible.filter(p => qtyMap[p.id] > 0).length;
   const grouped = categories.map(cat => ({ ...cat, items: visible.filter(p => p.category === cat.key) }))
     .filter(c => c.items.length);
   // 누적 합계
@@ -302,7 +302,7 @@ function CatalogDesk() {
               <div className="desk-toggle" role="group" aria-label="상품 목록">
                 {frequentIds.size > 0 && <button type="button" aria-pressed={activeMode === "frequent"} onClick={() => chooseList("frequent")}>자주 주문</button>}
                 <button type="button" aria-pressed={activeMode === "all"} onClick={() => chooseList("all")}>전체 상품</button>
-                <button type="button" aria-pressed={activeMode === "selected"} onClick={() => chooseList("selected")}>선택 품목 {selected.length}</button>
+                <button type="button" id="selected-products" aria-pressed={activeMode === "selected"} onClick={() => chooseList("selected")}>선택 품목 {selected.length}</button>
               </div>
               <label><Search size={17} aria-hidden="true" /><span className="sr-only">전체 상품 검색</span>
                 <input type="search" value={search} onChange={e => {
@@ -322,8 +322,17 @@ function CatalogDesk() {
               <span role="status">{visible.length}개 품목</span>
               {(term || category || activeMode === "selected") && <button type="button" onClick={() => chooseList("all")}>전체 보기</button>}
             </div>
+            {!isLoading && !isError && hiddenCount > 0 && (
+              <div className="desk-hidden" data-testid="selection-outside-filter">
+                <p role="status">목록에 보이지 않는 {hiddenCount}개 품목도 합계에 포함됩니다.</p>
+                <button type="button" data-testid="review-selection" onClick={() => {
+                  chooseList("selected");
+                  document.getElementById("selected-products")?.focus();
+                }}>선택한 {selected.length}개 품목 보기</button>
+              </div>
+            )}
             <div className="desk-legend" aria-hidden="true"><span>상품명 · 단위</span><span>단가</span><span>수량 (EA)</span><span>품목 금액</span></div>
-            {isLoading ? <Skeleton className="h-40 w-full" /> : isError ? <LoadError onRetry={()=>refetch()} title="상품 목록을 불러오지 못했습니다." /> : !grouped.length ? <p className="desk-note" role="status">{activeMode === "selected" ? "수량을 입력한 품목을 여기에서 모아 볼 수 있습니다." : term || category ? "조건에 맞는 상품이 없습니다. 다른 검색어나 분류를 선택해 주세요." : "표시할 상품이 없습니다."}</p> :
+            {isLoading ? <p role="status" className="py-8 text-sm text-muted-foreground">상품 목록을 불러오고 있습니다.</p> : isError ? <LoadError compact onRetry={()=>refetch()} title="상품 목록을 불러오지 못했습니다." /> : !grouped.length ? <p className="desk-note" role="status">{activeMode === "selected" ? "수량을 입력한 품목을 여기에서 모아 볼 수 있습니다." : term || category ? "조건에 맞는 상품이 없습니다. 다른 검색어나 분류를 선택해 주세요." : "표시할 상품이 없습니다."}</p> :
               grouped.map(group=><section key={group.key} className="desk-group" aria-label={group.label}>
                 {grouped.length > 1 && <h2>{group.groupLabel ? group.groupLabel+" · " : ""}{group.label}</h2>}
                 <ul>{group.items.map(p=><ProductRow key={p.id} product={p} qty={qtyMap[p.id] ?? 0} onQtyChange={q=>setQty(p.id,q)} onToggleFavorite={()=>toggleFavorite(p)} />)}</ul>
@@ -385,13 +394,11 @@ function CatalogDesk() {
                   className="catalog-news-card group"
                   data-testid={`card-news-${n.id}`}
                 >
-                  <div className="catalog-news-image">
-                    {n.coverImage ? (
+                  {n.coverImage && (
+                    <div className="catalog-news-image">
                       <img src={n.coverImage} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
-                    ) : (
-                      <div className="catalog-news-placeholder" aria-hidden="true">KNIT COFFEE</div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                   <div className="catalog-news-copy">
                     <p className="catalog-news-meta">{n.pinned ? "주요 소식" : "소식"}{n.publishedAt ? ` · ${fmtDate(n.publishedAt).split(" ")[0]}` : ""}</p>
                     <h3>{n.title}</h3>
@@ -474,7 +481,7 @@ function ProductRow({
         <StarButton productId={product.id} isFavorite={isFavorite} onToggle={onToggleFavorite} />
         <div className="min-w-0 flex-1">
           {soldOut && (
-            <span className="mb-0.5 inline-flex border border-muted-foreground/40 px-1.5 py-0.5 font-ui text-[9px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+            <span className="mb-0.5 inline-flex py-0.5 font-ui text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
               Sold out
             </span>
           )}
@@ -517,7 +524,7 @@ function ProductRow({
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
           </button>
           {open && (
-            <div className="mt-2 max-w-2xl space-y-3 rounded-md border border-border bg-muted/20 p-3">
+            <div className="desk-coffee max-w-2xl space-y-3 py-3">
               {info.components.length > 0 && (
                 <div>
                   <div className="mb-1.5 font-ui text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">구성</div>
@@ -629,7 +636,7 @@ function QtyControl({
           if (e.key === "Enter") e.currentTarget.blur();
         }}
         aria-label="수량 입력"
-        className={`${compact ? "w-9" : "w-11"} border-x border-border bg-transparent py-1.5 text-center font-ui text-sm tabular text-foreground outline-none focus:bg-muted/40 disabled:opacity-40`}
+        className={`${compact ? "w-9" : "w-11"} border-x border-border bg-transparent py-1.5 text-center font-ui text-sm tabular text-foreground focus-visible:outline disabled:opacity-40`}
         data-testid={`input-qty-${productId}`}
       />
       <button

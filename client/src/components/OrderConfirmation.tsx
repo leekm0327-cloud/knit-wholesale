@@ -34,11 +34,11 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
         <div><h2 className="mb-2 font-medium">연락처</h2><p className="text-muted-foreground">{quote.delivery.managerName} · {quote.delivery.phone || "연락처 미등록"}</p></div>
         <div><h2 className="mb-2 font-medium">요청사항</h2><p className="whitespace-pre-wrap text-muted-foreground">{quote.note || "없음"}</p></div>
         <div><h2 className="mb-2 font-medium">수령 방법</h2><p>{finalQuick ? "퀵 요청 · 비용 착불" : "퀵 요청 없음"}</p></div>
-        {merge && (addressChanged || quickChanged || noteChanged || merge.previousAddress == null) && <div className="border border-amber-300 bg-amber-50 p-3 text-amber-950">
+        {merge && (addressChanged || quickChanged || noteChanged || merge.previousAddress == null) && <div className="partner-merge-changes space-y-2 border-t border-border pt-4">
           <h2 className="mb-2 font-semibold">기존 주문에도 반영되는 정보</h2>
-          {addressChanged && <p>배송지: {merge.previousAddress || "미등록"} → {quote.delivery.defaultAddress || "미등록"}</p>}
+          {addressChanged && <p><strong>배송지</strong> {merge.previousAddress || "미등록"} → {quote.delivery.defaultAddress || "미등록"}</p>}
           {merge.previousAddress == null && <p>기존 배송지를 비교할 수 없어요. 위 배송지가 합산된 주문에 적용됩니다.</p>}
-          {quickChanged && <p>수령 방법: 퀵 요청 없음 → 퀵 요청(착불)</p>}
+          {quickChanged && <p><strong>수령 방법</strong> {merge.previousQuick ? "퀵 요청(착불)" : "퀵 요청 없음"} → {finalQuick ? "퀵 요청(착불)" : "퀵 요청 없음"}</p>}
           {noteChanged && <p>위 요청사항이 합산된 주문에 적용됩니다.</p>}
         </div>}
       </Card>
@@ -46,14 +46,14 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
     </div>
     <div><Card id="cart-overview" tabIndex={-1} className="space-y-5 p-5 lg:sticky lg:top-24">
       <h2 className="font-display text-lg font-semibold">{quote.mergeOrderNo ? "기존 주문과 합산" : "최종 주문 요약"}</h2>
-      {quote.mergeOrderNo && <div className="space-y-3 border border-border p-4 text-sm text-foreground">
+      {quote.mergeOrderNo && <div className="space-y-3 text-sm text-foreground">
         <p><strong>{quote.mergeOrderNo}</strong>에 추가됩니다. 새 주문을 따로 만들지 않습니다.</p>
         {merge && <p className="font-semibold tabular-nums">
           {merge.previousBeanQty > 0 || merge.addedBeanQty > 0
             ? <>원두 {merge.previousBeanQty}kg + {merge.addedBeanQty}kg = {merge.previousBeanQty + merge.addedBeanQty}kg</>
             : <>기존 {merge.previousQty}개 + 추가 {merge.addedQty}개 = 총 {quote.totalQty}개</>}
         </p>}
-        <details className="border-t border-[#ded8cc] pt-1">
+        <details className="border-t border-border pt-1">
           <summary className="min-h-11 cursor-pointer py-3 underline underline-offset-4">기존 주문 품목 보기</summary>
           {quote.existingItems.map((i, n) => <div className="flex justify-between gap-2 py-1 text-xs" key={n}><span>{i.productName ?? i.name}</span><span className="shrink-0">{i.qty}개 · {won(i.amount)}</span></div>)}
         </details>

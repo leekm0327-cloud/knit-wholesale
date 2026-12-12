@@ -155,8 +155,14 @@
     flex: none;
     width: 21px;
     height: 21px;
-    border: 1px solid #999;
+    border:0;
+    color:var(--knit-muted);
   }
+  .sample-select[aria-pressed=false] > span:first-child::before {content:"+";font-size:21px;font-weight:400}
+  .sample-select > span:nth-child(2) {min-width:0;overflow-wrap:anywhere}
+  .sample-empty {border-top:1px solid var(--knit-rule)}
+  .sample-desk .sample-choices button {min-height:44px;min-width:44px;text-decoration:underline;text-underline-offset:4px}
+  .sample-desk .sample-row [aria-expanded] {min-height:44px}
   .sample-select[aria-pressed=true], .sample-select[aria-pressed=true] > span:first-child,
   .sample-select[aria-pressed=true] > span:last-child { color: var(--knit-action); border-color: currentColor; }
   .sample-select strong { display: block; font-weight: 620; font-size: 18px; }
@@ -184,11 +190,15 @@
   .visit-shop { font-size: 15px; }
   .visit-grid :is(label, #visit-reason) { font-size: 15px; font-weight: 590; }
   .visit-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .visit-reasons button { border: 1px solid var(--knit-rule); color: var(--knit-muted); font-size: 15px; padding: 6px; min-height: 46px; }
-  .visit-grid .visit-reasons button[aria-pressed=true] { border-color: currentColor; font-weight: 640; }
+  .visit-reasons button { border-bottom:1px solid var(--knit-rule); text-align:left; color:var(--knit-muted); font-size:15px; padding:8px 0; min-height:46px; }
+  .visit-grid .visit-reasons button[aria-pressed=true] { border-color:currentColor; border-bottom-width:2px; font-weight:640; }
   .visit-grid form input + p { font-size: 13px; }
   .visit-grid input[type=date] { width: 100%; max-width: 100%; appearance: none; }
-  .visit-summary { padding-top: 14px; font-weight: 560; border-top: 1px solid var(--knit-rule); }
+  .visit-grid .visit-summary {display:grid; gap:8px;padding-top:16px; font-weight:560; border-top:1px solid var(--knit-rule); justify-content:stretch}
+  .visit-summary > div {display:flex; justify-content:space-between; gap:12px; align-items:baseline}
+  .visit-summary dt {color:var(--knit-muted);font-weight:450;flex:none}
+  .visit-summary dd {font-variant-numeric:tabular-nums; text-align:right; overflow-wrap:anywhere}
+  .visit-grid form :is(input,textarea) {min-height:44px}
   .partner-support [data-testid=card-visit-done] svg { color: var(--knit-action); }
 
   /* Keep the composer above the mobile menu. */
@@ -298,7 +308,12 @@
   .help-grid section h2 { font-size: 23px; font-weight: 620; line-height: 1.35; }
   .help-grid section h3 { font-size: 17px; margin-top: 24px; }
   .help-grid section :is(p, li) { line-height: 1.72; font-size: 16px; }
-  .help-grid ol li > span:first-child { color: var(--knit-action); background: transparent; border: 1px solid var(--knit-rule); border-radius: 0; }
+  .help-grid ol li > span:first-child {color:var(--knit-action); font-variant-numeric:tabular-nums}
+  .help-order-links {display:flex;flex-wrap:wrap;gap:0 20px;margin:8px 0}
+  .help-order-links a {display:inline-flex;min-height:44px;align-items:center;font-size:15px;font-weight:580;
+    color:var(--knit-action);text-decoration:underline;text-underline-offset:4px}
+  .help-grid .help-download {border-top:0; padding-top:0}
+  .help-grid .help-download [data-knit-button] {min-height:44px}
   .support-tip { margin-top: 16px; padding-left: 14px; border-left: 1px solid var(--knit-action); font-size: 15px; line-height: 1.7; }
   .support-tip strong { color: var(--knit-action); padding-right: 10px; }
   .support-tip[data-tip=warn] { border-color: var(--knit-alert); }

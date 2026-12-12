@@ -5,7 +5,8 @@ import { useRoute, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { AppHeader } from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadError } from "@/components/LoadError";
+import { missingDocument } from "@/lib/documentData";
 import { useToast } from "@/hooks/use-toast";
 import { useCart } from "@/lib/cart";
 import { CATEGORY_LABEL, won } from "@/lib/format";
@@ -58,7 +59,7 @@ function fmtRatio(r: string): string {
 export default function ProductDetail() {
   const [, params] = useRoute<{ id: string }>("/products/:id");
   const productId = params ? Number(params.id) : NaN;
-  const { data: product, isLoading, error } = useQuery<Product>({
+  const { data: product, isLoading, error, refetch } = useQuery<Product>({
     queryKey: [`/api/products/${productId}`],
     enabled: Number.isFinite(productId),
   });
@@ -76,14 +77,12 @@ export default function ProductDetail() {
         </div>
 
         {isLoading ? (
-          <div className="space-y-4">
-            <Skeleton className="h-8 w-64" />
-            <Skeleton className="h-96 w-full" />
-          </div>
+          <p role="status" className="py-8 text-sm text-muted-foreground">상품 정보를 불러오고 있습니다.</p>
+        ) : missingDocument(error) || (!product && !error) ? (
+          <p role="alert" className="py-8 text-sm">상품을 찾을 수 없습니다. 상품 발주 목록에서 다시 선택해 주세요.</p>
         ) : error || !product ? (
-          <div className="border border-border bg-muted/30 p-6 text-sm text-muted-foreground">
-            상품을 불러올 수 없습니다.
-          </div>
+          <LoadError compact title="상품 정보를 불러오지 못했습니다."
+            description="연결을 확인하고 다시 시도해 주세요." onRetry={() => void refetch()} />
         ) : (
           <ProductDetailView product={product} />
         )}
@@ -157,7 +156,7 @@ function ProductDetailView({ product }: { product: Product }) {
           {/* 이미지 갤러리 */}
           {galleryImages.length > 0 && (
             <div className="space-y-3">
-              <div className="aspect-[4/3] w-full overflow-hidden border border-border bg-muted/20">
+              <div className="aspect-[4/3] w-full overflow-hidden">
                 <img
                   src={galleryImages[activeImageIdx] ?? galleryImages[0]}
                   alt={product.name}
@@ -190,7 +189,7 @@ function ProductDetailView({ product }: { product: Product }) {
 
         {/* 우측: 주문 패널 (sticky) */}
         <aside id="product-purchase" tabIndex={-1} aria-label="단가와 수량" className="lg:sticky lg:top-24 lg:self-start">
-          <div className="space-y-4 border border-border bg-background p-5">
+          <div className="space-y-4 border-y border-border py-5">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                 {hasCustomPrice ? "거래처 전용가" : "공급가액"}
@@ -206,9 +205,9 @@ function ProductDetailView({ product }: { product: Product }) {
 
             <div className="space-y-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">수량</p>
-              <div className="flex items-center border border-border">
+              <div className="partner-stepper flex items-center border-b border-border">
                 <button
-                  disabled={soldOut}
+                  disabled={soldOut || !qty}
                   onClick={() => setQty((q) => Math.max(0, q - 1))}
                   className="px-3 py-2 text-muted-foreground hover-elevate disabled:opacity-40"
                   aria-label="수량 감소"

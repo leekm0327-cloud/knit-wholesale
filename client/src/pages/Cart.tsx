@@ -138,14 +138,14 @@ export default function Cart() {
             <strong>{won(quote ? quote.totalAmount : total)} ↓</strong>
           </button>
         )}
-        {(reviewError || submitUnknown) && <div role="alert" className="mb-6 border border-destructive p-4 text-sm text-destructive break-keep">
+        {(reviewError || submitUnknown) && <div role="alert" className="partner-review-error mb-6 border-t border-border pt-4 text-sm text-destructive break-keep">
           <p>{submitUnknown ? "주문 접수 결과를 확인하지 못했습니다. 중복 주문을 막기 위해 주문 내역을 먼저 확인해 주세요." : reviewError}</p>
           {submitUnknown && <div className="mt-2 flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => navigate("/orders")}>주문 내역 먼저 확인</Button>
             <Button variant="outline" onClick={() => { setSubmitUnknown(false); setReviewError(""); }}>접수 내역이 없는 것을 확인했어요</Button>
           </div>}
         </div>}
-        {reorderNotice && <section className="mb-5 border border-border p-4 text-sm text-foreground" aria-labelledby="reorder-notice-heading">
+        {reorderNotice && <section className="mb-5 border-y border-border py-4 text-sm text-foreground" aria-labelledby="reorder-notice-heading">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="reorder-notice-heading" className="font-semibold">{reorderNotice.orderNo}에서 {reorderNotice.added}개 품목을 다시 담았어요</h2>
             <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setReorderNotice(null)}>안내 닫기</button>
@@ -180,7 +180,7 @@ export default function Cart() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-foreground">{i.name}</span>
-                      <span className="shrink-0 border border-border px-1.5 py-0.5 font-ui text-[10px] tracking-wide text-muted-foreground">
+                      <span className="shrink-0 py-0.5 font-ui text-xs tracking-wide text-muted-foreground">
                         {CATEGORY_LABEL[i.category]}
                       </span>
                     </div>
@@ -193,7 +193,7 @@ export default function Cart() {
                   </div>
 
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
-                    <div className="flex items-center border border-border">
+                    <div className="partner-stepper flex items-center border-b border-border">
                       <button
                         onClick={() => setQty(i.productId, i.qty - 1)}
                         disabled={i.qty <= 1}
@@ -237,7 +237,7 @@ export default function Cart() {
                     id="note"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder=""
+                    placeholder="배송이나 주문 관련 요청사항을 적어 주세요."
                     rows={3}
                     data-testid="input-note"
                   />
@@ -295,18 +295,23 @@ export default function Cart() {
                   </div>
                 )}
                 {todayPending && (
-                  <div className="rounded-none border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground" data-testid="text-merge-notice">
-                    오늘 접수 중인 주문 {todayPending.orderNo}에 합쳐질 수 있습니다. 최종 확인에서 적용 여부를 확인하세요
-                    {existingBeanQty > 0 ? ` (기존 원두 ${existingBeanQty}개)` : ""}.
+                  <div className="partner-cart-merge border-t border-border pt-3 text-sm" data-testid="text-merge-notice">
+                    <strong>오늘 접수한 주문 {todayPending.orderNo}</strong>
+                    <p>{existingBeanQty > 0 && `기존 원두 ${existingBeanQty}kg을 포함해 `}주문이 합쳐질 수 있습니다. 최종 확인에서 합산 여부를 확인해 주세요.</p>
                   </div>
                 )}
                 {belowMin && (
-                  <div className="rounded-none border border-destructive/60 bg-destructive/5 px-3 py-2 text-xs text-destructive" data-testid="text-min-order-warning">
+                  <div className="py-2 text-sm text-destructive" data-testid="text-min-order-warning">
                     원두 {beanQty + existingBeanQty}kg{existingBeanQty > 0 ? " (오늘 접수분 포함)" : ""} · 최소 5kg까지 {5 - beanQty - existingBeanQty}kg 더 필요
+                    <button type="button" className="block min-h-11 underline underline-offset-4"
+                      onClick={() => {
+                        const bean = items.find(item => beanKeys.has(item.category));
+                        if (bean) document.getElementById(`cart-line-${bean.productId}`)?.focus();
+                      }}>원두 수량 수정 ↑</button>
                   </div>
                 )}
                 {minViolations.map((v) => (
-                  <div key={v.productId} className="rounded-none border border-destructive/60 bg-destructive/5 px-3 py-2 text-xs text-destructive" data-testid="text-min-item-warning">
+                  <div key={v.productId} className="py-2 text-sm text-destructive" data-testid="text-min-item-warning">
                     {v.name} · 최소 {v.min} EA
                     <button type="button" className="ml-2 underline underline-offset-4" onClick={() => document.getElementById(`cart-line-${v.productId}`)?.focus()}>수량 수정 ↑</button>
                   </div>
