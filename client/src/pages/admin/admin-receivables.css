@@ -1,0 +1,155 @@
+@media screen {
+  .ar-page {max-width:1240px;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .ar-page h1 {margin:4px 0}
+  .ar-page h2 {font-size:18px;font-weight:630;letter-spacing:-.025em}
+  .ar-page .admin-fold {margin:6px 0 0}
+  .ar-page [data-due=true] {color:var(--knit-alert)}
+  .ar-page [data-credit=true] {color:var(--knit-action)}
+  .ar-page :is(button,select) {cursor:pointer}
+  .ar-page :is(button,a,select):focus-visible {outline:2px solid var(--knit-action);outline-offset:2px}
+  .ar-page :is(select,input) {width:100%;min-width:0;height:44px;font-size:14px}
+  .ar-page select {border:1px solid var(--knit-rule);background:white;padding:0 8px}
+  .ar-page [data-knit-button] {min-height:42px;padding-inline:15px}
+  .ar-message {padding:40px 0;text-align:center;color:var(--knit-muted)}
+  .ar-message button,.ar-statement [role=alert] button {color:var(--knit-action);text-decoration:underline;text-underline-offset:4px}
+  .ar-heading,.ar-actions,.ar-back,.ar-turnover p,.ar-description {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  .ar-heading {justify-content:space-between;gap:14px 24px}
+  .ar-heading p,.ar-turnover,.ar-shop p,.ar-description :is(p,span),.ar-ledger td:first-child {
+    color:var(--knit-muted);font-size:13px;line-height:1.6;
+  }
+  .ar-back {font-size:13px;min-height:40px;margin:-8px 0 12px}
+  .ar-summary {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--knit-rule);
+    border-top-color:var(--knit-ink);margin:24px 0 36px;padding:22px 0;
+  }
+  .ar-summary div+div {border-left:1px solid var(--knit-rule);padding-left:clamp(16px,2vw,34px)}
+  .ar-summary dt {font-size:13px;color:var(--knit-muted)}
+  .ar-summary dd {font-weight:600;font-size:clamp(18px,1.85vw,26px);margin-top:5px;letter-spacing:-.025em}
+  .ar-search {display:grid;grid-template-columns:minmax(0,270px) 118px;gap:8px}
+  .ar-tabs {display:flex;align-items:stretch;gap:24px;border-bottom:1px solid var(--knit-rule);margin:10px 0 0}
+  .ar-tabs button {font-size:14px;border-bottom:2px solid transparent;min-height:46px;color:var(--knit-muted);white-space:nowrap}
+  .ar-tabs button span {font-size:12px;margin-left:3px}
+  .ar-account {
+    display:grid;align-items:center;gap:16px;padding:18px 0;border-bottom:1px solid var(--knit-rule);
+    grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(146px,auto) auto;
+  }
+  .ar-shop button {text-align:left;font-size:16px;font-weight:620;padding:4px 0}
+  .ar-shop span {color:var(--knit-muted);padding-left:3px}
+  .ar-shop button:hover,.ar-description button:hover,.ar-back:hover {color:var(--knit-action);text-decoration:underline;text-underline-offset:4px}
+  .ar-turnover p {gap:0 14px}
+  .ar-balance {text-align:right;font-size:12px}
+  .ar-balance strong {display:block;font-size:17px;font-weight:600}
+  .ar-ledger {width:100%;table-layout:fixed;margin-top:14px;border-top:1px solid var(--knit-ink)}
+  .ar-ledger :is(th,td) {text-align:right;padding:14px 6px;border-bottom:1px solid var(--knit-rule)}
+  .ar-ledger :is(th,td):nth-child(-n+2) {text-align:left}
+  .ar-ledger :is(th,td):first-child {width:94px;padding-left:0}
+  .ar-ledger th {font-size:13px;font-weight:500;color:var(--knit-muted)}
+  .ar-ledger th:nth-child(2) {width:28%}
+  .ar-ledger :is(th,td):last-child {width:54px;text-align:center;padding:0}
+  .ar-ledger [data-knit-button] {padding:0;width:44px;min-height:44px}
+  .ar-ledger td>span {display:none}
+  .ar-ledger td:nth-child(5),.ar-description button,.ar-description strong {font-weight:600}
+  .ar-description {gap:4px 10px}
+  .ar-description button {text-align:left}
+  .ar-description p {width:100%;white-space:pre-line}
+  .ar-statement {
+    display:grid;gap:14px;align-items:end;grid-template-columns:minmax(0,1fr) repeat(2,minmax(138px,160px)) auto;
+    margin:22px 0 30px;padding:20px 0 14px;border-top:1px solid var(--knit-ink);border-bottom:1px solid var(--knit-rule);
+  }
+  .ar-statement>div {min-width:0}
+  .ar-statement label {display:block;font-size:13px;margin-bottom:8px;color:var(--knit-muted)}
+  .ar-statement .ar-tabs {grid-column:1/-1;justify-content:flex-end;border:0;margin:0}
+  .ar-statement .ar-tabs button {min-height:36px}
+  .ar-statement [type=submit] {grid-area:1/4;min-width:96px;height:44px}
+  .ar-statement>p {grid-column:1/-1;text-align:right;font-size:13px}
+  .ar-report {max-width:768px;margin:0 auto 16px}
+  .ar-page .table-scroll {overflow-x:auto}
+  .ar-page .txn-doc .table-scroll :is(td,th) {overflow-wrap:normal;word-break:keep-all}
+  .ar-page .txn-doc .table-scroll :is(td:nth-child(2),td:nth-child(3)) {overflow-wrap:anywhere}
+}
+
+@media screen and (max-width:1023px) {
+  .ar-account {grid-template-columns:minmax(0,1fr) auto;gap:5px 16px}
+  .ar-balance {grid-area:1/2}
+  .ar-account button[data-knit-button] {justify-self:end;font-size:13px}
+  .ar-turnover p {gap:0 9px}
+
+  .ar-heading h2 {font-size:17px}
+  .ar-search {width:100%;grid-template-columns:minmax(0,1fr) 106px}
+  .ar-page select,.ar-search input {font-size:13px;padding-inline:7px}
+  .ar-summary {display:flex;flex-direction:column;margin:18px 0 26px;padding:10px 0}
+  .ar-summary div {display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding-block:4px}
+  .ar-summary div+div {border:0;padding-left:0}
+  .ar-summary dd {margin:0;font-size:16px;text-align:right}
+  .ar-summary dt {flex:none}
+  .ar-summary div:first-child {border-bottom:1px solid var(--knit-rule);padding-bottom:12px;margin-bottom:8px}
+  .ar-summary div:first-child dt {font-size:14px;color:var(--knit-ink);font-weight:550}
+  .ar-summary div:first-child dd {font-size:22px}
+  .ar-tabs {justify-content:space-between;gap:4px;flex-wrap:wrap}
+  .ar-tabs button {font-size:13px}
+  .ar-tabs button span {margin:0}
+  .ar-account {padding:14px 0;column-gap:10px}
+  .ar-shop button {font-size:15px;min-height:36px}
+  .ar-balance strong {font-size:16px}
+  .ar-account button[data-knit-button] {padding:0 11px}
+  .ar-ledger,.ar-ledger tbody {display:block}
+  .ar-ledger thead {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+  .ar-ledger tbody tr {
+    display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:4px 8px;align-items:center;
+    padding:14px 0;border-bottom:1px solid var(--knit-rule);
+  }
+  .ar-ledger tbody tr td {padding:0;border:0;grid-column:1/-1}
+  .ar-ledger tbody tr td:first-child {grid-area:1/1;width:auto}
+  .ar-ledger tbody tr td:last-child {grid-area:1/2/3;align-self:start;width:auto}
+  .ar-ledger tbody tr td:nth-child(2) {grid-area:2/1;padding:0 0 8px}
+  .ar-ledger td:nth-child(n+3):nth-child(-n+5) {display:flex;justify-content:space-between;gap:8px}
+  .ar-ledger td>span {display:inline;color:var(--knit-muted);font-size:13px;font-weight:400}
+  .ar-ledger tr[data-kind=order] td:nth-child(4),.ar-ledger tr[data-kind=payment] td:nth-child(3) {display:none}
+  .ar-ledger .ar-description button {min-height:30px}
+  .ar-statement {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 8px;padding:16px 0}
+  .ar-statement .ar-select {grid-column:1/-1}
+  .ar-statement input {padding-inline:6px;font-size:13px;appearance:none}
+  .ar-statement .ar-tabs {grid-column:1/-1;justify-content:space-between;gap:10px;padding:0 4px}
+  .ar-statement .ar-tabs button {min-height:40px}
+  .ar-statement [type=submit] {grid-area:auto/1/auto/-1}
+  .ar-statement>p {text-align:left}
+  .ar-report h2 {font-size:16px}
+  .ar-page .txn-doc {padding:14px}
+  .ar-page .txn-doc>div:nth-child(2),.ar-page .txn-summary {grid-template-columns:1fr}
+  .ar-page .txn-summary>div:last-child {border-left:none;border-top:1px solid var(--knit-rule)}
+  .ar-page .txn-doc>div:first-child {flex-direction:column;gap:10px}
+  .ar-page .txn-doc>div:first-child>div {text-align:left}
+}
+@media screen and (max-width:480px) {
+  .ar-account {grid-template-columns:minmax(0,1fr) auto}
+  .ar-shop,.ar-turnover {grid-column:1/-1}
+  .ar-balance {grid-area:auto;text-align:left}
+  .ar-balance,.ar-account button[data-knit-button] {margin-top:5px}
+  .ar-actions {display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Only the admin screen adapts the shared document. Its print layout stays intact. */
+@media screen and (max-width:1023px) {
+  .ar-page .txn-doc .table-scroll {background:none}
+  .ar-page .txn-doc .table-scroll :is(table,tbody,tfoot) {display:block;min-width:0;width:100%}
+  .ar-page .txn-doc .table-scroll thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .ar-page .txn-doc .table-scroll tr {display:grid;gap:4px 8px;padding:12px 0;border-top:1px solid var(--knit-rule)}
+  .ar-page .txn-doc .table-scroll tfoot tr {border-color:var(--knit-ink);background:none}
+  .ar-page .txn-doc .table-scroll td {padding:0;font-size:13px;text-align:right}
+  .ar-page .txn-doc .table-scroll td::before {float:left;font-size:12px;font-weight:400;color:var(--knit-muted);margin-right:8px}
+  .ar-page .txn-doc>.table-scroll tbody td:nth-child(-n+2) {text-align:left}
+  .ar-page .txn-doc>.table-scroll tbody td:first-child:empty {display:none}
+  .ar-page .txn-doc>.table-scroll tbody td:nth-child(2) {font-weight:600;margin-bottom:4px}
+  .ar-page .txn-doc>.table-scroll tbody td:nth-child(3)::before {content:"수량"}
+  .ar-page .txn-doc>.table-scroll tbody td:nth-child(4)::before {content:"단가"}
+  .ar-page .txn-doc>.table-scroll td:nth-last-child(3)::before {content:"공급가액"}
+  .ar-page .txn-doc>.table-scroll td:nth-last-child(2)::before {content:"세액"}
+  .ar-page .txn-doc>.table-scroll td:last-child::before {content:"합계"}
+  .ar-page .txn-doc>.table-scroll tfoot td:first-child {text-align:left;margin-bottom:4px}
+  .ar-page .txn-doc>.table-scroll tfoot td:last-child::before {content:"세금 포함"}
+  .ar-page .txn-doc>div>.table-scroll tbody td:nth-child(1)::before {content:"입금일"}
+  .ar-page .txn-doc>div>.table-scroll tbody td:nth-child(2)::before {content:"방법"}
+  .ar-page .txn-doc>div>.table-scroll tbody td:nth-child(3)::before {content:"메모"}
+  .ar-page .txn-doc>div>.table-scroll tbody td:nth-child(4)::before {content:"입금액"}
+  .ar-page .txn-doc>div>.table-scroll tfoot tr {display:flex;justify-content:space-between}
+}

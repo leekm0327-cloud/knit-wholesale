@@ -2,17 +2,15 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
 import { AdminLayout } from "@/components/AdminLayout";
-import { Card } from "@/components/ui/card";
+import "./admin-receivables.css";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { won, fmtDate } from "@/lib/format";
+import { won, fmtDate, errMsg } from "@/lib/format";
 import type { CustomerBalance, LedgerRow, Payment } from "@shared/schema";
-import { ArrowLeft, Trash2, Wallet, FileText } from "lucide-react";
+import { ArrowLeft, Trash2, FileText } from "lucide-react";
 import { PaymentDialog } from "@/components/PaymentDialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { errMsg } from "@/lib/format";
 
 interface LedgerResponse {
   balance: CustomerBalance;
@@ -34,7 +32,7 @@ export default function AdminCustomerLedger() {
   const customerId = params ? Number(params.id) : 0;
   const [payOpen, setPayOpen] = useState(false);
 
-  const { data, isLoading } = useQuery<LedgerResponse>({
+  const { data, isLoading, isError, refetch } = useQuery<LedgerResponse>({
     queryKey: ["/api/admin/customers", customerId, "ledger"],
     enabled: customerId > 0,
   });
@@ -52,137 +50,97 @@ export default function AdminCustomerLedger() {
   }
 
   const b = data?.balance;
+  const payments = new Map(data?.payments.map(p => [p.id, p]));
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-        <Button variant="ghost" size="sm" onClick={() => navigate("/admin/balances")} className="mb-3 -ml-2">
-          <ArrowLeft className="mr-1 h-4 w-4" />
-          채권 관리로
-        </Button>
-
-        {isLoading || !b ? (
+      <div className="erp-page ar-page">
+        <button className="ar-back" onClick={() => navigate("/admin/balances")}>
+          <ArrowLeft size={15} />채권 관리
+        </button>
+        {isLoading ? (
           <Skeleton className="h-32 w-full" />
+        ) : isError || !b || !data ? (
+          <p className="ar-message" role="alert">거래 원장을 불러오지 못했습니다. <button onClick={() => refetch()}>다시 시도</button></p>
         ) : (
           <>
-            <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="ar-heading">
               <div>
                 <div className="eyebrow">Ledger</div>
-                <h1 className="font-display mt-1 text-xl font-semibold text-foreground">{b.businessName}</h1>
-                <p className="mt-0.5 text-sm text-muted-foreground">담당 {b.managerName} · {b.phone}</p>
+                <h1>{b.businessName}</h1>
+                <p>{[b.managerName, b.phone].filter(Boolean).join(" · ")}</p>
               </div>
-              <Button onClick={() => setPayOpen(true)} data-testid="button-open-payment">
-                <Wallet className="mr-2 h-4 w-4" />
-                입금 등록
-              </Button>
+              <div className="ar-actions">
+                <Button variant="outline" onClick={() => navigate("/admin/transactions", { state: { statementCustomerId: customerId } })}>
+                  거래내역서
+                </Button>
+                <Button onClick={() => setPayOpen(true)} data-testid="button-open-payment">입금 등록</Button>
+              </div>
             </div>
 
-            {/* 요약 */}
-            <div className="mb-6 grid grid-cols-3 gap-3">
-              <Summary label="누적 청구" value={won(b.totalOrdered)} />
-              <Summary label="누적 입금" value={won(b.totalPaid)} />
-              <Summary
-                label="현재 잔액"
-                value={won(b.balance)}
-                accent={b.balance > 0}
-              />
-            </div>
-
-            {/* 원장 */}
-            <Card className="overflow-hidden">
-              <div className="flex items-center justify-between border-b p-5">
-                <h2 className="text-sm font-semibold text-foreground">거래 원장</h2>
-                <span className="text-xs text-muted-foreground">{data!.rows.length}건</span>
+            <dl className="ar-summary" aria-label="거래처 잔액">
+              <div>
+                <dt>{b.balance > 0 ? "미수금" : b.balance < 0 ? "선입금" : "정산 완료"}</dt>
+                <dd data-due={b.balance > 0} data-credit={b.balance < 0}>{won(b.balance)}</dd>
               </div>
-              {data!.rows.length === 0 ? (
-                <div className="py-12 text-center text-sm text-muted-foreground">거래 내역이 없습니다.</div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[560px] text-sm">
-                    <thead className="bg-muted/40 text-xs text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-2 text-left font-medium">일자</th>
-                        <th className="px-4 py-2 text-left font-medium">구분</th>
-                        <th className="px-4 py-2 text-right font-medium">청구</th>
-                        <th className="px-4 py-2 text-right font-medium">입금</th>
-                        <th className="px-4 py-2 text-right font-medium">잔액</th>
-                        <th className="px-4 py-2 text-right font-medium"></th>
+              <div><dt>누적 청구</dt><dd>{won(b.totalOrdered)}</dd></div>
+              <div><dt>누적 입금</dt><dd>{won(b.totalPaid)}</dd></div>
+            </dl>
+
+            <div className="ar-heading">
+              <h2>거래 원장</h2><p>{data.rows.length}건</p>
+            </div>
+            {data.rows.length === 0 ? (
+              <p className="ar-message">거래 내역이 없습니다.</p>
+            ) : (
+              <table className="ar-ledger" aria-label="거래 원장" role="table">
+                <thead role="rowgroup"><tr role="row">
+                  {["일자", "구분", "청구", "입금", "잔액", "관리"].map(label =>
+                    <th key={label} scope="col" role="columnheader">{label}</th>
+                  )}
+                </tr></thead>
+                <tbody role="rowgroup">
+                  {data.rows.map(r => {
+                    const payment = r.kind === "payment" ? payments.get(r.id) : undefined;
+                    return (
+                      <tr key={`${r.kind}-${r.id}`} role="row" data-kind={r.kind} data-testid={`row-ledger-${r.kind}-${r.id}`}>
+                        <td role="cell">{fmtDate(r.date)}</td>
+                        <td role="cell">
+                          {r.kind === "order" ? (
+                            <div className="ar-description">
+                              <button onClick={() => navigate(`/admin/orders/${r.id}`)}>주문 {r.orderNo}</button>
+                              {r.status === "pending" && <span data-due="true">미처리</span>}
+                              {r.status === "cancelled" && <span>취소 · 청구 제외</span>}
+                            </div>
+                          ) : (
+                            <div className="ar-description">
+                              <strong data-credit="true">입금</strong>
+                              <span>{METHOD_LABEL[r.method] ?? r.method}</span>
+                              {r.memo && <p>{r.memo}</p>}
+                            </div>
+                          )}
+                        </td>
+                        <td role="cell"><span aria-hidden="true">청구</span>{r.debit > 0 ? won(r.debit) : "—"}</td>
+                        <td role="cell"><span aria-hidden="true">입금</span>{r.credit > 0 ? `-${won(r.credit)}` : "—"}</td>
+                        <td role="cell" data-due={r.balance > 0} data-credit={r.balance < 0}><span aria-hidden="true">잔액</span>{won(r.balance)}</td>
+                        <td role="cell">
+                          {r.kind === "order" ? (
+                            <Button variant="ghost" size="icon" onClick={() => navigate(`/admin/orders/${r.id}`)} aria-label="주문 상세">
+                              <FileText />
+                            </Button>
+                          ) : (
+                            <Button variant="ghost" size="icon" disabled={!payment} onClick={() => payment && deletePayment(payment)}
+                              aria-label="입금 삭제" data-testid={`button-delete-payment-${r.id}`}>
+                              <Trash2 />
+                            </Button>
+                          )}
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {data!.rows.map((r) => (
-                        <tr key={`${r.kind}-${r.id}`} data-testid={`row-ledger-${r.kind}-${r.id}`}>
-                          <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                            {fmtDate(r.date)}
-                          </td>
-                          <td className="px-4 py-3">
-                            {r.kind === "order" ? (
-                              <div className="flex items-center gap-2">
-                                <Badge variant="outline" className="text-[10px]">주문</Badge>
-                                <button
-                                  className="font-display tabular text-xs font-semibold text-foreground hover:underline"
-                                  onClick={() => navigate(`/admin/orders/${r.id}`)}
-                                >
-                                  {r.orderNo}
-                                </button>
-                                {r.status === "pending" && (
-                                  <Badge className="bg-destructive text-[10px] text-destructive-foreground hover:bg-destructive">
-                                    미처리
-                                  </Badge>
-                                )}
-                                {/* 취소 주문은 청구액에 미반영임을 표시 */}
-                                {r.status === "cancelled" && (
-                                  <Badge variant="secondary" className="text-[10px] text-muted-foreground">
-                                    취소 · 청구제외
-                                  </Badge>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="flex items-center gap-2">
-                                <Badge variant="secondary" className="text-[10px]">입금</Badge>
-                                <span className="text-xs text-muted-foreground">{METHOD_LABEL[r.method] ?? r.method}</span>
-                                {r.memo && <span className="text-xs text-muted-foreground truncate max-w-[160px]">· {r.memo}</span>}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular text-foreground">
-                            {r.debit > 0 ? won(r.debit) : "-"}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular text-muted-foreground">
-                            {r.credit > 0 ? `-${won(r.credit)}` : "-"}
-                          </td>
-                          <td className={`px-4 py-3 text-right font-display tabular font-semibold ${r.balance > 0 ? "text-destructive" : "text-foreground"}`}>
-                            {won(r.balance)}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            {r.kind === "order" ? (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => navigate(`/admin/orders/${r.id}`)}
-                                aria-label="주문 상세"
-                              >
-                                <FileText className="h-4 w-4" />
-                              </Button>
-                            ) : (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => deletePayment(data!.payments.find((p) => p.id === r.id)!)}
-                                aria-label="입금 삭제"
-                                data-testid={`button-delete-payment-${r.id}`}
-                              >
-                                <Trash2 className="h-4 w-4 text-muted-foreground" />
-                              </Button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </Card>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </>
         )}
       </div>
@@ -195,16 +153,5 @@ export default function AdminCustomerLedger() {
         onClose={() => setPayOpen(false)}
       />
     </AdminLayout>
-  );
-}
-
-function Summary({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
-  return (
-    <Card className="p-4">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`mt-1 font-display text-lg font-semibold tabular ${accent ? "text-destructive" : "text-foreground"}`}>
-        {value}
-      </div>
-    </Card>
   );
 }

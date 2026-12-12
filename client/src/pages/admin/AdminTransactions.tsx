@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatementDoc, StatementPrintStyle, printStatement, type TransactionResult } from "@/components/StatementDoc";
 import type { PublicCustomer } from "@shared/schema";
-import { FileText, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
+import "./admin-receivables.css";
 
 // 날짜 헬퍼
 function toDateStr(d: Date): string {
@@ -36,7 +37,7 @@ function getPresets() {
   const yearEnd = new Date(y, 11, 31);
 
   return {
-    thisMonth: { start: toDateStr(thisMonthStart), end: toDateStr(thisMonthEnd), label: "이번달" },
+    thisMonth: { start: toDateStr(thisMonthStart), end: toDateStr(thisMonthEnd), label: "이번 달" },
     lastMonth: { start: toDateStr(lastMonthStart), end: toDateStr(lastMonthEnd), label: "지난달" },
     thisYear: { start: toDateStr(yearStart), end: toDateStr(yearEnd), label: "올해" },
   };
@@ -45,17 +46,25 @@ function getPresets() {
 export default function AdminTransactions() {
   const presets = useMemo(() => getPresets(), []);
 
-  const [customerId, setCustomerId] = useState<string>("");
+  const [customerId, setCustomerId] = useState(() => {
+    const selected = window.history.state?.statementCustomerId;
+    return Number.isSafeInteger(selected) && selected > 0 ? String(selected) : "";
+  });
   const [startDate, setStartDate] = useState(presets.thisMonth.start);
   const [endDate, setEndDate] = useState(presets.thisMonth.end);
   const [queryKey, setQueryKey] = useState<string | null>(null);
 
-  const { data: customers, isLoading: customersLoading } = useQuery<PublicCustomer[]>({
+  const { data: customers, isLoading: customersLoading, isError: customerError, refetch: reloadCustomers } = useQuery<PublicCustomer[]>({
     queryKey: ["/api/admin/customers"],
   });
 
-  const { data: result, isLoading: resultLoading } = useQuery<TransactionResult>({
-    queryKey: ["/api/admin/transactions", queryKey],
+  const invalidRange = !!startDate && !!endDate && startDate > endDate;
+  const ready = !!startDate && !!endDate && !invalidRange && customers?.some(c => String(c.id) === customerId);
+  const selection = `${customerId}_${startDate}_${endDate}`;
+  const current = ready && queryKey === selection ? queryKey : null;
+
+  const { data: result, isFetching, isError, refetch } = useQuery<TransactionResult>({
+    queryKey: ["/api/admin/transactions", current],
     queryFn: async () => {
       const res = await fetch(`/api/admin/transactions?customerId=${customerId}&startDate=${startDate}&endDate=${endDate}`, {
         credentials: "include",
@@ -66,7 +75,7 @@ export default function AdminTransactions() {
       }
       return res.json();
     },
-    enabled: queryKey != null,
+    enabled: current != null,
     retry: false,
   });
 
@@ -76,110 +85,71 @@ export default function AdminTransactions() {
   }
 
   function search() {
-    if (!customerId) return;
-    setQueryKey(`${customerId}_${startDate}_${endDate}`);
-  }
-
-  function handlePrint() {
-    printStatement(result);
+    if (!ready || isFetching) return;
+    if (current) void refetch();
+    else setQueryKey(selection);
   }
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 print:px-0 print:py-0">
-        {/* 헤더 */}
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-3 print:hidden">
-          <div>
-            <div className="eyebrow">Transactions</div>
-            <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">거래내역서</h1>
-            <AdminFold id="AdminTransactions.tsx-intro-0"><p className="text-sm text-muted-foreground">거래처별 기간 거래 내역을 조회합니다.</p></AdminFold>
-          </div>
-          {result && (
-            <Button variant="outline" onClick={handlePrint}>
-              <Printer className="mr-1.5 h-4 w-4" />
-              인쇄 / PDF
-            </Button>
-          )}
-        </div>
-
-        {/* 검색 폼 */}
-        <div className="mb-6 space-y-4 rounded-lg border border-border p-4 print:hidden">
-          {/* 거래처 선택 */}
-          <div className="space-y-1.5">
-            <Label className="text-xs">거래처</Label>
-            {customersLoading ? (
-              <Skeleton className="h-9 w-full" />
-            ) : (
-              <select
-                value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
-                data-testid="select-customer"
-              >
-                <option value="">거래처를 선택하세요</option>
-                {(customers ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>{c.businessName}</option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          {/* 날짜 범위 */}
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">시작일</Label>
-              <Input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="w-40"
-                data-testid="input-start-date"
-              />
+      <div className="erp-page ar-page">
+        <div className="print:hidden">
+          <div className="eyebrow">Transactions</div>
+          <h1>거래내역서</h1>
+          <AdminFold id="AdminTransactions.tsx-intro-0"><p>거래처와 기간을 선택해 내역을 조회하고 PDF로 저장할 수 있습니다.</p></AdminFold>
+          <form className="ar-statement" onSubmit={e => { e.preventDefault(); search(); }}>
+            <div className="ar-select">
+              <Label htmlFor="statement-customer">거래처</Label>
+              {customersLoading ? <Skeleton className="h-9 w-full" /> : customerError ? (
+                <p role="alert">목록을 불러오지 못했습니다. <button type="button" onClick={() => reloadCustomers()}>다시 시도</button></p>
+              ) : (
+                <select id="statement-customer" data-testid="select-customer" value={customerId} required
+                  onChange={e => setCustomerId(e.target.value)}>
+                  <option value="">거래처 선택</option>
+                  {(customers ?? []).map(c => <option key={c.id} value={c.id}>{c.businessName}</option>)}
+                </select>
+              )}
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">종료일</Label>
-              <Input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="w-40"
-                data-testid="input-end-date"
-              />
+            <div>
+              <Label htmlFor="statement-start">시작일</Label>
+              <Input id="statement-start" type="date" value={startDate} required data-testid="input-start-date"
+                onChange={e => setStartDate(e.target.value)} />
             </div>
-            <div className="flex gap-2 pb-0.5">
-              {Object.values(presets).map((p) => (
-                <button
-                  key={p.label}
-                  onClick={() => applyPreset(p)}
-                  className="rounded border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  {p.label}
-                </button>
+            <div>
+              <Label htmlFor="statement-end">종료일</Label>
+              <Input id="statement-end" type="date" value={endDate} required data-testid="input-end-date"
+                aria-invalid={invalidRange} aria-describedby={invalidRange ? "statement-range-error" : undefined}
+                onChange={e => setEndDate(e.target.value)} />
+            </div>
+            <div className="ar-tabs" role="group" aria-label="조회 기간">
+              {Object.values(presets).map(p => (
+                <button type="button" key={p.label} onClick={() => applyPreset(p)}
+                  aria-pressed={startDate === p.start && endDate === p.end}>{p.label}</button>
               ))}
             </div>
-          </div>
-
-          <Button onClick={search} disabled={!customerId} data-testid="button-search-transactions">
-            조회
-          </Button>
+            <Button type="submit" disabled={!ready || isFetching} data-testid="button-search-transactions">
+              {isFetching ? "조회 중…" : "조회"}
+            </Button>
+            {invalidRange && <p role="alert" id="statement-range-error" data-due="true">종료일을 시작일과 같거나 늦게 설정해 주세요.</p>}
+          </form>
         </div>
-
-        {/* 결과 */}
-        {resultLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-12 w-full" />
-            ))}
-          </div>
-        ) : result ? (
-          <StatementDoc result={result} />
-        ) : queryKey != null ? (
-          <div className="py-16 text-center text-sm text-muted-foreground">조회 중 오류가 발생했습니다.</div>
-        ) : null}
+        {current && (isFetching ? (
+          <Skeleton className="h-32 w-full" />
+        ) : isError || !result ? (
+          <p className="ar-message" role="alert">거래 내역을 불러오지 못했습니다. <button onClick={search}>다시 시도</button></p>
+        ) : (
+          <>
+            <div className="print:hidden">
+              <div className="ar-heading ar-report">
+                <div><h2>{result.customer.businessName}</h2><p>{result.startDate} ~ {result.endDate}</p></div>
+                <Button variant="outline" onClick={() => printStatement(result)}><Printer />인쇄 / PDF</Button>
+              </div>
+            </div>
+            <StatementDoc result={result} />
+          </>
+        ))}
       </div>
-
       <StatementPrintStyle />
     </AdminLayout>
   );
 }
-
