@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -68,10 +69,11 @@ const SEND_BADGE: Record<SendState["kind"], string> = {
 };
 
 export default function AdminPurchases() {
+  const [term, setTerm] = useState("");
   const { toast } = useToast();
   const { data: suppliers } = useQuery<Supplier[]>({ queryKey: ["/api/admin/suppliers"] });
   const { data: products } = useQuery<Product[]>({ queryKey: ["/api/products"] });
-  const { data: purchases, isLoading } = useQuery<Purchase[]>({ queryKey: ["/api/admin/purchases"] });
+  const { data: purchases, isLoading, isError, refetch } = useQuery<Purchase[]>({ queryKey: ["/api/admin/purchases"] });
   const { data: customers } = useQuery<PublicCustomer[]>({ queryKey: ["/api/admin/customers"] });
 
   const [supplierId, setSupplierId] = useState<string>("");
@@ -81,6 +83,7 @@ export default function AdminPurchases() {
   const [segment, setSegment] = useState<"wholesale" | "store">("wholesale");
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [busy, setBusy] = useState(false);
+  const formPanel = useRef<HTMLDetailsElement>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingNo, setEditingNo] = useState<string>("");
   const [sendingId, setSendingId] = useState<number | null>(null);
@@ -218,6 +221,7 @@ export default function AdminPurchases() {
     try {
       its = JSON.parse(p.items) as PurchaseItem[];
     } catch {}
+    if (formPanel.current) formPanel.current.open = true;
     setEditingId(p.id);
     setEditingNo(p.purchaseNo);
     setSupplierId(String(p.supplierId));
@@ -235,10 +239,11 @@ export default function AdminPurchases() {
           }))
         : [emptyLine()],
     );
-    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+    formPanel.current?.scrollIntoView({ block: "start" });
   }
 
   function cancelEdit() {
+    if (formPanel.current) formPanel.current.open = false;
     setEditingId(null);
     setEditingNo("");
     setSupplierId("");
@@ -253,23 +258,27 @@ export default function AdminPurchases() {
 
   const supplierName = (sid: number) => suppliers?.find((s) => s.id === sid)?.name ?? `#${sid}`;
 
+  const needle = term.trim().toLowerCase();
+  const results = (purchases ?? []).filter(row => !needle || [row.purchaseNo, row.purchaseDate, supplierName(row.supplierId), row.items, row.memo, row.customerName, (row as any).sourceCustomer, (row as any).sourceOrderNo].join(" ").toLowerCase().includes(needle));
+
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page desk-page desk-purchases">
         <div className="eyebrow">Purchases</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">발주 관리</h1>
+        <h1 className="desk-title">발주 관리</h1>
         <AdminFold id="AdminPurchases.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">OEM 공장 발주 등록 · 공장 채무 반영</p></AdminFold>
 
+        <details className="desk-fold"><summary>품목별 발주 집계</summary>
         <ItemPeriodSummary endpoint="/api/admin/purchases/item-summary" qtyLabel="발주 수량" amountLabel="발주 금액" detailEndpoint="/api/admin/purchases/item-detail" />
+        </details>
 
         {/* 매입단가 일괄 변경 — 공장 단가가 오른 뒤 그 시점 이후 발주를 한 번에 맞춘다 */}
         <RepriceCard products={products ?? []} />
 
         {/* 발주 입력 */}
-        <Card className="mb-6 p-5">
-          <h2 className="mb-4 text-sm font-semibold text-foreground">
-            {editingId ? `발주 수정 · ${editingNo}` : "발주 등록"}
-          </h2>
+        <details className="desk-fold" ref={formPanel}>
+          <summary>{editingId ? `발주 수정 · ${editingNo}` : "발주 등록"}</summary>
+          <Card className="mb-6 p-5">
           <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label className="text-xs">공급처 *</Label>
@@ -320,7 +329,7 @@ export default function AdminPurchases() {
           {/* 품목 라인 */}
           <div className="space-y-3">
             {lines.map((l, idx) => (
-              <div key={idx} className="grid grid-cols-1 gap-2 border border-border p-3 sm:grid-cols-[1fr_1fr_90px_120px_110px_auto]" data-testid={`row-purchase-line-${idx}`}>
+              <div key={idx} className="desk-purchase-line grid grid-cols-1 gap-2 border border-border p-3 sm:grid-cols-[1fr_1fr_90px_120px_110px_auto]" data-testid={`row-purchase-line-${idx}`}>
                 <div className="space-y-1">
                   <Label className="text-[11px] text-muted-foreground">제품</Label>
                   <Select value={l.productId ? String(l.productId) : "manual"} onValueChange={(v) => pickProduct(idx, v)}>
@@ -371,7 +380,7 @@ export default function AdminPurchases() {
             <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="비고" data-testid="input-purchase-memo" />
           </div>
 
-          <div className="mt-4 flex items-end justify-between gap-4 border-t border-border pt-4">
+          <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-border pt-4">
             <div className="space-y-0.5 text-xs text-muted-foreground">
               <div className="flex justify-between gap-6"><span>공급가액</span><span className="tabular text-foreground">{won(total)}</span></div>
               <div className="flex justify-between gap-6"><span>부가세 (10%)</span><span className="tabular text-foreground">{won(Math.round(total * 0.1))}</span></div>
@@ -393,26 +402,28 @@ export default function AdminPurchases() {
             </div>
           </div>
         </Card>
+        </details>
 
         {/* 발주 목록 */}
         <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">발주 목록</h2>
+          <div className="desk-directory">
+            <h2>발주 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
+            <input type="search" placeholder="발주번호·공급처·거래처·품목 검색" aria-label="발주 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
           </div>
-          {isLoading ? (
+          {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : !purchases || purchases.length === 0 ? (
+          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다. <button onClick={() => setTerm("")}>검색 해제</button></p> : !purchases || purchases.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <PackagePlus className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">등록된 발주가 없습니다.</p>
             </div>
           ) : (
             <div className="table-scroll">
-              <table className="w-full min-w-[860px] text-sm">
+              <table className="desk-table desk-purchase-rows w-full min-w-[860px] text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
                     <th className="sticky-col px-4 py-2 text-left font-medium">발주번호</th>
@@ -427,7 +438,7 @@ export default function AdminPurchases() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {[...purchases]
+                  {[...results]
                     .sort(
                       (a, b) =>
                         (b.purchaseDate || "").localeCompare(a.purchaseDate || "") ||
@@ -435,16 +446,19 @@ export default function AdminPurchases() {
                     )
                     .map((p) => {
                     let itemCount = 0;
+                    let firstItem = "";
                     try {
-                      itemCount = (JSON.parse(p.items) as PurchaseItem[]).length;
+                      const items = JSON.parse(p.items) as PurchaseItem[];
+                      itemCount = items.length;
+                      firstItem = items[0]?.name ?? "";
                     } catch {}
                     return (
                       <tr key={p.id} data-testid={`row-purchase-${p.id}`}>
-                        <td className="sticky-col px-4 py-3 font-display tabular text-xs font-semibold text-foreground whitespace-nowrap">{p.purchaseNo}</td>
-                        <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{p.purchaseDate}</td>
-                        <td className="px-4 py-3 text-foreground">{supplierName(p.supplierId)}</td>
-                        <td className="px-4 py-3 text-xs">{p.segment === "store" ? "매장" : "도매"}</td>
-                        <td className="px-4 py-3 text-xs">
+                        <td data-label="발주번호" className="sticky-col px-4 py-3 font-display tabular text-xs font-semibold text-foreground whitespace-nowrap">{p.purchaseNo}</td>
+                        <td data-label="발주일" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{p.purchaseDate}</td>
+                        <td data-label="공급처" className="px-4 py-3 text-foreground">{supplierName(p.supplierId)}</td>
+                        <td data-label="부문" className="px-4 py-3 text-xs">{p.segment === "store" ? "매장" : "도매"}</td>
+                        <td data-label="거래처" className="px-4 py-3 text-xs">
                           {(p as any).sourceCustomer ? (
                             <div>
                               <div className="text-foreground">{(p as any).sourceCustomer}</div>
@@ -458,13 +472,13 @@ export default function AdminPurchases() {
                             <span className="text-muted-foreground">직접 등록</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-xs text-muted-foreground">{itemCount}개 품목</td>
-                        <td className="px-4 py-3 text-right">
+                        <td data-label="품목" className="px-4 py-3 text-xs text-muted-foreground">{firstItem ? firstItem + (itemCount > 1 ? " 외 " + (itemCount - 1) + "개" : "") : itemCount + "개 품목"}</td>
+                        <td data-label="부가세 포함" className="px-4 py-3 text-right">
                           <div className="font-display tabular font-semibold text-foreground">{won(p.totalAmount + Math.round(p.totalAmount * 0.1))}</div>
                           <div className="text-[10px] text-muted-foreground whitespace-nowrap">공급가 {won(p.totalAmount)} · VAT {won(Math.round(p.totalAmount * 0.1))}</div>
                         </td>
 
-                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <td data-label="" className="px-4 py-3 text-right whitespace-nowrap">
 
                           <Button disabled={!!(p as any).locked} variant="ghost" size="icon" onClick={() => startEdit(p)} aria-label="수정" title={(p as any).locked ? "출고·정산 확정된 발주" : "수정"} data-testid={`button-edit-purchase-${p.id}`}>
                             <Pencil className="h-4 w-4 text-muted-foreground" />

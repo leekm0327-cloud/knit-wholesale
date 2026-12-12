@@ -1,5 +1,5 @@
 import {useReviewAlert} from '@/hooks/use-review-alert';
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Wordmark } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
@@ -13,6 +13,27 @@ import { adminModules, adminNavigation, activeAdminItem, moduleHref } from "@/li
 import type { Order } from "@shared/schema";
 import { LayoutDashboard, ShoppingBag, ShoppingCart, Package, Store, Users, Wallet, Settings, Search, Menu, LogOut, Loader2, ExternalLink } from "lucide-react";
 import "./admin-erp.css";
+import "./admin-coverage.css";
+
+const menuTerms: Record<string, string> = {
+  "/admin/purchases": "매입 공장 원두 OEM",
+  "/admin/suppliers": "공장 거래처",
+  "/admin/supplier-balances": "미지급 원장",
+  "/admin/supplier-payments": "송금 지급내역",
+  "/admin/orders": "송장 택배 배송 출고",
+  "/admin/staff/supply": "입고 식자재 비품",
+  "/admin/staff/logs": "생산 폐기 추출",
+  "/admin/staff/attendance": "출근 퇴근",
+  "/admin/staff/schedule": "근무표 시프트",
+  "/admin/staff/handover": "준비 작업 인계",
+  "/admin/balances": "미수금 원장",
+  "/admin/manuals": "제조 업무 지침",
+  "/admin/pos-sales": "포스 메뉴 판매량",
+  "/admin/smartstore-orders": "네이버",
+  "/admin/cafe24-orders": "카페24 cafe24"
+};
+const normalize = (s: string) => s.toLowerCase().replace(/[·\s]/g, "");
+
 const icons: Record<string, typeof LayoutDashboard> = {
  today: LayoutDashboard, online: ShoppingBag, sales: ShoppingCart, purchase: Package,
  store: Store, people: Users, finance: Wallet, settings: Settings,
@@ -24,6 +45,8 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
  const [mobileOpen, setMobileOpen] = useState(false);
  const [searchOpen,setSearchOpen] = useState(false);
  const [search,setSearch] = useState('');
+ const [searchGroup, setSearchGroup] = useState("");
+ const subnav = useRef<HTMLElement>(null);
  const reviewAlert=useReviewAlert();
  const newReviews=!reviewAlert.isError&&reviewAlert.data?.state==='ready'?reviewAlert.data.unread:0;
  const isOwner = (user as any)?.adminRole === 'owner';
@@ -31,8 +54,42 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
  const active = activeAdminItem(location);
  const groupId = location === '/admin' ? 'today' : location.startsWith('/admin/workspace/') ? location.split('/').pop() : active?.group;
  const group = adminModules.find(g=>g.id===groupId);
- useEffect(()=>{setMobileOpen(false);setSearchOpen(false);},[location]);
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setSearchOpen(v=>!v);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
+ const matches = items.filter(item => {
+   if (searchGroup && item.group !== searchGroup) return false;
+   const groupLabel = sections.find(section => section.id === item.group)?.label ?? "";
+   const target = normalize([groupLabel, item.label, menuTerms[item.path] ?? ""].join(" "));
+   return search.trim().split(/\s+/).every(word => target.includes(normalize(word)));
+ });
+ function openMenu(scope = "") {
+   setSearch(""); setSearchGroup(scope); setSearchOpen(true);
+ }
+ useEffect(() => { setMobileOpen(false); setSearchOpen(false); }, [location]);
+ useEffect(() => {
+   const nav = subnav.current;
+   if (!nav) return;
+   const reveal = () => {
+     const link = nav.querySelector<HTMLElement>('[aria-current="page"]');
+     if (!link) { nav.scrollLeft = 0; return; }
+     if (nav.scrollWidth > nav.clientWidth) {
+       const center = link.getBoundingClientRect().left - nav.getBoundingClientRect().left + link.offsetWidth / 2;
+       nav.scrollLeft += center - nav.clientWidth / 2;
+     }
+   };
+   reveal();
+   window.addEventListener("resize", reveal);
+   return () => window.removeEventListener("resize", reveal);
+ }, [location, isLoading, user?.role, isOwner, authUnknown]);
+ useEffect(() => {
+   const key = (e: KeyboardEvent) => {
+     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+       e.preventDefault();
+       if (searchOpen) setSearchOpen(false);
+       else openMenu();
+     }
+   };
+   window.addEventListener("keydown", key);
+   return () => window.removeEventListener("keydown", key);
+ }, [searchOpen]);
   // 관리자 가드
   // 서버에 물어보지 못한 상태(authUnknown)에서는 튕겨내지 않는다.
   // 일시적인 통신 오류를 "로그아웃"으로 처리하면, 세션이 멀쩡한데도 매번 다시 로그인하게 된다.
@@ -102,9 +159,42 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
  return <div className="erp-admin erp-shell">
   <aside className="erp-rail print:hidden">{brand}{navigation}{footer}</aside>
   <Sheet open={mobileOpen} onOpenChange={setMobileOpen}><SheetContent side="left" className="erp-admin erp-mobile-menu"><SheetTitle className="sr-only">관리자 메뉴</SheetTitle>{brand}{navigation}{footer}</SheetContent></Sheet>
-  <div className="erp-body"><header className="erp-topbar print:hidden"><button className="erp-mobile-toggle" aria-label="메뉴 열기" onClick={()=>setMobileOpen(true)}><Menu size={20}/></button><div className="erp-breadcrumb"><Link href="/admin">관리자</Link><span>/</span><Link href={moduleHref(groupId||'today')}>{group?.label||'오늘'}</Link>{active&&<><span>/</span><strong>{active.label}</strong></>}</div><button className="erp-search-trigger" onClick={()=>{setSearch('');setSearchOpen(true);}} aria-label="메뉴 검색"><Search size={15}/><span>메뉴 검색</span><kbd>⌘ K</kbd></button><Link href="/admin/review-alerts" className="erp-reviews" data-attention={!!newReviews||reviewAlert.isError} aria-label={newReviews?`새 리뷰 ${newReviews}건`:reviewAlert.isError?'리뷰 확인 오류':'새 리뷰 확인'}>{newReviews?`새 리뷰 ${newReviews}건`:reviewAlert.isError?'리뷰 확인 필요':'리뷰'}</Link><NotificationBell/></header>
-  {groupId&&groupId!=='today'&&<nav className="erp-subnav print:hidden" aria-label="세부 메뉴">{items.filter(i=>i.group===groupId).map(i=><Link key={i.path} href={i.path} aria-current={active?.path===i.path?'page':undefined}>{i.label}{i.path==='/admin/review-alerts'&&newReviews>0&&<b className="ml-2">{newReviews}</b>}</Link>)}</nav>}
+  <div className="erp-body"><header className="erp-topbar print:hidden"><button className="erp-mobile-toggle" aria-label="메뉴 열기" onClick={()=>setMobileOpen(true)}><Menu size={20}/></button><div className="erp-breadcrumb"><Link href="/admin">관리자</Link><span>/</span><Link href={moduleHref(groupId||'today')}>{group?.label||'오늘'}</Link>{active&&<><span>/</span><strong>{active.label}</strong></>}</div><button className="erp-search-trigger" onClick={() => openMenu()} aria-label="메뉴 검색"><Search size={15}/><span>메뉴 검색</span><kbd>⌘ K</kbd></button><Link href="/admin/review-alerts" className="erp-reviews" data-attention={!!newReviews||reviewAlert.isError} aria-label={newReviews?`새 리뷰 ${newReviews}건`:reviewAlert.isError?'리뷰 확인 오류':'새 리뷰 확인'}>{newReviews?`새 리뷰 ${newReviews}건`:reviewAlert.isError?'리뷰 확인 필요':'리뷰'}</Link><NotificationBell/></header>
+  {groupId && groupId !== "today" && (
+    <div className="erp-group-bar print:hidden">
+      <nav ref={subnav} className="erp-subnav" aria-label="세부 메뉴">
+        {items.filter(i => i.group === groupId).map(i => (
+          <Link key={i.path} href={i.path} aria-current={active?.path === i.path ? "page" : undefined}>
+            {i.label}{i.path === "/admin/review-alerts" && newReviews > 0 && <b className="ml-2">{newReviews}</b>}
+          </Link>
+        ))}
+      </nav>
+      {items.filter(i => i.group === groupId).length > 3 &&
+        <button className="erp-group-open" aria-label={group?.label + " 메뉴 전체 보기"} onClick={() => openMenu(groupId)}>
+          <Menu size={16} />전체
+        </button>}
+    </div>
+  )}
   <main className="min-w-0">{children}</main></div>
-  <Dialog open={searchOpen} onOpenChange={setSearchOpen}><DialogContent className="erp-admin erp-search-dialog" aria-describedby={undefined}><DialogTitle>메뉴 검색</DialogTitle><input autoFocus aria-label="메뉴 이름" placeholder="주문, 재고, 직원, 정산…" value={search} onChange={e=>setSearch(e.target.value)}/><div className="erp-search-results">{items.filter(i=>i.label.replaceAll(' ','').includes(search.replaceAll(' ',''))).map(i=><Link key={i.path} href={i.path} onClick={()=>setSearchOpen(false)}>{i.label}<small>{adminModules.find(g=>g.id===i.group)?.label}</small></Link>)}{!items.some(i=>i.label.replaceAll(' ','').includes(search.replaceAll(' ','')))&&<p>일치하는 메뉴가 없습니다.</p>}</div></DialogContent></Dialog>
+  <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+    <DialogContent className="erp-admin erp-search-dialog" aria-describedby={undefined}>
+      <DialogTitle>{searchGroup ? group?.label : "메뉴 검색"}</DialogTitle>
+      <input autoFocus type="search" aria-label="메뉴 이름" placeholder="메뉴 이름 또는 업무 검색" value={search}
+        onChange={e => setSearch(e.target.value)} />
+      <div className="erp-match-count">
+        <span role="status">{matches.length}개 메뉴</span>
+        {searchGroup && <button onClick={() => setSearchGroup("")}>전체 업무에서 찾기</button>}
+      </div>
+      <div className="erp-search-results">
+        {matches.map(item => (
+          <Link key={item.path} href={item.path} aria-current={active?.path === item.path ? "page" : undefined}
+            onClick={() => setSearchOpen(false)}>
+            {item.label}<small>{sections.find(g => g.id === item.group)?.label}</small>
+          </Link>
+        ))}
+        {!matches.length && <p>일치하는 메뉴가 없습니다.</p>}
+      </div>
+    </DialogContent>
+  </Dialog>
  </div>;
 }

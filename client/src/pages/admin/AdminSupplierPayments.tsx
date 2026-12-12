@@ -35,9 +35,10 @@ function todayStr(): string {
 }
 
 export default function AdminSupplierPayments() {
+  const [term, setTerm] = useState("");
   const { toast } = useToast();
   const { data: suppliers } = useQuery<Supplier[]>({ queryKey: ["/api/admin/suppliers"] });
-  const { data: payments, isLoading } = useQuery<SupplierPayment[]>({ queryKey: ["/api/admin/supplier-payments"] });
+  const { data: payments, isLoading, isError, refetch } = useQuery<SupplierPayment[]>({ queryKey: ["/api/admin/supplier-payments"] });
 
   const [supplierId, setSupplierId] = useState("");
   const [amount, setAmount] = useState("");
@@ -91,16 +92,20 @@ export default function AdminSupplierPayments() {
 
   const supplierName = (sid: number) => suppliers?.find((s) => s.id === sid)?.name ?? `#${sid}`;
 
+  const needle = term.trim().toLowerCase();
+  const results = (payments ?? []).filter(row => !needle || [supplierName(row.supplierId), row.paidAt, METHOD_LABEL[row.method], row.memo].join(" ").toLowerCase().includes(needle));
+
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page desk-page desk-supplierpayments">
         <div className="eyebrow">Supplier Payments</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">공장 지급 관리</h1>
+        <h1 className="desk-title">공장 지급 관리</h1>
         <AdminFold id="AdminSupplierPayments.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">OEM 공장에 송금한 지급 내역 등록 · 채무 차감</p></AdminFold>
 
         {/* 지급 입력 */}
-        <Card className="mb-6 p-5">
-          <h2 className="mb-4 text-sm font-semibold text-foreground">지급 등록</h2>
+        <details className="desk-fold">
+          <summary>지급 등록</summary>
+          <Card className="mb-6 p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label className="text-xs">공급처 *</Label>
@@ -148,26 +153,28 @@ export default function AdminSupplierPayments() {
             </Button>
           </div>
         </Card>
+        </details>
 
         {/* 지급 목록 */}
         <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">지급 목록</h2>
+          <div className="desk-directory">
+            <h2>지급 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
+            <input type="search" placeholder="공급처·지급일·수단·메모 검색" aria-label="지급 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
           </div>
-          {isLoading ? (
+          {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : !payments || payments.length === 0 ? (
+          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다. <button onClick={() => setTerm("")}>검색 해제</button></p> : !payments || payments.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Wallet className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">등록된 지급 내역이 없습니다.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-sm">
+              <table className="desk-table desk-payments w-full min-w-[560px] text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
                     <th className="px-4 py-2 text-left font-medium">지급일</th>
@@ -179,16 +186,16 @@ export default function AdminSupplierPayments() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {payments.map((p) => (
+                  {results.map((p) => (
                     <tr key={p.id} data-testid={`row-payment-${p.id}`}>
-                      <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{p.paidAt}</td>
-                      <td className="px-4 py-3 text-foreground">{supplierName(p.supplierId)}</td>
-                      <td className="px-4 py-3">
+                      <td data-label="지급일" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{p.paidAt}</td>
+                      <td data-label="공급처" className="px-4 py-3 text-foreground">{supplierName(p.supplierId)}</td>
+                      <td data-label="수단" className="px-4 py-3">
                         <Badge variant="secondary" className="text-[10px]">{METHOD_LABEL[p.method] ?? p.method}</Badge>
                       </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[200px]">{p.memo || "-"}</td>
-                      <td className="px-4 py-3 text-right font-display tabular font-semibold text-foreground">{won(p.amount)}</td>
-                      <td className="px-4 py-3 text-right">
+                      <td data-label="메모" className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[200px]">{p.memo || "-"}</td>
+                      <td data-label="지급액" className="px-4 py-3 text-right font-display tabular font-semibold text-foreground">{won(p.amount)}</td>
+                      <td data-label="" className="px-4 py-3 text-right">
                         <Button variant="ghost" size="icon" onClick={() => remove(p)} aria-label="삭제" data-testid={`button-delete-payment-${p.id}`}>
                           <Trash2 className="h-4 w-4 text-muted-foreground" />
                         </Button>

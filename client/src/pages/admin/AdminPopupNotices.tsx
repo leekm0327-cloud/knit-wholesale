@@ -57,10 +57,12 @@ export default function AdminPopupNotices() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [imageLoading, setImageLoading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDetailsElement>(null);
+  const [filter, setFilter] = useState("전체");
   const formCard = useRef<HTMLDivElement>(null);
   const imageRequest = useRef(0);
 
-  const { data, isLoading } = useQuery<PopupNotice[]>({ queryKey: [KEY] });
+  const { data, isLoading, isError, refetch } = useQuery<PopupNotice[]>({ queryKey: [KEY] });
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: [KEY] });
     // 거래처 화면이 바로 새 공지를 받아가도록 캐시도 비운다
@@ -78,6 +80,7 @@ export default function AdminPopupNotices() {
 
   function edit(n: PopupNotice) {
     resetDraft();
+    if (panel.current) panel.current.open = true;
     setEditingId(n.id);
     setD({
       title: n.title, body: n.body, imageUrl: n.imageUrl || "",
@@ -129,6 +132,8 @@ export default function AdminPopupNotices() {
       await apiRequest(editingId === null ? "POST" : "PATCH", editingId === null ? KEY : `${KEY}/${editingId}`, d);
       toast({ title: editingId === null ? "팝업 공지를 등록했습니다." : "팝업 공지를 수정했습니다." });
       resetDraft();
+      setFilter("전체");
+      if (panel.current) panel.current.open = false;
       invalidate();
     } catch (err) {
       toast({ variant: "destructive", title: "저장 실패", description: errMsg(err) });
@@ -161,19 +166,22 @@ export default function AdminPopupNotices() {
   const isLive = (n: PopupNotice) =>
     n.active === 1 && (!n.startDate || n.startDate <= t) && (!n.endDate || n.endDate >= t);
 
+  const state = (n: PopupNotice) => !n.active ? "꺼짐" : isLive(n) ? "노출 중" : n.startDate && n.startDate > t ? "예정" : "종료";
+  const popups = (data ?? []).filter(n => filter === "전체" || state(n) === filter);
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page desk-page desk-popupnotices">
         <div className="eyebrow">Popup</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">팝업 공지</h1>
+        <h1 className="desk-title">팝업 공지</h1>
         <AdminFold id="AdminPopupNotices.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
           거래처가 로그인하면 화면 가운데에 뜨는 안내입니다. 택배사 휴무처럼 주문 일정이 바뀔 때 쓰시면 됩니다.
           거래처가 '오늘 하루 보지 않기'를 누르면 그날은 다시 뜨지 않고, 그냥 닫으면 다음 로그인 때 또 뜹니다.
         </p></AdminFold>
 
         {/* 등록 */}
-        <Card className="mb-6 scroll-mt-4 p-5" ref={formCard}>
-          <h2 className="mb-4 text-sm font-semibold text-foreground">{editingId === null ? "새 팝업 만들기" : "팝업 수정"}</h2>
+        <details className="desk-fold" ref={panel}>
+          <summary>{editingId === null ? "새 팝업 만들기" : "팝업 수정"}</summary>
+          <Card className="mb-6 scroll-mt-4 p-5" ref={formCard}>
 
           <fieldset className="space-y-4" disabled={busy}>
             <div>
@@ -294,33 +302,36 @@ export default function AdminPopupNotices() {
             </p>
           </fieldset>
         </Card>
+        </details>
 
         {/* 목록 */}
         <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">등록된 팝업</h2>
+          <div className="desk-directory">
+            <h2>등록된 팝업</h2>
+            <div className="desk-tabs">{["전체", "노출 중", "예정", "종료", "꺼짐"].map(tab =>
+              <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab}</button>)}</div>
           </div>
-          {isLoading ? (
+          {isError ? <p role="alert" className="desk-empty">팝업을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 2 }).map((_, i) => (
                 <Skeleton key={i} className="h-16 w-full" />
               ))}
             </div>
-          ) : (data ?? []).length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">아직 등록된 팝업이 없습니다.</p>
+          ) : !popups.length ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">조건에 맞는 팝업이 없습니다.</p>
           ) : (
             <div className="divide-y">
-              {data!.map((n) => (
+              {popups.map((n) => (
                 <div key={n.id} className="p-4" data-testid={`popup-row-${n.id}`}>
                   <div className="flex flex-col items-start justify-between gap-3 sm:flex-row">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-semibold text-foreground">{n.title}</span>
                         {isLive(n) ? (
-                          <Badge className="text-[10px]">노출 중</Badge>
+                          <Badge variant="outline" className="desk-action">노출 중</Badge>
                         ) : (
                           <Badge variant="secondary" className="text-[10px]">
-                            {n.active === 1 ? "기간 아님" : "꺼짐"}
+                            {state(n)}
                           </Badge>
                         )}
                       </div>
@@ -334,7 +345,7 @@ export default function AdminPopupNotices() {
                       )}
                       {n.imageUrl && <img src={n.imageUrl} alt={`${n.title} 이미지`} className="mt-2 h-20 max-w-full rounded border object-contain" />}
                     </div>
-                    <div className="flex flex-wrap shrink-0 items-center gap-0.5">
+                    <div className="desk-popup-actions">
                       {user?.adminRole === "owner" && <Button size="sm" variant="outline" onClick={() => setMessageNoticeId(messageNoticeId === n.id ? null : n.id)} aria-expanded={messageNoticeId === n.id}>
                         <Megaphone className="h-3.5 w-3.5" />거래처에게 보내기
                       </Button>}

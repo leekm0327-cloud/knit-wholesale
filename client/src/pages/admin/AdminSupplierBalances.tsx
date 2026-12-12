@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AdminFold } from "@/components/AdminFold";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -20,20 +21,31 @@ interface BalanceResponse {
 
 export default function AdminSupplierBalances() {
   const [, navigate] = useLocation();
-  const { data, isLoading } = useQuery<BalanceResponse>({
+  const [status, setStatus] = useState("전체");
+  const [search, setSearch] = useState("");
+  const { data, isLoading, isError, refetch } = useQuery<BalanceResponse>({
     queryKey: ["/api/admin/supplier-balances"],
     refetchInterval: 30000,
   });
 
+  const term = search.trim().toLowerCase();
+  const rows = (data?.balances ?? []).filter(b => [b.name, b.contact, b.phone].join(" ").toLowerCase().includes(term));
+  const groups = [
+    { label: "전체", rows },
+    { label: "미지급", rows: rows.filter(b => b.balance > 0) },
+    { label: "선지급", rows: rows.filter(b => b.balance < 0) },
+    { label: "정산", rows: rows.filter(b => b.balance === 0) },
+  ];
+  const shown = groups.find(g => g.label === status)?.rows ?? rows;
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page desk-page desk-supplierbalances">
         <div className="eyebrow">Factory Debt</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">공장 채무 현황</h1>
+        <h1 className="desk-title">공장 채무 현황</h1>
         <AdminFold id="AdminSupplierBalances.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">OEM 공급처별 채무(미지급) 현황 · 채무·발주 금액은 <span className="font-medium text-foreground">부가세 포함</span> 기준입니다.</p></AdminFold>
 
-        {/* KPI */}
-        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {isError ? <p role="alert" className="desk-empty">채무를 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : <>
+        <div className="desk-kpis mb-6">
           <Kpi icon={AlertCircle} label="총 채무" value={isLoading ? "" : won(data?.totalOutstanding ?? 0)} accent loading={isLoading} />
           <Kpi icon={PackagePlus} label="이번 달 발주" value={isLoading ? "" : won(data?.monthPurchased ?? 0)} loading={isLoading} />
           <Kpi icon={ArrowDownToLine} label="이번 달 지급" value={isLoading ? "" : won(data?.monthPaid ?? 0)} loading={isLoading} />
@@ -41,23 +53,29 @@ export default function AdminSupplierBalances() {
 
         {/* 공급처별 채무 */}
         <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">공급처별 채무</h2>
+          <div className="desk-directory"><h2>공급처별 채무</h2>
+            <input type="search" aria-label="공급처별 채무 검색" placeholder="공급처·담당자·연락처 검색"
+              value={search} onChange={e => setSearch(e.target.value)} />
           </div>
+          {!isLoading && <div className="desk-tabs">{groups.map(g => (
+            <button key={g.label} aria-pressed={status === g.label} onClick={() => setStatus(g.label)}>
+              {g.label} {g.rows.length}
+            </button>
+          ))}</div>}
           {isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : !data || data.balances.length === 0 ? (
+          ) : !shown.length ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Factory className="h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm text-muted-foreground">공급처가 없습니다.</p>
+              <p className="text-sm text-muted-foreground">조건에 맞는 공급처가 없습니다.</p>
             </div>
           ) : (
             <div className="divide-y">
-              {data.balances.map((b) => (
+              {shown.map((b) => (
                 <button
                   key={b.supplierId}
                   onClick={() => navigate(`/admin/suppliers/${b.supplierId}/ledger`)}
@@ -66,7 +84,7 @@ export default function AdminSupplierBalances() {
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     {b.balance > 0 ? (
-                      <Badge className="shrink-0 bg-destructive text-[11px] text-destructive-foreground hover:bg-destructive">미지급</Badge>
+                      <Badge variant="outline" className="desk-alert">미지급</Badge>
                     ) : b.balance < 0 ? (
                       <Badge variant="secondary" className="shrink-0 text-[11px]">선지급</Badge>
                     ) : (
@@ -95,7 +113,7 @@ export default function AdminSupplierBalances() {
               ))}
             </div>
           )}
-        </Card>
+        </Card></>}
       </div>
     </AdminLayout>
   );

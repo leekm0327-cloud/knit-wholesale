@@ -119,17 +119,19 @@ export default function AdminEspresso() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page desk-page desk-espresso">
         <div className="eyebrow">Espresso log</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">에스프레소 추출 로그</h1>
+        <h1 className="desk-title">에스프레소 추출 로그</h1>
         <AdminFold id="AdminEspresso.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
           추출 환경(인포그래픽)을 수정하고, 구글폼 응답 기반 레시피 집계를 확인합니다. 공개 페이지·메인 화면에도 동일하게 노출됩니다.
         </p></AdminFold>
 
-        {/* 추출 환경 편집 */}
-        <Card className="mb-6 overflow-hidden">
+        <a className="desk-link" href="#/admin/staff/logs">직원별 추출 기록 보기</a>
+
+        <details className="desk-fold">
+          <summary>추출 환경 편집</summary>
+          <Card className="mb-6 overflow-hidden">
           <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">추출 환경 편집</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">이모지 · 카테고리 · 내용을 수정하고, 화살표로 순서를 바꿉니다.</p>
           </div>
           {isLoading ? (
@@ -146,16 +148,16 @@ export default function AdminEspresso() {
                 return (
                   <div key={it.id} className="flex flex-wrap items-center gap-2 p-4" data-testid={`row-setup-${it.id}`}>
                     <div className="flex flex-col">
-                      <button onClick={() => move(idx, -1)} disabled={idx === 0} className="text-muted-foreground disabled:opacity-30 hover:text-foreground" aria-label="위로">
+                      <button aria-label={it.label + " 위로"} onClick={() => move(idx, -1)} disabled={idx === 0} className="text-muted-foreground disabled:opacity-30 hover:text-foreground">
                         <ChevronUp className="h-4 w-4" />
                       </button>
-                      <button onClick={() => move(idx, 1)} disabled={idx === sorted.length - 1} className="text-muted-foreground disabled:opacity-30 hover:text-foreground" aria-label="아래로">
+                      <button aria-label={it.label + " 아래로"} onClick={() => move(idx, 1)} disabled={idx === sorted.length - 1} className="text-muted-foreground disabled:opacity-30 hover:text-foreground">
                         <ChevronDown className="h-4 w-4" />
                       </button>
                     </div>
                     <IconPicker value={d.icon} onChange={(v) => setDraft(it.id, { icon: v })} testid={`select-setup-icon-${it.id}`} />
-                    <Input value={d.label} onChange={(e) => setDraft(it.id, { label: e.target.value })} placeholder="카테고리" className="w-40" data-testid={`input-setup-label-${it.id}`} />
-                    <Input value={d.value} onChange={(e) => setDraft(it.id, { value: e.target.value })} placeholder="내용" className="min-w-[8rem] flex-1" data-testid={`input-setup-value-${it.id}`} />
+                    <Input aria-label="카테고리" value={d.label} onChange={(e) => setDraft(it.id, { label: e.target.value })} placeholder="카테고리" className="w-40" data-testid={`input-setup-label-${it.id}`} />
+                    <Input aria-label="설정 내용" value={d.value} onChange={(e) => setDraft(it.id, { value: e.target.value })} placeholder="내용" className="min-w-[8rem] flex-1" data-testid={`input-setup-value-${it.id}`} />
                     <Button size="icon" variant={dirty ? "default" : "ghost"} onClick={() => saveRow(it)} aria-label="저장" data-testid={`button-setup-save-${it.id}`}>
                       <Check className="h-4 w-4" />
                     </Button>
@@ -178,9 +180,10 @@ export default function AdminEspresso() {
             </Button>
           </div>
         </Card>
+        </details>
 
         {/* 미리보기 (공개 화면과 동일) */}
-        <h2 className="mb-3 text-sm font-semibold text-foreground">미리보기</h2>
+        <h2 className="mb-3 text-sm font-semibold text-foreground">추출 기록 미리보기</h2>
         <EspressoLogCharts />
       </div>
     </AdminLayout>

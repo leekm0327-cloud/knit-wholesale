@@ -30,10 +30,11 @@ function todayStr(): string {
 }
 
 export default function AdminStoreSales() {
+  const [term, setTerm] = useState("");
   const { toast } = useToast();
   const { user } = useAuth();
   const isOwner = (user as any)?.adminRole === "owner";
-  const { data: sales, isLoading } = useQuery<StoreSale[]>({ queryKey: ["/api/admin/store-sales"] });
+  const { data: sales, isLoading, isError, refetch } = useQuery<StoreSale[]>({ queryKey: ["/api/admin/store-sales"], enabled: isOwner });
 
   const [saleDate, setSaleDate] = useState(todayStr());
   const [sector, setSector] = useState<Sector>("online");
@@ -87,25 +88,30 @@ export default function AdminStoreSales() {
     );
   }
 
+  const needle = term.trim().toLowerCase();
+  const results = (sales ?? []).filter(row => !needle || [row.saleDate, row.memo, SECTOR_LABEL[(row as any).sector as Sector]].join(" ").toLowerCase().includes(needle));
+
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page desk-page desk-storesales">
         <div className="eyebrow">Other Sales</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">기타매출 입력</h1>
+        <h1 className="desk-title">기타매출 입력</h1>
         <AdminFold id="AdminStoreSales.tsx-intro-0"><p className="mb-2 text-sm text-muted-foreground">
           온라인·아뜰리에·컨설팅·팝업처럼 <strong className="text-foreground">주문 시스템과 POS를 거치지 않는 매출</strong>을 기록합니다.
           금액은 부가세 포함으로 입력하시면 손익에는 공급가액으로 반영됩니다.
           같은 날짜·같은 부문은 덮어쓰기 되니, 건별로 남기시려면 메모에 내용을 적어 주세요.
         </p></AdminFold>
-        <p className="mb-6 rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+        {/* 입력 폼 */}
+        <details className="desk-fold">
+          <summary>일별 매출 등록</summary>
+        <p className="desk-note mb-4">
           <strong className="text-foreground">매장 매출은 입력하지 않으셔도 됩니다.</strong> POS 매출 분석에서 엑셀을 올리시면 일자별 매장 매출이 자동으로 반영됩니다.
           도매 매출도 주문에서 자동 집계됩니다. 매장 값을 직접 고쳐야 할 때만 부문에서 ‘매장(보정용)’을 선택하세요 —
           같은 기간 POS를 다시 올리면 그 값으로 덮어써집니다.
         </p>
 
-        {/* 입력 폼 */}
-        <Card className="mb-6 p-5">
-          <h2 className="mb-4 text-sm font-semibold text-foreground">일별 매출 등록</h2>
+          <p className="desk-note" data-alert="true">같은 날짜에 같은 부문을 저장하면 기존 금액이 바뀝니다.</p>
+          <Card className="mb-6 p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label className="text-xs">매출일 *</Label>
@@ -140,26 +146,28 @@ export default function AdminStoreSales() {
             </Button>
           </div>
         </Card>
+        </details>
 
         {/* 목록 */}
         <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">매장매출 목록</h2>
+          <div className="desk-directory">
+            <h2>매출 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
+            <input type="search" placeholder="매출일·부문·메모 검색" aria-label="매출 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
           </div>
-          {isLoading ? (
+          {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : !sales || sales.length === 0 ? (
+          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다. <button onClick={() => setTerm("")}>검색 해제</button></p> : !sales || sales.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Store className="h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm text-muted-foreground">등록된 매장매출이 없습니다.</p>
+              <p className="text-sm text-muted-foreground">등록된 매출이 없습니다.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[480px] text-sm">
+              <table className="desk-table desk-other-sales w-full min-w-[480px] text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
                     <th className="px-4 py-2 text-left font-medium">매출일</th>
@@ -170,18 +178,18 @@ export default function AdminStoreSales() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {sales.map((s) => (
+                  {results.map((s) => (
                     <tr key={s.id} data-testid={`row-sale-${s.id}`}>
-                      <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{s.saleDate}</td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                      <td data-label="매출일" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{s.saleDate}</td>
+                      <td data-label="부문" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
                         {SECTOR_LABEL[(s as any).sector as Sector] ?? "-"}
                         {(s.memo || "").includes("POS 자동") && (
                           <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">POS 자동</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[220px]">{s.memo || "-"}</td>
-                      <td className="px-4 py-3 text-right font-display tabular font-semibold text-foreground">{won(s.amount)}</td>
-                      <td className="px-4 py-3 text-right">
+                      <td data-label="메모" className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[220px]">{s.memo || "-"}</td>
+                      <td data-label="매출액" className="px-4 py-3 text-right font-display tabular font-semibold text-foreground">{won(s.amount)}</td>
+                      <td data-label="" className="px-4 py-3 text-right">
                         <Button variant="ghost" size="icon" onClick={() => remove(s)} aria-label="삭제" data-testid={`button-delete-sale-${s.id}`}>
                           <Trash2 className="h-4 w-4 text-muted-foreground" />
                         </Button>

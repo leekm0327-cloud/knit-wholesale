@@ -57,9 +57,10 @@ export function DessertItemManager() {
     return mutate("POST", path + "/reorder", { ids }, "표시 순서를 바꿨습니다");
   }
 
-  return <div className="space-y-5">
-    {owner ? <Card className="p-4 sm:p-5">
-      <h2 className="mb-4 text-sm font-semibold">새 디저트 추가</h2>
+  return <div className="desk-desserts">
+    {owner ? <details className="desk-fold">
+          <summary>새 디저트 추가</summary>
+          <Card className="p-4 sm:p-5">
       <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); void add(); }}>
         <div className="min-w-0 flex-1 basis-48 space-y-1.5">
           <Label htmlFor="dessert-name">품목명</Label>
@@ -73,21 +74,22 @@ export function DessertItemManager() {
           {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}추가
         </Button>
       </form>
-    </Card> : <p className="border p-4 text-sm text-muted-foreground">관리자는 목록을 확인할 수 있습니다. 추가·수정·사용 여부 변경은 대표 계정에서 가능합니다.</p>}
+    </Card>
+        </details> : <p className="border p-4 text-sm text-muted-foreground">관리자는 목록을 확인할 수 있습니다. 추가·수정·사용 여부 변경은 대표 계정에서 가능합니다.</p>}
 
     <Card className="overflow-hidden">
-      <div className="space-y-4 border-b p-4 sm:p-5">
-        <div className="flex flex-wrap gap-2" aria-label="디저트 사용 상태">
-          <Button variant={filter === 1 ? "default" : "outline"} aria-pressed={filter === 1} onClick={() => { setFilter(1); setEditing(null); }} disabled={busy} data-testid="dessert-filter-active">사용 중 {active.length}</Button>
-          <Button variant={filter === 0 ? "default" : "outline"} aria-pressed={filter === 0} onClick={() => { setFilter(0); setEditing(null); }} disabled={busy} data-testid="dessert-filter-inactive">사용 중지 {inactive.length}</Button>
+      <div className="desk-dessert-head">
+        <div className="desk-tabs" aria-label="디저트 사용 상태">
+          <Button variant={filter === 1 ? "default" : "outline"} aria-pressed={filter === 1} onClick={() => { setFilter(1); setEditing(null); }} disabled={busy || !!editing} data-testid="dessert-filter-active">사용 중 {active.length}</Button>
+          <Button variant={filter === 0 ? "default" : "outline"} aria-pressed={filter === 0} onClick={() => { setFilter(0); setEditing(null); }} disabled={busy || !!editing} data-testid="dessert-filter-inactive">사용 중지 {inactive.length}</Button>
         </div>
         <Input aria-label="디저트 검색" placeholder="품목명으로 검색" value={search} onChange={event => setSearch(event.target.value)} disabled={busy || !!editing} />
-        <p className="text-xs leading-relaxed text-muted-foreground">사용 중인 품목이 직원의 생산·폐기 입력 화면에 표시됩니다. 사용 중지하거나 이름을 바꿔도 지난 기록은 그대로 남습니다.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{search.trim() ? "검색 중에는 순서를 변경할 수 없습니다." : "사용을 중지하거나 이름을 바꿔도 지난 기록은 남습니다."}</p>
       </div>
       {query.isError ? <div role="alert" className="space-y-3 p-5"><p>디저트 목록을 불러오지 못했습니다.</p><Button variant="outline" onClick={() => query.refetch()}>다시 불러오기</Button></div>
         : query.isLoading ? <p className="p-5 text-sm" role="status">목록을 불러오는 중…</p>
         : !visible.length ? <p className="p-8 text-center text-sm text-muted-foreground">{search ? "검색 결과가 없습니다." : filter ? "사용 중인 디저트가 없습니다." : "사용 중지한 디저트가 없습니다."}</p>
-        : <div className="divide-y">{visible.map(item => <div key={item.id} className="p-4 sm:p-5" data-testid={`row-dessert-item-${item.id}`}>
+        : <div className="divide-y">{visible.map(item => <div key={item.id} className="desk-dessert-row" data-testid={`row-dessert-item-${item.id}`}>
           {editing?.id === item.id ? <form className="space-y-3" onSubmit={event => {
             event.preventDefault();
             if (editing.name.trim()) void mutate("PATCH", `${path}/${item.id}`, { name: editing.name, unit: editing.unit }, "디저트 정보를 수정했습니다", () => setEditing(null));

@@ -59,9 +59,10 @@ export default function AdminSupplierLedger() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
-  const { data, isLoading } = useQuery<LedgerResponse>({
+  const valid = !from || !to || from <= to;
+  const { data, isLoading, isError, refetch } = useQuery<LedgerResponse>({
     queryKey: ["/api/admin/suppliers", supplierId, "ledger", from, to],
-    enabled: supplierId > 0,
+    enabled: supplierId > 0 && valid,
     queryFn: async () => {
       const qs = new URLSearchParams();
       if (from) qs.set("from", from);
@@ -86,7 +87,7 @@ export default function AdminSupplierLedger() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page desk-page desk-supplierledger">
         <Button variant="ghost" size="sm" onClick={() => navigate("/admin/supplier-balances")} className="mb-3 -ml-2">
           <ArrowLeft className="mr-1 h-4 w-4" />
           공장 채무 현황으로
@@ -105,7 +106,7 @@ export default function AdminSupplierLedger() {
               ] as [Preset, string][]).map(([p, label]) => (
                 <button
                   key={p}
-                  onClick={() => applyPreset(p)}
+                  aria-pressed={preset === p} onClick={() => applyPreset(p)}
                   data-testid={`btn-preset-${p}`}
                   className={`rounded-full border px-3 py-1 text-xs transition-colors ${
                     preset === p
@@ -117,13 +118,13 @@ export default function AdminSupplierLedger() {
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="desk-ledger-dates">
               <input
                 type="date"
                 value={from}
                 max={to || undefined}
                 onChange={(e) => { setPreset("custom"); setFrom(e.target.value); }}
-                data-testid="input-from"
+                aria-label="시작일" data-testid="input-from"
                 className="rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
               />
               <span className="text-xs text-muted-foreground">~</span>
@@ -132,7 +133,7 @@ export default function AdminSupplierLedger() {
                 value={to}
                 min={from || undefined}
                 onChange={(e) => { setPreset("custom"); setTo(e.target.value); }}
-                data-testid="input-to"
+                aria-label="종료일" data-testid="input-to"
                 className="rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
               />
               {(from || to) && (
@@ -150,18 +151,20 @@ export default function AdminSupplierLedger() {
           </div>
         </Card>
 
-        {isLoading || !b ? (
+        {!valid ? <p className="desk-empty" role="alert">조회 종료일이 시작일보다 빠릅니다.</p>
+        : isError ? <p role="alert" className="desk-empty">원장을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p>
+        : isLoading || !b ? (
           <Skeleton className="h-32 w-full" />
         ) : (
           <>
             <div className="mb-6">
               <div className="eyebrow">Ledger</div>
-              <h1 className="font-display mt-1 text-xl font-semibold text-foreground">{b.name}</h1>
+              <h1 className="desk-title">{b.name}</h1>
               <p className="mt-0.5 text-sm text-muted-foreground">담당 {b.contact || "-"} · {b.phone || "-"}</p>
             </div>
 
             {/* 누적 요약 (전체 기간) */}
-            <div className="mb-6 grid grid-cols-3 gap-3">
+            <div className="desk-kpis mb-6">
               <Summary label="누적 발주" value={won(b.totalPurchased)} />
               <Summary label="누적 지급" value={won(b.totalPaid)} />
               <Summary label="현재 채무" value={won(b.balance)} accent={b.balance > 0} />
@@ -206,7 +209,7 @@ export default function AdminSupplierLedger() {
                 <div className="py-12 text-center text-sm text-muted-foreground">{period ? "선택한 기간에 거래 내역이 없습니다." : "거래 내역이 없습니다."}</div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[560px] text-sm">
+                  <table className="desk-table desk-ledger-rows w-full min-w-[560px] text-sm">
                     <thead className="bg-muted/40 text-xs text-muted-foreground">
                       <tr>
                         <th className="px-4 py-2 text-left font-medium">일자</th>
@@ -219,8 +222,8 @@ export default function AdminSupplierLedger() {
                     <tbody className="divide-y">
                       {data!.rows.map((r) => (
                         <tr key={`${r.kind}-${r.id}`} data-testid={`row-supplier-ledger-${r.kind}-${r.id}`}>
-                          <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{fmtDate(r.date)}</td>
-                          <td className="px-4 py-3">
+                          <td data-label="일자" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{fmtDate(r.date)}</td>
+                          <td data-label="구분" className="px-4 py-3">
                             {r.kind === "purchase" ? (
                               <div className="flex items-center gap-2">
                                 <Badge variant="outline" className="text-[10px]">발주</Badge>
@@ -235,9 +238,9 @@ export default function AdminSupplierLedger() {
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-right tabular text-foreground">{r.debit > 0 ? won(r.debit) : "-"}</td>
-                          <td className="px-4 py-3 text-right tabular text-muted-foreground">{r.credit > 0 ? `-${won(r.credit)}` : "-"}</td>
-                          <td className={`px-4 py-3 text-right font-display tabular font-semibold ${r.balance > 0 ? "text-destructive" : "text-foreground"}`}>
+                          <td data-label="발주" className="px-4 py-3 text-right tabular text-foreground">{r.debit > 0 ? won(r.debit) : "-"}</td>
+                          <td data-label="지급" className="px-4 py-3 text-right tabular text-muted-foreground">{r.credit > 0 ? `-${won(r.credit)}` : "-"}</td>
+                          <td data-label="채무" className={`px-4 py-3 text-right font-display tabular font-semibold ${r.balance > 0 ? "text-destructive" : "text-foreground"}`}>
                             {won(r.balance)}
                           </td>
                         </tr>
@@ -258,7 +261,7 @@ export default function AdminSupplierLedger() {
                 <div className="py-12 text-center text-sm text-muted-foreground">발주 품목이 없습니다.</div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[420px] text-sm">
+                  <table className="desk-table desk-quantities w-full min-w-[420px] text-sm">
                     <thead className="bg-muted/40 text-xs text-muted-foreground">
                       <tr>
                         <th className="px-4 py-2 text-left font-medium">품목</th>
@@ -269,9 +272,9 @@ export default function AdminSupplierLedger() {
                     <tbody className="divide-y">
                       {data!.qtyAgg.map((q) => (
                         <tr key={q.key} data-testid={`row-qty-agg-${q.key}`}>
-                          <td className="px-4 py-3 text-foreground">{q.name}</td>
-                          <td className="px-4 py-3 text-right tabular text-foreground">{q.totalQty}</td>
-                          <td className="px-4 py-3 text-right font-display tabular font-semibold text-foreground">{won(q.totalAmount)}</td>
+                          <td data-label="품목" className="px-4 py-3 text-foreground">{q.name}</td>
+                          <td data-label="누적 수량" className="px-4 py-3 text-right tabular text-foreground">{q.totalQty}</td>
+                          <td data-label="누적 금액" className="px-4 py-3 text-right font-display tabular font-semibold text-foreground">{won(q.totalAmount)}</td>
                         </tr>
                       ))}
                     </tbody>

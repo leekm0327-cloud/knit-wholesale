@@ -76,17 +76,19 @@ export default function AdminPosSales() {
   const [cmpA, setCmpA] = useState<string>("");
   const [cmpB, setCmpB] = useState<string>("");
 
-  const { data, isLoading } = useQuery<PosSummary>({
+  const [term, setTerm] = useState("");
+  const valid = !!from && !!to && from <= to;
+  const { data, isLoading, isError, refetch } = useQuery<PosSummary>({
     queryKey: ["/api/admin/pos-sales/summary", { from, to, category, groupOrigin }],
     queryFn: async () => {
       const res = await apiRequest("GET", `/api/admin/pos-sales/summary?from=${from}&to=${to}&category=${encodeURIComponent(category)}&groupOrigin=${groupOrigin ? 1 : 0}`);
       return res.json();
     },
-    enabled: isOwner,
+    enabled: isOwner && valid,
   });
 
   // 월별 비교 (a=이전 달, b=기준 달. 미지정이면 서버가 최근 2개월 자동 선택)
-  const { data: cmp } = useQuery<PosCompare>({
+  const { data: cmp, isError: compareError, refetch: retryCompare } = useQuery<PosCompare>({
     queryKey: ["/api/admin/pos-sales/compare", { cmpA, cmpB, category, groupOrigin, cmpMode, rngA, rngB }],
     queryFn: async () => {
       const qs = new URLSearchParams();
@@ -183,8 +185,8 @@ export default function AdminPosSales() {
         }
       }
 
-      const products = [...prodMap.values()];
-      const hourly = [...hourMap.values()];
+      const products = Array.from(prodMap.values());
+      const hourly = Array.from(hourMap.values());
       if (products.length === 0) throw new Error("집계할 판매 데이터가 없습니다. (모두 취소·0원·노이즈로 제외됨)");
       const dates = products.map((p) => p.date).sort();
       const payload = { from: dates[0], to: dates[dates.length - 1], products, hourly };
@@ -231,7 +233,8 @@ export default function AdminPosSales() {
   }
 
   const cats = data?.categories ?? [];
-  const topProducts = (data?.byProduct ?? []).slice(0, 30);
+  const matches = (data?.byProduct ?? []).filter(row => [row.product, row.category].join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+  const topProducts = matches.slice(0, 30);
   const showMonth = (data?.byMonth?.length ?? 0) > 1;
   const avgPerDay = data && data.totals.days > 0 ? Math.round(data.totals.amount / data.totals.days) : 0;
 
@@ -249,14 +252,14 @@ export default function AdminPosSales() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page desk-page desk-possales">
         <div className="eyebrow">POS sales</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">POS 매출 분석</h1>
+        <h1 className="desk-title">POS 매출 분석</h1>
         <AdminFold id="AdminPosSales.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
           POS 매출리포트 엑셀을 올리면 자동으로 분류·집계합니다. 취소·0원(테이블번호 등) 데이터는 제외되며, 같은 기간을 다시 올리면 덮어씁니다.
         </p></AdminFold>
 
-        {/* 업로드 */}
+        <details className="desk-fold"><summary>{uploading ? "업로드 처리 중" : "POS 엑셀 업로드"}</summary>
         <Card className="mb-6 p-5">
           <div className="flex flex-wrap items-center gap-3">
             <input
@@ -276,9 +279,10 @@ export default function AdminPosSales() {
           </div>
         </Card>
 
+        </details>
         {/* 기간 · 카테고리 */}
         <Card className="mb-6 p-4">
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="desk-pos-dates">
             <div className="space-y-1.5">
               <Label className="text-xs">시작일</Label>
               <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
@@ -305,7 +309,7 @@ export default function AdminPosSales() {
           {cats.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">
               <button
-                onClick={() => setCategory("all")}
+                aria-pressed={category === "all"} onClick={() => setCategory("all")}
                 className={`rounded-full border px-3 py-1 text-xs ${category === "all" ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:bg-muted"}`}
               >
                 전체
@@ -313,7 +317,7 @@ export default function AdminPosSales() {
               {cats.map((c) => (
                 <button
                   key={c}
-                  onClick={() => setCategory(c)}
+                  aria-pressed={category === c} onClick={() => setCategory(c)}
                   className={`rounded-full border px-3 py-1 text-xs ${category === c ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:bg-muted"}`}
                 >
                   {c}
@@ -324,7 +328,9 @@ export default function AdminPosSales() {
         </Card>
 
         {/* 월별 비교 (저장된 전체 월 기준 — 위 기간 선택과 무관) */}
+        {compareError && <p className="desk-empty" role="alert">비교 자료를 불러오지 못했습니다. <button onClick={() => void retryCompare()}>다시 조회</button></p>}
         {cmp && cmp.months.length > 0 && (
+          <details className="desk-fold"><summary>월별·기간별 비교</summary>
           <Card className="mb-6 overflow-hidden">
             <div className="border-b p-5">
               <h2 className="text-sm font-semibold text-foreground">{cmpMode === "range" ? "기간 비교" : "월별 비교"}</h2>
@@ -487,7 +493,7 @@ export default function AdminPosSales() {
                     const cur = map.get(k) || { product: p.product, category: p.category, qa: 0, qb: 0, aa: 0, ab: 0 };
                     cur.qb = p.qty; cur.ab = p.amount; map.set(k, cur);
                   });
-                  const rows = [...map.values()]
+                  const rows = Array.from(map.values())
                     .map((r) => ({ ...r, dq: r.qb - r.qa, da: r.ab - r.aa }))
                     .sort((x, y) => Math.abs(y.da) - Math.abs(x.da))
                     .slice(0, 20);
@@ -539,10 +545,12 @@ export default function AdminPosSales() {
                 비교하려면 2개월 이상의 데이터가 필요합니다. 다른 달의 POS 엑셀도 업로드해 주세요.
               </p>
             )}
-          </Card>
+          </Card></details>
         )}
 
-        {isLoading ? (
+        {!valid ? <p className="desk-empty" role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
+        : isError ? <p className="desk-empty" role="alert">POS 매출을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p>
+        : isLoading ? (
           <div className="space-y-3"><Skeleton className="h-28 w-full" /><Skeleton className="h-64 w-full" /></div>
         ) : !data || data.totals.qty === 0 ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -554,7 +562,7 @@ export default function AdminPosSales() {
         ) : (
           <>
             {/* 요약 지표 */}
-            <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="desk-kpis desk-pos-kpis mb-6">
               <div className="rounded-md border p-4">
                 <p className="text-xs text-muted-foreground">총 매출</p>
                 <p className="font-display mt-1 text-lg font-semibold tabular text-foreground">{won(data.totals.amount)}</p>
@@ -580,7 +588,7 @@ export default function AdminPosSales() {
                 {data.byCategory.map((c) => {
                   const ratio = data.totals.amount > 0 ? (c.amount / data.totals.amount) * 100 : 0;
                   return (
-                    <div key={c.category} className="flex items-center gap-3">
+                    <div key={c.category} className="desk-category flex items-center gap-3">
                       <div className="w-28 shrink-0 truncate text-sm text-foreground">{c.category}</div>
                       <div className="h-4 flex-1 overflow-hidden rounded bg-muted">
                         <div className="h-full rounded bg-foreground/70" style={{ width: `${ratio}%` }} />
@@ -599,18 +607,19 @@ export default function AdminPosSales() {
               <div className="border-b p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-foreground">메뉴별 판매 순위 {category !== "all" && <span className="text-muted-foreground">· {category}</span>}</h2>
+                  <input className="desk-pos-search" type="search" value={term} aria-label="POS 메뉴 검색" placeholder="메뉴·카테고리 검색" onChange={e=>setTerm(e.target.value)} />
                   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <input type="checkbox" checked={groupOrigin} onChange={(e) => setGroupOrigin(e.target.checked)} data-testid="check-group-origin" />
                     산지 원두를 ‘Filter Coffee’로 묶기
                   </label>
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  판매수량 기준 상위 {topProducts.length}개
+                  {term.trim() ? "검색 결과 " + matches.length + "개 · " : ""}판매수량 기준 상위 {topProducts.length}개
                   {groupOrigin && " · Colombia·Ethiopia처럼 산지명으로 시작하는 음료는 한 줄로 합산됩니다"}
                 </p>
               </div>
               <div className="table-scroll">
-                <table className="w-full min-w-[520px] text-sm">
+                <table className="desk-table desk-ranking w-full min-w-[520px] text-sm">
                   <thead className="bg-muted/40 text-xs text-muted-foreground">
                     <tr>
                       <th className="px-4 py-2 text-left font-medium">#</th>
@@ -623,11 +632,11 @@ export default function AdminPosSales() {
                   <tbody className="divide-y">
                     {topProducts.map((p, i) => (
                       <tr key={`${p.category}-${p.product}`}>
-                        <td className="px-4 py-2.5 text-muted-foreground">{i + 1}</td>
-                        <td className="px-4 py-2.5 font-medium text-foreground">{p.product}</td>
-                        <td className="px-4 py-2.5 text-xs text-muted-foreground">{p.category}</td>
-                        <td className="px-4 py-2.5 text-right tabular text-foreground">{p.qty.toLocaleString()}</td>
-                        <td className="px-4 py-2.5 text-right tabular text-foreground">{won(p.amount)}</td>
+                        <td data-label="순위" className="px-4 py-2.5 text-muted-foreground">{i + 1}</td>
+                        <td data-label="메뉴" className="px-4 py-2.5 font-medium text-foreground">{p.product}</td>
+                        <td data-label="카테고리" className="px-4 py-2.5 text-xs text-muted-foreground">{p.category}</td>
+                        <td data-label="판매수량" className="px-4 py-2.5 text-right tabular text-foreground">{p.qty.toLocaleString()}</td>
+                        <td data-label="매출" className="px-4 py-2.5 text-right tabular text-foreground">{won(p.amount)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -644,7 +653,7 @@ export default function AdminPosSales() {
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
                   <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `${Math.round(v / 10000)}만`} width={44} />
                   <Tooltip formatter={(v: any) => won(Number(v))} labelFormatter={(l) => `${l}`} />
-                  <Bar dataKey="amount" fill="hsl(var(--foreground))" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="amount" fill="var(--knit-action)" />
                 </BarChart>
               </ResponsiveContainer>
             </Card>
@@ -659,7 +668,7 @@ export default function AdminPosSales() {
                     <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `${Math.round(v / 10000)}만`} width={44} />
                     <Tooltip formatter={(v: any) => won(Number(v))} />
-                    <Bar dataKey="amount" fill="hsl(var(--foreground))" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="amount" fill="var(--knit-action)" />
                   </BarChart>
                 </ResponsiveContainer>
               </Card>
@@ -678,7 +687,7 @@ export default function AdminPosSales() {
                       <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={1} />
                       <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `${Math.round(v / 10000)}만`} width={40} />
                       <Tooltip formatter={(v: any) => won(Number(v))} />
-                      <Bar dataKey="amount" fill="hsl(var(--foreground))" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="amount" fill="var(--knit-action)" />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
@@ -694,7 +703,7 @@ export default function AdminPosSales() {
                       <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                       <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `${Math.round(v / 10000)}만`} width={40} />
                       <Tooltip formatter={(v: any) => won(Number(v))} />
-                      <Bar dataKey="amount" fill="hsl(var(--foreground))" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="amount" fill="var(--knit-action)" />
                     </BarChart>
                   </ResponsiveContainer>
                 )}

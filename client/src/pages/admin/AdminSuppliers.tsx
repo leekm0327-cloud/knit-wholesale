@@ -22,8 +22,9 @@ import type { Supplier } from "@shared/schema";
 import { Factory, Plus, Pencil, Trash2, Loader2 } from "lucide-react";
 
 export default function AdminSuppliers() {
+  const [term, setTerm] = useState("");
   const { toast } = useToast();
-  const { data: suppliers, isLoading } = useQuery<Supplier[]>({
+  const { data: suppliers, isLoading, isError, refetch } = useQuery<Supplier[]>({
     queryKey: ["/api/admin/suppliers"],
   });
 
@@ -90,13 +91,16 @@ export default function AdminSuppliers() {
     }
   }
 
+  const needle = term.trim().toLowerCase();
+  const results = (suppliers ?? []).filter(row => !needle || [row.name, row.contact, row.phone, row.memo, row.ecountCode].join(" ").toLowerCase().includes(needle));
+
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page desk-page desk-suppliers">
         <div className="mb-6 flex items-end justify-between">
           <div>
             <div className="eyebrow">Suppliers</div>
-            <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">공급처 관리</h1>
+            <h1 className="desk-title">공급처 관리</h1>
             <AdminFold id="AdminSuppliers.tsx-intro-0"><p className="text-sm text-muted-foreground">OEM 공장(클라리멘토 등) 공급처 등록 · 관리</p></AdminFold>
           </div>
           <Button onClick={openCreate} data-testid="button-add-supplier">
@@ -106,16 +110,17 @@ export default function AdminSuppliers() {
         </div>
 
         <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">공급처 목록</h2>
+          <div className="desk-directory">
+            <h2>공급처 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
+            <input type="search" placeholder="공급처·담당자·연락처 검색" aria-label="공급처 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
           </div>
-          {isLoading ? (
+          {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : !suppliers || suppliers.length === 0 ? (
+          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다. <button onClick={() => setTerm("")}>검색 해제</button></p> : !suppliers || suppliers.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Factory className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">
@@ -124,7 +129,7 @@ export default function AdminSuppliers() {
             </div>
           ) : (
             <div className="divide-y">
-              {suppliers.map((s, idx) => (
+              {results.map((s) => (
                 <div
                   key={s.id}
                   className="flex items-center justify-between gap-3 p-4"
@@ -133,7 +138,7 @@ export default function AdminSuppliers() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-semibold text-foreground">{s.name}</span>
-                      {idx === 0 && (
+                      {s.id === suppliers[0]?.id && (
                         <span className="shrink-0 border border-foreground px-1.5 py-0.5 font-ui text-[10px] tracking-wide text-foreground">
                           대표 · 자동발주
                         </span>
@@ -145,6 +150,7 @@ export default function AdminSuppliers() {
                     {s.memo && <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{s.memo}</div>}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    <a className="desk-link" href={`#/admin/suppliers/${s.id}/ledger`}>원장</a>
                     <Button variant="ghost" size="icon" onClick={() => openEdit(s)} aria-label="수정" data-testid={`button-edit-supplier-${s.id}`}>
                       <Pencil className="h-4 w-4" />
                     </Button>
@@ -160,7 +166,7 @@ export default function AdminSuppliers() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="desk-dialog max-w-md">
           <DialogHeader>
             <DialogTitle>{editTarget ? "공급처 수정" : "공급처 추가"}</DialogTitle>
           </DialogHeader>

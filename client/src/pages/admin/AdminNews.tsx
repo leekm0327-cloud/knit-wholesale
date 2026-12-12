@@ -53,7 +53,9 @@ function fileToDataUrl(file: File): Promise<string> {
 
 export default function AdminNews() {
   const { toast } = useToast();
-  const { data: list, isLoading } = useQuery<NewsItem[]>({ queryKey: ["/api/admin/news"] });
+  const [term, setTerm] = useState("");
+  const [visibility, setVisibility] = useState("전체");
+  const { data: list, isLoading, isError, refetch } = useQuery<NewsItem[]>({ queryKey: ["/api/admin/news"] });
 
   const [editing, setEditing] = useState<NewsItem | null>(null);
   const [isNew, setIsNew] = useState(false);
@@ -170,13 +172,19 @@ export default function AdminNews() {
     }
   }
 
+  const news = (list ?? []).filter(n => n.title.toLowerCase().includes(term.trim().toLowerCase()));
+  const tabs = [
+    { label: "전체", rows: news }, { label: "발행", rows: news.filter(n => n.status === "published") },
+    { label: "초안", rows: news.filter(n => n.status === "draft") }, { label: "고정", rows: news.filter(n => n.pinned === 1) },
+  ];
+  const shown = tabs.find(t => t.label === visibility)?.rows ?? news;
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-3xl">
+      <div className="erp-page desk-page desk-news">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="eyebrow">News</div>
-            <h1 className="font-display mt-1 text-xl font-semibold text-foreground">니트커피 소식 관리</h1>
+            <h1 className="desk-title">니트커피 소식 관리</h1>
           </div>
           {!formOpen && (
             <Button onClick={openNew} data-testid="button-news-new">
@@ -186,6 +194,11 @@ export default function AdminNews() {
           )}
         </div>
 
+        {!formOpen && !isLoading && !isError && <div className="desk-directory">
+          <div className="desk-tabs">{tabs.map(t => <button key={t.label} aria-pressed={visibility === t.label}
+            onClick={() => setVisibility(t.label)}>{t.label} {t.rows.length}</button>)}</div>
+          <input type="search" aria-label="소식 제목 검색" placeholder="소식 제목 검색" value={term} onChange={e => setTerm(e.target.value)} />
+        </div>}
         {formOpen ? (
           <Card className="space-y-5 p-5">
             <div>
@@ -289,14 +302,14 @@ export default function AdminNews() {
           </Card>
         ) : isLoading ? (
           <Skeleton className="h-64 w-full" />
-        ) : (list ?? []).length === 0 ? (
+        ) : isError ? <p className="desk-empty" role="alert">소식을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : !shown.length ? (
           <Card className="p-10 text-center text-sm text-muted-foreground">
             <Newspaper className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-            아직 작성된 소식이 없습니다.
+            {list?.length ? "조건에 맞는 소식이 없습니다." : "아직 작성된 소식이 없습니다."}
           </Card>
         ) : (
           <div className="space-y-2">
-            {(list ?? []).map((n) => (
+            {shown.map((n) => (
               <Card key={n.id} className="flex flex-wrap items-center gap-3 p-4" data-testid={`row-news-${n.id}`}>
                 <div className="h-14 w-20 shrink-0 overflow-hidden rounded bg-muted">
                   {n.coverImage ? (
@@ -305,12 +318,12 @@ export default function AdminNews() {
                     <div className="flex h-full w-full items-center justify-center text-[10px] text-muted-foreground">니트커피</div>
                   )}
                 </div>
-                <div className="min-w-[160px] flex-1">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-foreground">{n.title}</span>
                     {n.pinned === 1 && <Badge variant="secondary">고정</Badge>}
                     {n.status === "published" ? (
-                      <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">발행</Badge>
+                      <Badge variant="outline" className="desk-action">발행</Badge>
                     ) : (
                       <Badge variant="secondary">초안</Badge>
                     )}
@@ -324,7 +337,7 @@ export default function AdminNews() {
                   <Button variant="outline" size="sm" onClick={() => openEdit(n)} data-testid={`button-news-edit-${n.id}`}>
                     <Pencil className="mr-1 h-3.5 w-3.5" /> 수정
                   </Button>
-                  <Button variant="ghost" size="icon" onClick={() => remove(n)} data-testid={`button-news-delete-${n.id}`}>
+                  <Button variant="ghost" size="icon" onClick={() => remove(n)} aria-label={n.title + " 삭제"} data-testid={`button-news-delete-${n.id}`}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
