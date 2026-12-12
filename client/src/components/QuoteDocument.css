@@ -1,9 +1,9 @@
 @font-face{font-family:KnitQuoteBatang;src:url('/fonts/gowun-batang/GowunBatang-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:KnitQuoteBatang;src:url('/fonts/gowun-batang/GowunBatang-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
-.qdoc{--font-heading-sans:KnitQuoteBatang,serif;--q-paper:#fff;--q-ink:#282d26;--q-soft:#63685e;--q-accent:#58614d;--q-rule:#d6d9d0;--q-supply:#f5f6f2;font-family:KnitQuoteBatang,serif;color:var(--q-ink);width:100%;max-width:736px;margin:0 auto;font-size:13px;line-height:1.7;font-weight:400}
+.qdoc{--font-heading-sans:KnitQuoteBatang,serif;--q-paper:#fff;--q-ink:#282d26;--q-soft:#63685e;--q-accent:#58614d;--q-rule:#d6d9d0;font-family:KnitQuoteBatang,serif;color:var(--q-ink);width:100%;max-width:736px;margin:0 auto;font-size:13px;line-height:1.7;font-weight:400}
 .qdoc *{box-sizing:border-box}
 .qdoc p,.qdoc h1,.qdoc h2,.qdoc h3{margin:0}
-.qdoc .qpage{background:var(--q-paper);padding:38px 38px 32px;min-height:1040px;display:flex;flex-direction:column;border-top:2px solid var(--q-accent);box-shadow:0 6px 30px #0000000d;color:var(--q-ink)}
+.qdoc .qpage{background:var(--q-paper);padding:38px 38px 32px;min-height:1040px;display:flex;flex-direction:column;border-top:2px solid var(--q-accent);color:var(--q-ink)}
 .qdoc .qpage+.qpage{margin-top:28px}
 .qdoc .q-header{display:flex;align-items:center;justify-content:space-between;gap:22px;padding-bottom:25px;border-bottom:1px solid var(--q-rule)}
 .qdoc .q-logo{display:block;width:80px;height:auto;flex:none}
@@ -24,7 +24,6 @@
 .qdoc .q-table{border-collapse:collapse;width:100%;table-layout:fixed;border-top:1px solid var(--q-accent);font-variant-numeric:tabular-nums}
 .qdoc .q-name-col{width:28%}
 .qdoc .q-retail-col{width:18%}
-.qdoc .q-supply-col{background:var(--q-supply)}
 .qdoc .q-table th{font-size:13px;line-height:1.5;font-weight:700;text-align:center;padding:12px 10px}
 .qdoc .q-groups th[rowspan]{text-align:left;vertical-align:middle;border-bottom:1px solid var(--q-rule)}
 .qdoc .q-groups th:nth-child(2){text-align:right;padding-right:18px}
@@ -102,7 +101,7 @@
  .qdoc thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .qdoc .q-table tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:20px 0;border-bottom:1px solid var(--q-rule)}
  .qdoc .q-table tbody th{grid-column:1/3;grid-row:1;border:0;padding:0 0 15px;font-size:17px;align-self:center}
- .qdoc .q-table td{border:0;min-width:0;padding:13px 3px;background:var(--q-supply);font-size:17px}
+ .qdoc .q-table td{border:0;min-width:0;padding:13px 3px;font-size:17px}
  .qdoc .q-table td.q-retail{grid-column:3;grid-row:1;background:none;padding:0 0 15px;text-align:right;font-size:14px}
  .qdoc .q-table td::before{content:attr(data-label);display:block;font-size:11px;line-height:1.5;color:var(--q-soft);margin-bottom:5px;font-weight:400}
  .qdoc .q-single{grid-template-columns:1fr;gap:12px;padding:22px 0}
@@ -110,6 +109,11 @@
  .qdoc .q-guide .q-logo{width:50px}
  .qdoc .q-bean-top{display:block}
  .qdoc .q-bean-top .q-bean-en{margin-top:8px}
+}
+@media screen{
+ .doc-quote .qdoc .qpage{padding-inline:0;min-height:0;border-top:1px solid var(--q-accent)}
+ .doc-quote .qdoc .q-footer{margin-top:36px}
+ .doc-quote .qdoc .q-table td:not(.q-retail){color:var(--q-ink)}
 }
 @media print{
  @page knit-quotation{size:A4;margin:0}

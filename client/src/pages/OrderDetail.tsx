@@ -9,9 +9,7 @@ import { useLocation, useRoute } from "wouter";
 import { AppHeader } from "@/components/AppHeader";
 import { Invoice } from "@/components/Invoice";
 import { OrderItemsEditor } from "@/components/OrderItemsEditor";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -119,7 +117,7 @@ export default function OrderDetail() {
         </div>
 
         {isLoading ? (
-          <Skeleton className="h-[500px] w-full rounded-none" />
+          <p role="status" className="py-8 text-sm text-muted-foreground">주문 정보를 불러오고 있습니다.</p>
         ) : missingDocument(error) || (!order && !isError) ? (
           <LoadError compact title="주문을 찾을 수 없습니다." description="주문 내역에서 주문번호를 확인해 주세요." />
         ) : isError || !order ? (
@@ -128,7 +126,7 @@ export default function OrderDetail() {
           <>
             {reorderError && <p className="reorder-error" role="alert">{reorderError}</p>}
             {productsError && <div className="reorder-error" role="alert">상품 정보를 불러오지 못했습니다. 다시 담기는 잠시 사용할 수 없습니다.<button disabled={productsFetching} data-testid="button-retry-products" onClick={() => retryProducts()}>다시 시도</button></div>}
-            <Card className="order-summary mb-6 flex flex-wrap items-center justify-between gap-3 p-5">
+            <section className="order-summary mb-6 flex flex-wrap items-center justify-between gap-3 p-5">
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="partner-order-number font-display text-base font-semibold tabular text-foreground">{order.orderNo}</h1>
@@ -148,7 +146,7 @@ export default function OrderDetail() {
                   </Button>
                   <Button
                     variant="outline"
-                    className="border-destructive/40 text-destructive hover:bg-destructive/5"
+                    className="text-destructive"
                     onClick={() => setConfirmCancel(true)}
                     data-testid="button-cancel-order"
                   >
@@ -156,7 +154,7 @@ export default function OrderDetail() {
                   </Button>
                 </div>
               )}
-            </Card>
+            </section>
 
             <CustomerShipping shipping={order.shipping} />
             {!order.shipping && order.status !== "cancelled" && <p className="mb-5 text-sm text-muted-foreground">
@@ -197,7 +195,7 @@ export default function OrderDetail() {
       </main>
 
       <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
-        <AlertDialogContent>
+        <AlertDialogContent className="order-cancel-dialog rounded-none shadow-none sm:rounded-none">
           <AlertDialogHeader>
             <AlertDialogTitle>주문을 취소하시겠습니까?</AlertDialogTitle>
             <AlertDialogDescription>

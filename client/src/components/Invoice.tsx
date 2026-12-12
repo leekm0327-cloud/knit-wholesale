@@ -18,7 +18,7 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
   const discountLabel = String(order.discountLabel ?? "").trim();
 
   return (
-    <div className="print-card doc-sheet mx-auto w-full max-w-3xl rounded-none border bg-white p-7 text-[#222] sm:p-10">
+    <div className="print-card doc-sheet mx-auto w-full max-w-3xl text-[#222]">
       {/* 헤더 */}
       <div className="flex items-start justify-between border-b border-[#e5e5e5] pb-6">
         <Wordmark size={32} />
@@ -56,7 +56,7 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
       </div>
 
       {/* 공급자 / 거래처 */}
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="doc-parties mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Party title="공급자">
           <PartyLine label="상호" value={SELLER.name} />
           <PartyLine label="대표" value={SELLER.ceo} />
@@ -72,10 +72,10 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
       </div>
 
       {/* 품목표 */}
-      <div className="mt-6 overflow-hidden rounded-none border border-[#e5e5e5]">
+      <div className="mt-6 overflow-hidden border-y border-[#e5e5e5]">
         <table className="doc-products w-full border-collapse text-sm">
           <thead>
-            <tr className="bg-[#f5f5f5] text-[#777]">
+            <tr className="text-[#777]">
               <th className="px-3 py-2.5 text-left font-semibold">품목</th>
               <th className="px-2 py-2.5 text-right font-semibold">수량</th>
               <th className="px-2 py-2.5 text-right font-semibold">단가</th>
@@ -129,7 +129,7 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
       </div>
 
       {/* 입금 계좌 */}
-      {!cancelled && !(order.isSample === 1 && order.totalAmount === 0) && <div className="doc-bank mt-6 rounded-none border border-[#e5e5e5] bg-[#f5f5f5] p-4">
+      {!cancelled && !(order.isSample === 1 && order.totalAmount === 0) && <div className="doc-section doc-bank mt-6">
         <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[#222]">
           입금 계좌
         </div>
@@ -142,7 +142,7 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
 
       {/* 희망 배송일 */}
       {order.desiredDate && (
-        <div className="mt-4 rounded-none border border-[#e5e5e5] p-4">
+        <div className="doc-section mt-4">
           <div className="mb-1 text-xs font-semibold text-[#777]">희망 배송일</div>
           <p className="text-sm text-[#222]">{order.desiredDate}</p>
         </div>
@@ -150,15 +150,15 @@ export function Invoice({ order }: { order: Order & { shipping?: CustomerShippin
 
       {/* 퀵 요청 */}
       {(order as any).quickRequest === 1 && (
-        <div className="mt-4 rounded-none border border-amber-300 bg-amber-50 p-4">
-          <div className="mb-1 text-xs font-semibold text-amber-700">⚡ 퀵 요청</div>
+        <div className="doc-section doc-quick mt-4">
+          <div className="mb-1 text-xs font-semibold text-amber-700">퀵 요청</div>
           <p className="text-sm text-amber-800">퀵 서비스 요청 주문입니다. 퀵 비용은 착불로 보내드립니다.</p>
         </div>
       )}
 
       {/* 요청사항 */}
       {order.note && (
-        <div className="mt-4 rounded-none border border-[#e5e5e5] p-4">
+        <div className="doc-section mt-4">
           <div className="mb-1 text-xs font-semibold text-[#777]">요청사항</div>
           <p className="whitespace-pre-wrap text-sm text-[#222]">{order.note}</p>
         </div>
@@ -183,7 +183,7 @@ function InfoRow({ label, value, mono }: { label: string; value: string; mono?: 
 
 function Party({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-none border border-[#e5e5e5] p-4">
+    <div className="doc-section">
       <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#222]">{title}</div>
       <div className="space-y-1">{children}</div>
     </div>

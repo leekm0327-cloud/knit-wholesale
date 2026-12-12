@@ -1,6 +1,5 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -240,7 +239,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
   }
 
   return (
-    <Card className="space-y-5 p-5" data-testid="order-items-editor">
+    <section className="space-y-5 border-t border-border pt-5" data-testid="order-items-editor">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-base font-semibold text-foreground">주문 수정</h2>
         <button
@@ -260,7 +259,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
           return (
           <div
             key={idx}
-            className="flex flex-col gap-2 border border-border p-3 sm:flex-row sm:items-center"
+            className="flex flex-col gap-2 border-t border-border py-3 sm:flex-row sm:items-center"
             data-testid={`row-edit-${idx}`}
           >
             <div className="min-w-0 flex-1">
@@ -287,7 +286,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
                 <>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-foreground">{i.name}</span>
-                    <span className="shrink-0 border border-border px-1.5 py-0.5 font-ui text-[10px] tracking-wide text-muted-foreground">
+                    <span className="shrink-0 py-0.5 font-ui text-xs tracking-wide text-muted-foreground">
                       {CATEGORY_LABEL[i.category] ?? i.category}
                     </span>
                   </div>
@@ -296,10 +295,10 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
               )}
             </div>
             <div className="flex items-center justify-between gap-3 sm:justify-end">
-              <div className="flex items-center border border-border">
+              <div className="flex items-center border-b border-border">
                 <button
                   onClick={() => stepQty(idx, -1)}
-                  className="px-2 py-1.5 text-muted-foreground hover-elevate"
+                  className="grid min-h-11 min-w-11 place-items-center text-muted-foreground hover:underline"
                   aria-label="수량 감소"
                   data-testid={`button-edit-minus-${idx}`}
                 >
@@ -327,7 +326,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
                 )}
                 <button
                   onClick={() => stepQty(idx, +1)}
-                  className="px-2 py-1.5 text-muted-foreground hover-elevate"
+                  className="grid min-h-11 min-w-11 place-items-center text-muted-foreground hover:underline"
                   aria-label="수량 증가"
                   data-testid={`button-edit-plus-${idx}`}
                 >
@@ -493,7 +492,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
       </div>
 
       {isAdmin && hasDeduction && (
-        <div className="rounded-md border border-amber-300/60 bg-amber-50/40 p-3 text-xs text-amber-900 dark:bg-amber-950/20 dark:text-amber-200" data-testid="text-edit-deduction">
+        <div className="border-t border-border pt-3 text-sm text-[#a03d21]" data-testid="text-edit-deduction">
           <p>수량이 음수인 품목이 있습니다. 손상·반품 차감으로 처리됩니다.</p>
           <p className="mt-1">그만큼 주문 합계가 줄고, 세금계산서에도 차감된 금액으로 반영됩니다. 이 주문에서는 공장 자동발주가 생성되지 않습니다.</p>
         </div>
@@ -501,7 +500,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
 
       {/* 저장이 막히는 이유를 미리 보여준다 (저장 눌렀다가 거절당하지 않도록) */}
       {blocked && (
-        <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive" data-testid="text-edit-blocked">
+        <div className="border-t border-border pt-3 text-sm text-destructive" data-testid="text-edit-blocked">
           {belowMin && <p>원두는 최소 5kg(수량 5개)부터 주문 가능합니다. 현재 {beanQty}개 — {5 - beanQty}개 더 필요합니다.</p>}
           {minViolations.map((v) => (
             <p key={v.name}>‘{v.name}’은(는) 최소 {v.min}개부터 주문 가능합니다. (현재 {v.qty}개)</p>
@@ -518,6 +517,6 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
           수정 저장
         </Button>
       </div>
-    </Card>
+    </section>
   );
 }

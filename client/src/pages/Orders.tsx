@@ -6,11 +6,9 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { AppHeader } from "@/components/AppHeader";
-import { Card } from "@/components/ui/card";
 import { LoadError } from "@/components/LoadError";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -158,32 +156,28 @@ export default function Orders() {
         {invalidDates && <p role="alert" className="mb-4 text-sm text-destructive">조회 시작일은 종료일보다 늦을 수 없습니다.</p>}
 
         {isLoading ? (
-          <div className="space-y-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-28 w-full rounded-none" />
-            ))}
-          </div>
+          <p role="status" className="py-8 text-sm text-muted-foreground">주문 내역을 불러오고 있습니다.</p>
         ) : isError ? (
-          <LoadError onRetry={() => refetch()} title="주문 내역을 불러오지 못했습니다." />
+          <LoadError compact onRetry={() => refetch()} title="주문 내역을 불러오지 못했습니다." />
         ) : !hasOrders ? (
-          <Card className="flex flex-col items-center gap-3 py-16 text-center">
+          <section className="flex flex-col items-center gap-3 py-16 text-center">
             <ClipboardList className="h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm text-muted-foreground">아직 주문 내역이 없습니다.</p>
             <Button onClick={() => navigate("/catalog")}>상품 보러가기</Button>
-          </Card>
+          </section>
         ) : invalidDates ? null : filtered.length === 0 ? (
-          <Card className="flex flex-col items-center gap-3 py-16 text-center">
+          <section className="flex flex-col items-center gap-3 py-16 text-center">
             <ClipboardList className="h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm text-muted-foreground">조건에 맞는 주문이 없습니다.</p>
             <Button variant="outline" onClick={resetFilters}>전체 주문 보기</Button>
-          </Card>
+          </section>
         ) : (
           <div className="partner-order-list">
             <div className="partner-order-legend" aria-hidden="true"><span>주문일 · 상태</span><span>주문 품목</span><span>합계</span><span></span></div>
             {filtered.map((o) => {
               const items = readLines(o.items);
               return (
-                <Card
+                <section
                   key={o.id}
                   className="order-entry flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"
                   data-testid={`row-order-${o.id}`}
@@ -208,7 +202,7 @@ export default function Orders() {
                       <FileText size={15} /> 거래명세서
                     </Button>
                   </div>
-                </Card>
+                </section>
               );
             })}
           </div>

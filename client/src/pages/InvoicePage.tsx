@@ -3,7 +3,6 @@ import { useLocation, useRoute } from "wouter";
 import { AppHeader } from "@/components/AppHeader";
 import { Invoice } from "@/components/Invoice";
 import { LoadError } from "@/components/LoadError";
-import { Skeleton } from "@/components/ui/skeleton";
 import { missingDocument, printDocument, readInvoice } from "@/lib/documentData";
 import type { Order } from "@shared/schema";
 import { Printer, ArrowLeft } from "lucide-react";
@@ -33,7 +32,7 @@ export default function InvoicePage() {
           )}
         </div>
         {isFetching ? (
-          <div role="status">주문을 확인하고 있습니다.<Skeleton className="mt-4 h-72 w-full" /></div>
+          <p role="status" className="py-8 text-sm text-muted-foreground">주문을 확인하고 있습니다.</p>
         ) : error || !order ? (
           <LoadError compact title={missing ? "주문을 찾을 수 없습니다." : "거래명세서를 불러오지 못했습니다."}
             description={missing ? "주문 내역에서 주문번호를 확인해 주세요." : "연결 상태를 확인하고 다시 시도해 주세요."}

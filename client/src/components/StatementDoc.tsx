@@ -89,7 +89,7 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
             const balance = hasOpening ? result.unpaidAmount : result.totalAmount - result.paidAmount;
             return (
           <>
-          <div className="print-area txn-doc mx-auto max-w-3xl border border-foreground/70 bg-white p-6 text-foreground sm:p-8">
+          <div className="print-area txn-doc mx-auto max-w-3xl text-foreground">
             {/* 제목 + 발행 정보 */}
             <div className="flex items-start justify-between border-b-2 border-foreground pb-3">
               <h1 className="font-display text-2xl font-bold tracking-[0.35em]">거래명세서</h1>
@@ -101,7 +101,7 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
             </div>
 
             {/* 공급자 / 공급받는자 */}
-            <div className="mt-4 grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2">
+            <div className="txn-parties mt-4 grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2">
               <PartyBox
                 title="공급자"
                 rows={[
@@ -128,14 +128,14 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
             {/* 금액 요약 */}
             {/* 결제 요약 — 왼쪽에 계산 과정, 오른쪽에 결론.
                 받는 사람이 가장 먼저 알고 싶은 건 '그래서 얼마를 보내야 하나'다. */}
-            <div className="txn-summary mt-5 grid grid-cols-1 border border-border sm:grid-cols-[1fr_auto]">
+            <div className="txn-summary mt-5 grid grid-cols-1 border-y border-border sm:grid-cols-[1fr_auto]">
               <div className="divide-y divide-border">
                 <SumRow label="기간 초 이월" value={hasOpening ? won(opening) : "—"} />
                 <SumRow label="기간 중 거래" value={`+ ${won(result.totalAmount)}`} />
                 <SumRow label="기간 중 입금" value={`− ${won(result.paidAmount)}`} />
               </div>
               {/* 결론이지만 소리치지는 않게 — 색을 반전하는 대신 크기와 여백으로만 구분한다 */}
-              <div className="flex flex-col items-end justify-center gap-1.5 border-t border-border bg-muted/30 px-6 py-4 sm:min-w-[230px] sm:border-l sm:border-t-0">
+              <div className="flex flex-col items-end justify-center gap-1.5 border-t border-border px-6 py-4 sm:min-w-[230px] sm:border-l sm:border-t-0">
                 <div className="text-[11px] text-muted-foreground">
                   {!hasOpening ? "조회 기간 순액" : balance < 0 ? "기간 말 과입금" : "기간 말 잔액"}
                 </div>
@@ -155,13 +155,13 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
             <h2 className="mb-2 mt-7 text-xs font-bold text-muted-foreground">거래 명세</h2>
             <div className="table-scroll">
               {result.orders.length === 0 ? (
-                <div className="border border-border py-16 text-center text-sm text-muted-foreground">
+                <div className="border-y border-border py-16 text-center text-sm text-muted-foreground">
                   해당 기간에 거래 내역이 없습니다.
                 </div>
               ) : (
                 <table className="w-full border-collapse text-sm">
                   <thead>
-                    <tr className="border-y-2 border-foreground bg-muted/30">
+                    <tr className="border-y-2 border-foreground">
                       <th className="px-2 py-2 text-left text-[11px] font-semibold text-foreground">일자</th>
                       <th className="px-2 py-2 text-left text-[11px] font-semibold text-foreground">품목</th>
                       <th className="px-2 py-2 text-right text-[11px] font-semibold text-foreground">수량</th>
@@ -212,7 +212,7 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
                     })}
                   </tbody>
                   <tfoot>
-                    <tr className="border-t-2 border-foreground bg-muted/20">
+                    <tr className="border-t-2 border-foreground">
                       <td colSpan={4} className="px-2 py-2.5 text-right text-xs font-bold">합계</td>
                       <td className="px-2 py-2.5 text-right text-xs font-bold tabular">{won(supplyTotal)}</td>
                       <td className="px-2 py-2.5 text-right text-xs font-bold tabular">{won(vatTotal)}</td>
@@ -227,14 +227,14 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
             <div className="mt-7">
               <h2 className="mb-2 text-xs font-bold text-muted-foreground">입금 내역</h2>
               {(!result.payments || result.payments.length === 0) ? (
-                <div className="border border-border py-6 text-center text-xs text-muted-foreground">
+                <div className="border-y border-border py-6 text-center text-xs text-muted-foreground">
                   해당 기간에 입금 내역이 없습니다.
                 </div>
               ) : (
                 <div className="table-scroll">
                 <table className="w-full min-w-[520px] border-collapse text-sm">
                   <thead>
-                    <tr className="border-y border-foreground bg-muted/30">
+                    <tr className="border-y border-foreground">
                       <th className="px-2 py-2 text-left text-[11px] font-semibold text-foreground">입금일</th>
                       <th className="px-2 py-2 text-left text-[11px] font-semibold text-foreground">방법</th>
                       <th className="px-2 py-2 text-left text-[11px] font-semibold text-foreground">메모</th>
@@ -263,7 +263,7 @@ export function StatementDoc({ result }: { result: TransactionResult }) {
             </div>
 
             {/* 입금계좌 안내 */}
-            <div className="txn-account mt-5 border border-border bg-muted/20 px-3 py-2.5 text-[11px] text-foreground">
+            <div className="txn-account mt-5 border-t border-border py-2.5 text-[11px] text-foreground">
               <span className="font-semibold">입금계좌</span> · {SELLER.bankName} {SELLER.bankAccount} (예금주 : {SELLER.bankHolder})
             </div>
 
@@ -296,6 +296,9 @@ export function StatementPrintStyle() {
           .txn-doc .txn-summary > div > div { padding-top: 5px !important; padding-bottom: 5px !important; }
           .txn-doc .txn-account { margin-top: 10px !important; padding-top: 5px !important; padding-bottom: 5px !important; }
           .txn-doc .txn-foot { margin-top: 12px !important; break-inside: avoid; page-break-inside: avoid; }
+          .txn-doc .txn-party { border-top: 1px solid #bbb; padding-top: 6px; }
+          .txn-doc .txn-party-name { padding-bottom: 4px; }
+          .txn-doc .txn-field > div { padding: 3px 0; }
           .txn-doc .table-scroll { overflow: visible !important; }
           .txn-doc tfoot { display: table-row-group; }
           .txn-doc tr, .txn-doc .txn-summary, .txn-doc .txn-account { break-inside: avoid; }
@@ -332,13 +335,13 @@ export function StatementPrintStyle() {
 // 공급자/공급받는자 정보 박스
 function PartyBox({ title, rows }: { title: string; rows: [string, string][] }) {
   return (
-    <div className="flex h-full flex-col border border-border">
-      <div className="border-b border-border bg-muted/40 px-3 py-1.5 text-xs font-bold text-foreground">{title}</div>
-      <div className="flex flex-1 flex-col divide-y divide-border/60">
+    <div className="txn-party flex h-full flex-col">
+      <div className="txn-party-name text-xs font-bold text-foreground">{title}</div>
+      <div className="flex flex-1 flex-col">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex flex-1 items-stretch text-[11px]">
+          <div key={k} className="txn-field flex flex-1 items-stretch text-[11px]">
             {/* 라벨은 줄바꿈 금지 — '대표 / 담당'이 '대표 / 담 / 당'으로 깨지던 문제 */}
-            <div className="w-[88px] shrink-0 whitespace-nowrap bg-muted/20 px-2.5 py-1.5 font-medium text-muted-foreground">{k}</div>
+            <div className="w-[88px] shrink-0 whitespace-nowrap px-2.5 py-1.5 font-medium text-muted-foreground">{k}</div>
             <div className="flex-1 break-keep px-2.5 py-1.5 text-foreground">{v || "—"}</div>
           </div>
         ))}
