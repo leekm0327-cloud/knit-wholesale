@@ -59,7 +59,7 @@ export function SupportSearch({ query, onQuery, label, count }: {
   query: string;
   onQuery: (q: string) => void;
   label: string;
-  count: number;
+  count?: number;
 }) {
   const field = useRef<HTMLInputElement>(null);
   return <div className="support-search" role="search">
@@ -67,6 +67,6 @@ export function SupportSearch({ query, onQuery, label, count }: {
     <input ref={field} aria-label={label} type="search" placeholder={label}
       value={query} onChange={e => onQuery(e.target.value)} />
     {query && <button type="button" onClick={() => { onQuery(""); field.current?.focus(); }}>초기화</button>}
-    <span role="status">{query.trim() ? "결과" : "전체"} {count}건</span>
+    {count !== undefined && <span role="status">{query.trim() ? "결과" : "전체"} {count}건</span>}
   </div>;
 }

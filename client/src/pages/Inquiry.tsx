@@ -11,7 +11,7 @@ import { INQUIRY_TYPES, type InquiryType } from "@shared/schema";
 const TYPE_OPTIONS: { value: InquiryType; title: string; desc: string }[] = [
   { value: "wholesale", title: "원두 납품", desc: "니트커피 원두를 매장에 들이고 싶어요" },
   { value: "consulting", title: "카페 컨설팅", desc: "메뉴 · 장비 · 커피바 구성부터 함께하고 싶어요" },
-  { value: "both", title: "둘 다", desc: "컨설팅과 원두 납품을 함께 검토 중이에요" },
+  { value: "both", title: "납품과 컨설팅", desc: "두 가지를 함께 검토하고 있어요" },
 ];
 
 const MESSAGE_PLACEHOLDER: Record<InquiryType, string> = {
@@ -57,6 +57,7 @@ export default function Inquiry() {
     { id: "inq-phone", name: "연락처", ready: !!form.phone.trim() },
     { id: "inq-message", name: "문의 내용", ready: !!form.message.trim() },
   ];
+  const next = requiredFields.find(f => !f.ready);
   const showVolume = inquiryType !== "consulting";
 
   async function submit(e: React.FormEvent) {
@@ -98,9 +99,9 @@ export default function Inquiry() {
         {done ? (
           <div className="public-form-card public-finish" data-testid="card-inquiry-done">
             <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
-            <h2 tabIndex={-1} ref={doneHeading}>문의가 접수되었습니다</h2>
+            <h2 tabIndex={-1} ref={doneHeading}>{TYPE_OPTIONS.find(o => o.value === inquiryType)?.title} 문의가 접수되었습니다</h2>
             <p>담당자가 확인한 뒤 남겨주신 연락처로 연락드립니다.</p>
-            {form.email.trim() && <p className="public-note">이메일을 입력하셨다면 받은편지함에서 접수 안내를 확인해 주세요.</p>}
+            {form.email.trim() && <p className="public-note">받은편지함에서 접수 안내를 확인해 주세요.</p>}
             {inquiryType !== "consulting" && <p className="public-note">승인된 거래처라면 블렌드 최대 2종을 각 500g씩 무료로 신청할 수 있습니다.</p>}
             <div className="public-actions">
               {inquiryType !== "consulting" ? (
@@ -177,6 +178,12 @@ export default function Inquiry() {
                   <textarea aria-describedby="inq-count" id="inq-message" name="message" maxLength={3000} value={form.message} onChange={e => set("message", e.target.value)} rows={5} placeholder={MESSAGE_PLACEHOLDER[inquiryType]} required data-testid="textarea-inq-message" />
                 </div>
               </div>
+              {next && requiredFields.some(f => f.ready) && (
+                <button className="public-link inquiry-missing" type="button"
+                  onClick={() => document.getElementById(next.id)?.focus()}>
+                  {next.name} 입력하기
+                </button>
+              )}
               {error && <p className="public-error" role="alert">{error}</p>}
               <button type="submit" className="public-btn full" disabled={loading} data-testid="button-submit-inquiry">
                 {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{loading ? "접수 중…" : "문의 보내기"}

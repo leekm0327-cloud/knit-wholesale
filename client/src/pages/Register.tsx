@@ -10,7 +10,7 @@ const fields = [
  {key:'businessName',label:'상호명',required:true,auto:'username',placeholder:'예: 니트커피',hint:'로그인 ID로 사용합니다.'},
  {key:'managerName',label:'담당자명',required:true,auto:'name',placeholder:'담당자 이름'},
  {key:'phone',label:'연락처',required:true,auto:'tel',type:'tel',placeholder:'010-0000-0000'},
- {key:'bizRegNo',label:'사업자등록번호',required:false,auto:'off',placeholder:'000-00-00000',hint:'샘플 신청에는 사업자 승인이 필요합니다. 가입 후에도 번호를 입력할 수 있습니다.'},
+ {key:'bizRegNo',label:'사업자등록번호',required:false,auto:'off',placeholder:'000-00-00000',hint:'샘플 신청은 사업자 승인 후 가능합니다. 번호는 가입 후에도 입력할 수 있습니다.'},
  {key:'email',label:'이메일',required:true,auto:'email',type:'email',placeholder:'business@example.com',hint:'이 이메일로 세금계산서가 발행됩니다.'},
  {key:'password',label:'비밀번호',required:true,auto:'new-password',type:'password',placeholder:'6자 이상'},
  {key:'passwordConfirm',label:'비밀번호 확인',required:true,auto:'new-password',type:'password',placeholder:'비밀번호 다시 입력'},
@@ -83,7 +83,9 @@ export default function Register() {
   }
 
   const required = fields.filter(f => f.required);
-  const filled = required.filter(f => form[f.key as keyof typeof form].trim()).length;
+  const missing = required.filter(f => !form[f.key as keyof typeof form].trim());
+  const filled = required.length - missing.length;
+  const next = missing[0];
   const field = (f: typeof fields[number]) => {
     const mismatch = f.key === "passwordConfirm" && pwMismatch;
     const key = f.key as keyof typeof form;
@@ -120,15 +122,23 @@ export default function Register() {
       <div className="public-form-card">
         <form onSubmit={submit} aria-busy={loading}>
           <div className="entry-progress">
-            <span>필수 항목 입력</span>
+            <span>필수 항목</span>
             <span role="status" aria-atomic="true">{filled} / {required.length}개</span>
             <progress value={filled} max={required.length} aria-label="필수 항목 입력 수" />
           </div>
           <section className="public-form-block" aria-labelledby="basic-info"><h2 id="basic-info">기본 정보</h2><div className="public-form-grid">{fields.slice(0, 4).map(field)}</div></section>
           <section className="public-form-block" aria-labelledby="account-info"><h2 id="account-info">계정 정보</h2><div className="public-form-grid">{fields.slice(4, 7).map(field)}</div></section>
           <details className="public-form-block">
-            <summary>기본 배송지 추가 (선택)</summary><div className="public-form-grid">{field(fields[7])}</div>
+            <summary>기본 배송지 {form.defaultAddress.trim() ? "수정" : "추가"} (선택)</summary><div className="public-form-grid">{field(fields[7])}</div>
           </details>
+          {next && filled > 0 && (
+            <div className="entry-missing">
+              <span>남은 필수 항목 {missing.length}개</span>
+              <button type="button" onClick={() => document.getElementById(next.key)?.focus()}>
+                {next.label} 입력하기
+              </button>
+            </div>
+          )}
           {error && <p className="public-error" role="alert">{error}</p>}
           <button type="submit" className="public-btn full" disabled={loading || pwMismatch} data-testid="button-register">
             {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{loading ? "가입 중…" : sampleIntent ? "가입하고 샘플 자격 확인" : "가입하고 원두 둘러보기"}

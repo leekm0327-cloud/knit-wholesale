@@ -145,7 +145,7 @@ export default function Login() {
             </dl>
             <div className="public-actions">
               <Link className="public-btn" href="/register" onClick={markSampleIntent}>무료 샘플 신청 <ArrowUpRight size={16} aria-hidden="true" /></Link>
-              <Link className="public-btn secondary" href="/inquiry" onClick={() => markInquiryType("wholesale")}>원두 납품 문의 <ArrowUpRight size={16} aria-hidden="true" /></Link>
+              <Link className="public-link entry-contact" href="/inquiry" onClick={() => markInquiryType("wholesale")}>원두 납품 문의 <ArrowUpRight size={16} aria-hidden="true" /></Link>
             </div>
             <div className="entry-note">
               <span>샘플은 사업자 승인을 받은 거래처당 1회 제공됩니다.</span>
@@ -164,7 +164,10 @@ export default function Login() {
                 <input id="businessName" name="username" autoComplete="username" autoCapitalize="none" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="예: 니트커피" required data-testid="input-business-name" />
               </div>
               <div className="public-field">
-                <label htmlFor="password">비밀번호</label>
+                <div className="entry-label">
+                  <label htmlFor="password">비밀번호</label>
+                  <Link href="/forgot-password" data-testid="link-forgot-password">비밀번호 찾기</Link>
+                </div>
                 <EntryInput label="비밀번호" id="password" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required data-testid="input-password" aria-describedby={loginError ? "login-error" : undefined} />
               </div>
               {!addAccount && <label className="public-check">
@@ -177,7 +180,7 @@ export default function Login() {
               </button>
             </form>
             <div className="login-links">
-              <Link href="/forgot-password" data-testid="link-forgot-password">비밀번호 찾기</Link>
+              <span>처음 방문하셨나요?</span>
               <Link href="/register" onClick={markNormalRegistration} data-testid="link-register">거래처 가입</Link>
             </div>
           </section>
@@ -243,7 +246,7 @@ export default function Login() {
               </div>
               <div className="sample-actions">
                 <Link href="/register" className="public-btn" onClick={markSampleIntent}>가입하고 샘플 신청</Link>
-                <Link href="/inquiry" className="public-link" onClick={() => markInquiryType("both")}>아직 사업자번호가 없어요 <ArrowUpRight size={14} aria-hidden="true" /></Link>
+                <Link href="/inquiry" className="public-link" onClick={() => markInquiryType("both")}>사업자번호 없이 문의하기 <ArrowUpRight size={14} aria-hidden="true" /></Link>
               </div>
             </div>
             </div>

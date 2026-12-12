@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
+import { missingDocument } from "@/lib/documentData";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -16,7 +16,7 @@ import { Pin, MessageCircle, Eye, ImagePlus, X, Trash2 } from "lucide-react";
 
 const TABS = [
   { key: "notice", label: "공지" },
-  { key: "inquiry", label: "문의" },
+  { key: "inquiry", label: "공개 문의" },
   { key: "free", label: "자유" },
 ] as const;
 
@@ -42,7 +42,7 @@ export default function Board() {
 
   return (
     <PartnerSupport page="board" title="거래처 게시판"
-      description={<>다른 거래처와 함께 보는 게시판입니다. 주문이나 결제에 관한 문의는 <Link href="/chat">1:1 문의</Link>를 이용해 주세요.</>}>
+      description={<>다른 거래처도 글과 댓글을 볼 수 있습니다. 주문·결제 관련 내용은 <Link href="/chat">1:1 문의</Link>로 보내 주세요.</>}>
         {/* 탭 */}
         <div className="support-board-tabs">
           <div className="flex gap-6">
@@ -57,9 +57,6 @@ export default function Board() {
                 }`}
               >
                 {t.label}
-                {tab === t.key && (
-                  <span className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-foreground" />
-                )}
               </button>
             ))}
           </div>
@@ -70,7 +67,7 @@ export default function Board() {
               onClick={() => setWriteOpen(true)}
               data-testid="button-write-post"
             >
-              글쓰기
+              {tab === "inquiry" ? "공개 글쓰기" : "글쓰기"}
             </Button>
           ) : (
             <div className="py-3 text-[11px] text-muted-foreground">
@@ -80,17 +77,13 @@ export default function Board() {
         </div>
 
         {/* 글 목록 */}
-        <SupportSearch label="게시글 제목 검색" query={search} onQuery={setSearch} count={results.length} />
+        <SupportSearch label="게시글 제목 검색" query={search} onQuery={setSearch} count={posts ? results.length : undefined} />
         {isError ? (
           <SupportError label="게시글을 불러오지 못했습니다." retry={() => refetch()} busy={isFetching} />
         ) : isLoading ? (
-          <div className="divide-y divide-border border-y border-border">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-16 w-full rounded-none" />
-            ))}
-          </div>
+          <p className="support-status" role="status">게시글을 불러오고 있습니다.</p>
         ) : !results.length ? (
-          <div className="border-y border-border py-16 text-center text-sm text-muted-foreground">
+          <div className="support-status" role="status">
             {term ? "검색 결과가 없습니다. 다른 제목을 입력해 주세요." : "아직 등록된 글이 없습니다."}
           </div>
         ) : (
@@ -124,44 +117,30 @@ export default function Board() {
   );
 }
 
+function PostFlags({ post }: { post: Pick<Post, "pinned" | "isAdmin"> }) {
+  if (post.pinned !== 1 && post.isAdmin !== 1) return null;
+  return (
+    <span className="post-flags">
+      {post.pinned === 1 && <span><Pin size={13} aria-hidden="true" />고정</span>}
+      {post.isAdmin === 1 && <span>관리자</span>}
+    </span>
+  );
+}
+
 function PostRow({ post, onOpen }: { post: PostWithMeta; onOpen: () => void }) {
   return (
     <li className="support-post">
-      <button type="button"
-      onClick={onOpen}
-      data-testid={`row-post-${post.id}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            {post.pinned === 1 && (
-              <span className="inline-flex items-center gap-1 border border-foreground bg-foreground/5 px-1.5 py-0.5 font-ui text-[9px] font-bold uppercase tracking-[0.1em] text-foreground">
-                <Pin className="h-2.5 w-2.5" />
-                고정
-              </span>
-            )}
-            {post.isAdmin === 1 && (
-              <span className="inline-flex border border-border bg-muted px-1.5 py-0.5 font-ui text-[9px] font-bold uppercase tracking-[0.1em] text-foreground">
-                관리자
-              </span>
-            )}
-            <h3 className="text-sm font-semibold text-foreground" data-testid={`text-title-${post.id}`}>
-              {post.title}
-            </h3>
-            {post.commentCount > 0 && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold tabular text-foreground">
-                <MessageCircle className="h-3 w-3" />
-                {post.commentCount}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {post.authorBusinessName} · {post.authorManagerName} · {fmtDateTime(post.createdAt)}
-            {" · "}
-            <Eye className="inline h-3 w-3" /> {post.viewCount}
-          </p>
-        </div>
-      </div>
+      <button type="button" onClick={onOpen} data-testid={`row-post-${post.id}`}>
+        <PostFlags post={post} />
+        <span className="post-title" data-testid={`text-title-${post.id}`}>{post.title}</span>
+        <span className="post-meta">
+          <span>{post.authorBusinessName} · {post.authorManagerName}</span>
+          <span>{fmtDateTime(post.createdAt)}</span>
+          <span><Eye size={14} aria-hidden="true" /><span className="sr-only">조회 </span>{post.viewCount}</span>
+          {post.commentCount > 0 && (
+            <span><MessageCircle size={14} aria-hidden="true" /><span className="sr-only">댓글 </span>{post.commentCount}</span>
+          )}
+        </span>
       </button>
     </li>
   );
@@ -232,15 +211,15 @@ function ImagePickerButton({ images, setImages }: { images: string[]; setImages:
       {images.length > 0 && (
         <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
           {images.map((src, i) => (
-            <div key={i} className="relative aspect-square overflow-hidden border border-border">
-              <img src={src} alt="" className="h-full w-full object-cover" />
+            <div key={i} className="min-w-0">
+              <img src={src} alt={`첨부 ${i + 1}`} className="aspect-square w-full object-cover" />
               <button
                 type="button"
                 onClick={() => setImages(images.filter((_, idx) => idx !== i))}
-                className="absolute right-1 top-1 rounded-full bg-background/90 p-0.5 text-foreground shadow"
-                aria-label="이미지 제거"
+                className="post-remove-image"
+                aria-label={`첨부 ${i + 1} 제거`}
               >
-                <X className="h-3 w-3" />
+                <X className="h-3 w-3" aria-hidden="true" /> 제거
               </button>
             </div>
           ))}
@@ -292,20 +271,21 @@ function WriteDialog({
         <DialogHeader>
           <DialogTitle>{TABS.find((t) => t.key === category)?.label} 글쓰기</DialogTitle>
           <DialogDescription className="text-xs">
-            다른 거래처에도 공개되는 글입니다. 연락처와 주문 정보는 제외해 주세요. 사진은 최대 10장까지 첨부할 수 있습니다.
+            다른 거래처에도 글과 사진이 공개됩니다. 연락처와 주문 정보는 제외해 주세요. 사진은 최대 10장까지 첨부할 수 있습니다.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div>
             <label htmlFor="post-title" className="font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              제목
+              제목 <span id="post-title-count">{title.length} / 200자</span>
             </label>
             <Input
               id="post-title"
+              aria-describedby="post-title-count"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="제목 (200자 이내)"
+              placeholder="제목을 입력해 주세요"
               maxLength={200}
               className="mt-1.5"
               data-testid="input-title"
@@ -373,7 +353,7 @@ function PostDetailDialog({
   const { toast } = useToast();
   const [commentBody, setCommentBody] = useState("");
 
-  const { data, isLoading, isError, isFetching, refetch } = useQuery<Post & { comments: Comment[] }>({
+  const { data, error, isLoading, isError, isFetching, refetch } = useQuery<Post & { comments: Comment[] }>({
     queryKey: [`/api/posts/${postId}`],
   });
 
@@ -432,41 +412,32 @@ function PostDetailDialog({
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="support-dialog max-h-[90vh] max-w-3xl overflow-y-auto">
-        {isError ? (
+        {isError || (!isLoading && !data) ? (
           <>
             <DialogTitle>게시글</DialogTitle>
-            <SupportError label="게시글을 열 수 없습니다." retry={() => refetch()} busy={isFetching} />
+            {missingDocument(error) || !isError ? (
+              <DialogDescription>게시글을 찾을 수 없습니다. 창을 닫고 다른 글을 선택해 주세요.</DialogDescription>
+            ) : (
+              <>
+                <DialogDescription className="sr-only">게시글을 다시 불러올 수 있습니다.</DialogDescription>
+                <SupportError label="게시글을 열 수 없습니다." retry={() => refetch()} busy={isFetching} />
+              </>
+            )}
           </>
         ) : isLoading || !data ? (
-          <div className="space-y-3 py-4">
-            <Skeleton className="h-8 w-3/4" />
-            <Skeleton className="h-40 w-full" />
-          </div>
+          <>
+            <DialogTitle>게시글</DialogTitle>
+            <DialogDescription className="support-status" role="status">내용을 불러오고 있습니다.</DialogDescription>
+          </>
         ) : (
           <>
             <DialogHeader>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex-1">
-                  <div className="mb-1 flex items-center gap-2">
-                    {data.pinned === 1 && (
-                      <span className="inline-flex items-center gap-1 border border-foreground bg-foreground/5 px-1.5 py-0.5 font-ui text-[9px] font-bold uppercase tracking-[0.1em] text-foreground">
-                        <Pin className="h-2.5 w-2.5" />
-                        고정
-                      </span>
-                    )}
-                    {data.isAdmin === 1 && (
-                      <span className="inline-flex border border-border bg-muted px-1.5 py-0.5 font-ui text-[9px] font-bold uppercase tracking-[0.1em] text-foreground">
-                        관리자
-                      </span>
-                    )}
-                  </div>
-                  <DialogTitle className="text-left text-lg" data-testid="text-post-title">{data.title}</DialogTitle>
-                  <DialogDescription className="text-left text-[11px]">
-                    {data.authorBusinessName} · {data.authorManagerName} · {fmtDateTime(data.createdAt)}
-                    {" · "}조회 {data.viewCount}
-                  </DialogDescription>
-                </div>
-              </div>
+              <PostFlags post={data} />
+              <DialogTitle className="text-left text-lg" data-testid="text-post-title">{data.title}</DialogTitle>
+              <DialogDescription>
+                {data.authorBusinessName} · {data.authorManagerName} · {fmtDateTime(data.createdAt)}
+                {" · "}조회 {data.viewCount}
+              </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-2">
@@ -477,7 +448,7 @@ function PostDetailDialog({
               {images.length > 0 && (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {images.map((src, i) => (
-                    <a key={i} href={src} target="_blank" rel="noopener noreferrer" className="block overflow-hidden border border-border">
+                    <a key={i} href={src} target="_blank" rel="noopener noreferrer" className="block overflow-hidden">
                       <img src={src} alt={`첨부 ${i + 1}`} className="aspect-square w-full object-cover" />
                     </a>
                   ))}
@@ -505,7 +476,7 @@ function PostDetailDialog({
 
               {/* 댓글 */}
               <div className="border-t border-border pt-4">
-                <h3 className="mb-3 font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <h3 className="mb-3 text-sm font-semibold">
                   댓글 {data.comments.length}
                 </h3>
                 {data.comments.length === 0 ? (
@@ -515,12 +486,10 @@ function PostDetailDialog({
                     {data.comments.map((c) => (
                       <li key={c.id} className="border-b border-border pb-3 last:border-0">
                         <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1 text-xs">
-                            <div className="mb-1 flex items-center gap-2">
+                          <div className="min-w-0 flex-1 text-sm">
+                            <div className="post-meta">
                               {c.isAdmin === 1 && (
-                                <span className="inline-flex border border-border bg-muted px-1 py-0.5 font-ui text-[9px] font-bold uppercase tracking-[0.1em] text-foreground">
-                                  관리자
-                                </span>
+                                <strong>관리자</strong>
                               )}
                               <span className="font-semibold text-foreground">{c.authorBusinessName}</span>
                               <span className="text-muted-foreground">· {c.authorManagerName}</span>
@@ -546,7 +515,9 @@ function PostDetailDialog({
                 )}
 
                 <div className="mt-4 space-y-2">
+                  <p id="public-comment-note" className="text-sm text-muted-foreground">댓글은 다른 거래처에도 공개됩니다.</p>
                   <Textarea
+                    aria-describedby="public-comment-note"
                     aria-label="댓글 내용"
                     value={commentBody}
                     onChange={(e) => setCommentBody(e.target.value)}

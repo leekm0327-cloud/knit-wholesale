@@ -35,9 +35,28 @@
 .knit-editorial .login-panel h2 {margin:0;font-weight:620;font-size:23px;}
 .knit-editorial .panel-intro {margin:6px 0 16px;font-size:14px;}
 .knit-editorial .login-panel form {gap:8px;}
-.knit-editorial .login-panel .public-check {min-height:36px;}
-.knit-editorial .login-links {gap:8px 13px;margin-top:0;}
-.knit-editorial .login-links a {font-size:13px;font-weight:510;}
+.knit-editorial .login-panel .public-check {min-height:44px;}
+.knit-editorial .login-links {justify-content:center;align-items:center;gap:0 12px;margin-top:4px;font-size:14px;color:var(--kp-muted);}
+.knit-editorial .entry-label,.knit-editorial .entry-missing,.knit-editorial .entry-recovery-actions {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;color:var(--kp-muted);font-size:14px;
+}
+.knit-editorial .entry-label label {color:var(--kp-ink);font-weight:620;}
+.knit-editorial .entry-label {margin-block:-7px;}
+.knit-editorial .entry-intro .entry-contact {align-self:center;justify-content:center;gap:6px;padding-inline:6px;}
+.knit-editorial :is(.entry-label a,.entry-contact,.entry-missing button,.entry-recovery-actions .public-link,.login-links a) {
+  display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:560;
+  text-decoration:underline;text-underline-offset:4px;color:var(--entry-green);
+}
+.knit-editorial .entry-match {font-size:14px;color:var(--entry-green);}
+.knit-editorial .entry-missing {font-variant-numeric:tabular-nums;}
+.knit-editorial :is(.entry-account,.entry-signup,.login-panel) .public-field input:not([type=checkbox]) {
+  background:transparent;border:0;border-bottom:1px solid var(--kp-field-line);padding-inline:0;scroll-margin-block:92px;
+}
+.knit-editorial :is(.entry-account,.entry-signup,.login-panel) .entry-password input:not([type=checkbox]) {padding-right:48px;}
+.knit-editorial :is(.entry-account,.entry-signup) .public-field input[aria-invalid=true] {border-bottom-color:var(--kp-red);}
+.knit-editorial .entry-password button {min-height:44px;right:0;top:0;}
+.knit-editorial .entry-signup .public-form-block summary {min-height:44px;}
+.knit-editorial .public-finish .entry-recovery-actions {margin-top:0;}
 .knit-editorial .landing-section {background:none;border:0;padding:0;}
 .knit-editorial .editorial-section {display:grid;grid-template-columns:1fr 3.5fr;gap:32px;border-top:1px solid var(--kp-ink);padding-block:29px 39px;align-items:start;}
 .knit-editorial .landing-section-title {gap:6px;margin:0;}
@@ -102,7 +121,7 @@
 .knit-editorial .entry-account {max-width:900px;grid-template-columns:1fr 1fr;padding-top:clamp(72px,10vw,140px);}
 .knit-editorial .entry-account .entry-description {max-width:36ch;}
 .knit-editorial .entry-account .entry-content {border-left:1px solid var(--kp-line);padding-left:clamp(28px,4vw,56px);}
-.knit-editorial .entry-retry {margin-top:10px;}
+.knit-editorial .entry-content form + .entry-recovery-actions {margin-top:14px;}
 .knit-editorial .entry-records .entry-content {font-variant-numeric:tabular-nums;}
 .knit-editorial .entry-records .entry-content :is(section,details) {padding-inline:0;border:0;border-top:1px solid var(--kp-line);border-radius:0;}
 .knit-editorial .entry-records select {min-height:44px;border-radius:0;font-size:16px;}

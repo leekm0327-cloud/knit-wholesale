@@ -66,6 +66,9 @@ export default function ResetPassword() {
                 placeholder="비밀번호 다시 입력" required data-testid="input-reset-password-confirm"
                 aria-invalid={pwMismatch || undefined} aria-describedby={pwMismatch ? "reset-mismatch" : undefined} />
               {pwMismatch && <p id="reset-mismatch" className="public-error" role="alert">비밀번호가 일치하지 않습니다.</p>}
+              {!pwMismatch && password.length >= 6 && passwordConfirm && (
+                <p className="entry-match" role="status">비밀번호가 일치합니다.</p>
+              )}
             </div>
             {error && <p className="public-error" role="alert">{error}</p>}
             <button type="submit" className="public-btn full" disabled={loading || pwMismatch} data-testid="button-reset-submit">
@@ -74,7 +77,10 @@ export default function ResetPassword() {
             </button>
           </form>
         )}
-        <Link href="/forgot-password" className="public-link entry-retry">재설정 링크 다시 요청</Link>
+        <div className="entry-recovery-actions">
+          {token && !error && <span>링크가 만료됐나요?</span>}
+          <Link href="/forgot-password" className="public-link">재설정 링크 다시 요청</Link>
+        </div>
       </div>
     </PartnerEntry>
   );

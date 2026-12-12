@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { PartnerEntry } from "@/components/PartnerEntry";
 import { apiRequest } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
-import { Loader2, MailCheck } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -39,16 +39,17 @@ export default function ForgotPassword() {
 
   return (
     <PartnerEntry section="ACCOUNT / RECOVERY" title="비밀번호 찾기"
-      description={sent ? "받은편지함에서 비밀번호 재설정 메일을 확인해 주세요." : "거래처 가입에 사용한 이메일로 비밀번호 재설정 링크를 보내드립니다."}
+      description={sent ? "재설정 링크는 1시간 동안 유효합니다." : "거래처 가입에 사용한 이메일로 비밀번호 재설정 링크를 보내드립니다."}
       back={<Link href="/login" state={{ partnerLogin: true }} data-testid="link-back-to-login">거래처 로그인</Link>}>
       <div className="public-form-card">
         {sent ? (
           <div className="public-finish" role="status">
-            <MailCheck className="h-7 w-7" aria-hidden="true" />
             <h2 ref={doneHeading} tabIndex={-1}>재설정 요청을 받았습니다</h2>
             <p>등록된 이메일이라면 재설정 링크가 발송됩니다. 받은편지함에 없다면 스팸함을 확인해 주세요.</p>
-            <p className="public-note">재설정 링크는 1시간 동안 유효합니다.</p>
-            <button className="public-btn secondary" type="button" onClick={() => { editing.current = true; setSent(false); }}>이메일 다시 입력</button>
+            <div className="entry-recovery-actions">
+              <button className="public-link" type="button" onClick={() => { editing.current = true; setSent(false); }}>이메일 다시 입력</button>
+              <Link className="public-link" href="/login" state={{ partnerLogin: true }}>로그인으로 돌아가기</Link>
+            </div>
           </div>
         ) : (
           <form onSubmit={submit} aria-busy={loading}>
