@@ -1,6 +1,7 @@
 import { productDetailKind, storedDetailObject, productThumbnail } from "@shared/product-detail-kind";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
+import { ProductStockPanel } from "./AdminBeanStock";
 import { Link } from "wouter";
 import { ProductDetailEditor, emptyDetailFields, type DetailFields } from "./ProductDetailEditor";
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +10,6 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -112,6 +112,7 @@ export default function AdminProducts() {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
 
+  const [stockOpen, setStockOpen] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [visibilityBusy, setVisibilityBusy] = useState<number | null>(null);
   const [search, setSearch] = useState("");
@@ -280,56 +281,63 @@ export default function AdminProducts() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="product-directory erp-page">
+        <header className="management-heading">
           <div>
             <div className="eyebrow">Products</div>
-            <h1 className="font-display mt-1 text-xl font-semibold text-foreground">상품 관리</h1>
-            <p className="mt-2 text-sm text-muted-foreground">상품을 검색하고 가격·판매 상태·분류를 한곳에서 관리하세요.</p>
+            <h1>상품 관리</h1>
           </div>
-          <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" asChild><Link href="/admin/product-categories">분류 관리</Link></Button>
-          <Button variant="outline" asChild><Link href="/admin/offer-list"><FileText className="mr-1.5 h-4 w-4"/>오퍼리스트</Link></Button>
           <Button onClick={openNew} data-testid="button-new-product">
-            <Plus className="mr-1.5 h-4 w-4" /> 상품 추가
+            <Plus className="h-4 w-4" /> 상품 추가
           </Button>
-          </div>
+        </header>
+        <div className="product-links">
+          <button type="button" data-testid="button-admin-stock" aria-expanded={stockOpen}
+            aria-controls={stockOpen ? "product-stock" : undefined} onClick={() => setStockOpen(open => !open)}>
+            원두 재고 <span aria-hidden="true">{stockOpen ? "−" : "+"}</span>
+          </button>
+          <Link href="/admin/product-categories">분류 관리</Link>
+          <Link href="/admin/offer-list"><FileText size={15} aria-hidden="true" /> 오퍼리스트</Link>
         </div>
+        {stockOpen && <ProductStockPanel />}
 
-        <Card className="mb-5 space-y-4 p-4 sm:p-5">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <section className="product-filters" aria-label="상품 찾기">
+          <div className="product-fields">
             <div className="col-span-2"><Label htmlFor="product-search">상품 검색</Label><Input id="product-search" type="search" className="mt-1.5" placeholder="상품명, 원산지, 품목코드 검색" value={search} onChange={e => setSearch(e.target.value)} /></div>
             <div><Label htmlFor="product-group">대분류</Label><select id="product-group" className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 text-sm" value={groupFilter} onChange={e => { setGroupFilter(e.target.value); setCategoryFilter("all"); }}><option value="all">전체 대분류</option>{Array.from(new Set(categoryOptions.map(c => c.groupLabel).filter(Boolean))).map(g => <option key={g} value={g}>{g}</option>)}</select></div>
             <div><Label htmlFor="product-category-filter">상품 분류</Label><select id="product-category-filter" className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 text-sm" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="all">전체 분류</option>{categoryOptions.filter(c => groupFilter === "all" || c.groupLabel === groupFilter).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}</select></div>
             <div><Label htmlFor="product-sale-filter">판매 상태</Label><select id="product-sale-filter" className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 text-sm" value={saleFilter} onChange={e => setSaleFilter(e.target.value)}><option value="all">전체 상태</option><option value="1">판매중</option><option value="0">품절</option></select></div>
+            <div><Label htmlFor="product-sort">정렬</Label><select id="product-sort" value={sort} onChange={e => setSort(e.target.value)}>
+              <option value="order">노출 순서</option><option value="name">상품명순</option><option value="price">낮은 가격순</option>
+            </select></div>
           </div>
-          <div className="flex gap-2" aria-label="상품 표시 상태">
+          <div role="group" className="management-tabs" aria-label="상품 표시 상태">
             <Button variant={!showHidden ? "default" : "outline"} aria-pressed={!showHidden} onClick={() => setShowHidden(false)}>표시 중 {(products ?? []).filter(p => p.hidden !== 1).length}</Button>
             <Button variant={showHidden ? "default" : "outline"} aria-pressed={showHidden} onClick={() => setShowHidden(true)}>숨긴 상품 {(products ?? []).filter(p => p.hidden === 1).length}</Button>
           </div>
-          <p className="text-xs text-muted-foreground">숨긴 상품은 주문 목록과 오퍼리스트에서 제외됩니다. 과거 주문·정산 기록은 유지되며, 숨긴 상품에서 다시 표시할 수 있습니다.</p>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-            <p role="status" className="text-sm font-medium">검색 결과 {visibleProducts.length}개</p>
-            <div className="flex items-center gap-2"><Label htmlFor="product-sort">정렬</Label><select id="product-sort" className="h-9 rounded-md border bg-background px-2 text-sm" value={sort} onChange={e => setSort(e.target.value)}><option value="order">노출 순서</option><option value="name">상품명순</option><option value="price">낮은 가격순</option></select><Button variant="ghost" size="sm" onClick={resetFilters}>초기화</Button></div>
+          {showHidden && <p className="product-hint">숨긴 상품은 주문 목록과 오퍼리스트에서 제외됩니다. 과거 주문·정산 기록은 유지됩니다.</p>}
+          <div className="product-results">
+            <p role="status">{isLoading ? "상품 확인 중…" : isError ? "목록 확인 필요" : `검색 결과 ${visibleProducts.length}개`}</p>
+            <button type="button" onClick={resetFilters}>필터 초기화</button>
           </div>
-        </Card>
+        </section>
         {isError ? <Card className="p-8 text-center"><p>상품을 불러오지 못했습니다.</p><Button className="mt-3" variant="outline" onClick={() => refetch()}>다시 시도</Button></Card> : isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-none" />)}
           </div>
         ) : (
-          <Card className="overflow-hidden">
+          <section className="product-rows" aria-label="상품 목록">
             <div className="divide-y">
               {!visibleProducts.length && <p className="p-6 text-center text-sm text-muted-foreground">검색 조건에 맞는 상품이 없습니다. 검색어나 분류를 변경해 주세요.</p>}
               {visibleProducts.map((p) => (
-                <div key={p.id} className="grid gap-4 p-4 hover:bg-muted/30 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center" data-testid={`row-product-${p.id}`}>
+                <div key={p.id} className="product-entry" data-testid={`row-product-${p.id}`}>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-foreground">{p.name}</span>
-                      <Badge variant="secondary" className="text-[11px]">{categoryLabel(p.category)}</Badge>
+                      <span className="product-category">{categoryLabel(p.category)}</span>
                     </div>
-                    <div className="mt-0.5 truncate text-xs text-muted-foreground">{p.origin}</div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-foreground">
+                    <div className="product-origin">{p.origin}</div>
+                    <div className="product-prices">
                       <span className="font-semibold tabular">판매 {won(p.price)}</span>
                       {(p as any).costPrice > 0 && (
                         <span className="tabular text-muted-foreground">매입 {won((p as any).costPrice)}</span>
@@ -337,9 +345,9 @@ export default function AdminProducts() {
                     </div>
 
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className={`text-xs font-medium ${p.available ? "text-foreground" : "text-muted-foreground"}`}>
+                  <div className="product-actions">
+                  <div className="product-availability" data-attention={p.available !== 1}>
+                      <span>
                         {p.available ? "판매중" : "품절"}
                       </span>
                       <Switch
@@ -356,20 +364,20 @@ export default function AdminProducts() {
                     <Button variant="outline" size="sm" onClick={() => openEdit(p)} aria-label={`${p.name} 수정`} data-testid={`button-edit-${p.id}`}>
                       <Pencil className="mr-1.5 h-4 w-4" />수정
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={() => setDeleteTarget(p)} aria-label="삭제" data-testid={`button-delete-${p.id}`}>
+                    <Button variant="ghost" size="icon" onClick={() => setDeleteTarget(p)} aria-label={`${p.name} 삭제`} data-testid={`button-delete-${p.id}`}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
                 </div>
               ))}
             </div>
-          </Card>
+          </section>
         )}
       </div>
 
       {/* 추가/수정 다이얼로그 */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="flex max-h-[90dvh] max-w-3xl flex-col overflow-hidden">
+        <DialogContent className="product-editor flex max-h-[90dvh] max-w-3xl flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>{editing ? "상품 수정" : "상품 추가"}</DialogTitle>
           </DialogHeader>

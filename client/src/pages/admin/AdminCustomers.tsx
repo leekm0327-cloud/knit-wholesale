@@ -1,4 +1,5 @@
 import "./customer-prices.css";
+import "./admin-management.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useEffect, useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -21,14 +22,14 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import type { PublicCustomer, Order, OrderItem, CustomerBalance, Product, CustomerPrice } from "@shared/schema";
-import { Building2, FileText, Wallet, Tag, ChevronDown, ChevronUp, Plus, Loader2, Pencil, Mail, Trash2, ArrowUpDown, MessagesSquare, Link2 as LinkIcon, KeyRound } from "lucide-react";
+import { Building2, FileText, Wallet, Tag, ChevronDown, ChevronUp, Plus, Loader2, Pencil, Mail, Trash2, ArrowDown, ArrowUp, ArrowUpDown, MessagesSquare, Link2 as LinkIcon, KeyRound } from "lucide-react";
 
 type SortKey = "businessName" | "balance" | "createdAt";
 type SortDir = "asc" | "desc";
 
 export default function AdminCustomers() {
   const [, navigate] = useLocation();
-  const { data: customers, isLoading } = useQuery<PublicCustomer[]>({ queryKey: ["/api/admin/customers"] });
+  const { data: customers, isLoading, isError, refetch } = useQuery<PublicCustomer[]>({ queryKey: ["/api/admin/customers"] });
   const { data: balanceData } = useQuery<{ balances: CustomerBalance[] }>({ queryKey: ["/api/admin/balances"] });
   const balanceMap = new Map((balanceData?.balances ?? []).map((b) => [b.customerId, b.balance]));
   const [detailId, setDetailId] = useState<number | null>(null);
@@ -108,17 +109,18 @@ export default function AdminCustomers() {
   const SortBtn = ({ k, children }: { k: SortKey; children: React.ReactNode }) => (
     <button
       onClick={() => toggleSort(k)}
-      className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground hover:text-foreground"
+      className="customer-sort"
+      data-active={sortKey === k}
     >
       {children}
-      <ArrowUpDown className={`h-3 w-3 ${sortKey === k ? "text-foreground" : ""}`} />
+      {sortKey !== k ? <ArrowUpDown size={13} /> : sortDir === "asc" ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
     </button>
   );
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <div className="account-directory erp-page">
+        <div className="management-heading">
           <div>
             <div className="eyebrow">Customers</div>
             <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">거래처 관리</h1>
@@ -131,7 +133,7 @@ export default function AdminCustomers() {
 
         {mail && (!mail.configured || mail.from.endsWith("@resend.dev")) && (
           <div
-            className="mb-5 rounded-md border border-amber-300 bg-amber-50 p-3 text-[12px] leading-relaxed text-amber-900"
+            className="account-mail-notice"
             data-testid="banner-mail-warning"
           >
             <b className="font-semibold">비밀번호 재설정 메일이 거래처에게 배달되지 않는 상태입니다.</b>
@@ -147,18 +149,14 @@ export default function AdminCustomers() {
 
         {/* B-3: 샘플 승인 대기 목록 (사업자 미검증 거래처) */}
         {pendingApproval.length > 0 && (
-          <Card className="mb-5 border-amber-300 bg-amber-50/60 p-4">
-            <div className="mb-3 flex items-center gap-2">
-              <span className="inline-flex items-center rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-white">
-                샘플 승인 대기 {pendingApproval.length}건
-              </span>
-              <span className="text-xs text-amber-700">사업자등록번호 자동검증에 실패한 거래처입니다. 확인 후 수동 승인하세요.</span>
-            </div>
-            <div className="space-y-2">
+          <details className="account-pending" open={pendingApproval.length <= 3 && !search.trim()}>
+            <summary>샘플 승인 대기 <strong>{pendingApproval.length}건</strong></summary>
+            <p>사업자등록번호 자동 검증에 실패했습니다. 사업자 정보를 확인한 후 승인하세요.</p>
+            <div>
               {pendingApproval.map((c) => (
                 <div
                   key={c.id}
-                  className="flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-background px-3 py-2"
+                  className="account-pending-row"
                   data-testid={`row-pending-${c.id}`}
                 >
                   <div className="min-w-0">
@@ -169,7 +167,7 @@ export default function AdminCustomers() {
                       {c.businessName}
                     </button>
                     <div className="text-xs text-muted-foreground">
-                      {c.managerName} · {c.phone} · 사업자 {c.bizRegNo || "미입력"}
+                      {c.managerName} · {c.phone} · <span>사업자 {c.bizRegNo || "미입력"}</span>
                     </div>
                   </div>
                   <Button
@@ -184,21 +182,41 @@ export default function AdminCustomers() {
                 </div>
               ))}
             </div>
-          </Card>
+          </details>
         )}
 
-        {/* 검색창 */}
-        <div className="mb-4">
+        <div className="account-toolbar">
           <Input
-            placeholder="상호명 검색…"
+            type="search"
+            aria-label="거래처 상호명 검색"
+            placeholder="상호명 검색"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="max-w-xs"
             data-testid="input-customer-search"
           />
+          <select
+            id="customer-mobile-sort"
+            aria-label="거래처 정렬"
+            value={`${sortKey}-${sortDir}`}
+            onChange={(e) => {
+              const [key, direction] = e.target.value.split("-") as [SortKey, SortDir];
+              setSortKey(key);
+              setSortDir(direction);
+            }}
+          >
+            <option value="createdAt-desc">최근 가입순</option>
+            <option value="createdAt-asc">먼저 가입순</option>
+            <option value="businessName-asc">상호명순</option>
+            <option value="businessName-desc">상호명 역순</option>
+            <option value="balance-desc">미수금 높은순</option>
+            <option value="balance-asc">미수금 낮은순</option>
+          </select>
+          {!isLoading && !isError && <p role="status">{search.trim() ? "검색 결과" : "전체 거래처"} <strong>{filtered.length}곳</strong></p>}
         </div>
 
-        {isLoading ? (
+        {isError ? (
+          <div role="alert">거래처를 불러오지 못했습니다. <Button variant="outline" onClick={() => refetch()}>다시 시도</Button></div>
+        ) : isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-none" />)}
           </div>
@@ -213,18 +231,18 @@ export default function AdminCustomers() {
           <>
             {/* === 데스크탑 테이블 (lg 이상) === */}
             <div className="hidden lg:block">
-              <table className="w-full border-collapse text-sm">
+              <table className="customer-table" aria-label="거래처 목록">
                 <thead>
-                  <tr className="border-y border-border bg-muted/30">
-                    <th className="px-4 py-3 text-left">
+                  <tr>
+                    <th aria-sort={sortKey === "businessName" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
                       <SortBtn k="businessName">상호명</SortBtn>
                     </th>
-                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">대표자 / 연락처</th>
+                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">담당자 / 연락처</th>
                     <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">기본배송지</th>
-                    <th className="px-4 py-3 text-right">
+                    <th aria-sort={sortKey === "balance" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
                       <SortBtn k="balance">미수금</SortBtn>
                     </th>
-                    <th className="px-4 py-3 text-left">
+                    <th aria-sort={sortKey === "createdAt" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
                       <SortBtn k="createdAt">가입일</SortBtn>
                     </th>
                     <th className="px-4 py-3 text-center text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">관리</th>
@@ -249,7 +267,7 @@ export default function AdminCustomers() {
                               {c.businessName}
                             </button>
                             {(c as any).isStore ? (
-                              <span className="rounded-full bg-[#f2f1e9] px-2 py-0.5 text-[10px] font-semibold text-[#6b6a45]">매장</span>
+                              <span className="account-internal">매장</span>
                             ) : null}
                             <ApprovalBadge verified={c.bizVerified === 1} />
                           </div>
@@ -306,34 +324,34 @@ export default function AdminCustomers() {
             </div>
 
             {/* === 모바일 카드 (lg 미만) === */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:hidden">
+            <div className="account-mobile lg:hidden">
               {filtered.map((c) => {
                 const balance = balanceMap.get(c.id) ?? 0;
                 return (
                   <Card
                     key={c.id}
-                    className="cursor-pointer p-5 hover-elevate"
+                    className="account-row"
                     onClick={() => navigate(`/admin/customers/${c.id}/overview`)}
                     data-testid={`card-customer-${c.id}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-foreground">{c.businessName}</span>
+                    <div className="account-identity">
+                      <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/admin/customers/${c.id}/overview`); }}>
+                        {c.businessName}
+                      </button>
+                      {(c as any).isStore ? <span className="account-internal">매장</span> : null}
                       <ApprovalBadge verified={c.bizVerified === 1} />
                     </div>
-                    <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-                      <div>담당자 {c.managerName} · {c.phone}</div>
-                      <div className="truncate">{c.email}</div>
-                      <div className="truncate">{c.defaultAddress || "배송지 미등록"}</div>
+                    <div className="account-contact">
+                      <p>{c.managerName} · {c.phone}</p>
+                      <p>{c.email}</p>
+                      <p>{c.defaultAddress || "배송지 미등록"}</p>
                     </div>
-                    <div className="mt-3 flex items-center justify-between border-t pt-2.5">
-                      <span className="text-[11px] text-muted-foreground">미수금</span>
-                      <span className={`font-display tabular text-sm font-semibold ${balance > 0 ? "text-destructive" : "text-foreground"}`}>
-                        {balanceMap.has(c.id) ? won(balance) : "—"}
-                      </span>
+                    <div className="account-amount">
+                      <span>가입일 {fmtDate(c.createdAt)}</span>
+                      <span>미수금 <strong data-attention={balance > 0}>{balanceMap.has(c.id) ? won(balance) : "—"}</strong></span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between">
-                      <span className="text-[11px] text-muted-foreground">가입일 {fmtDate(c.createdAt)}</span>
-                      <div className="flex items-center gap-2">
+                    <div>
+                      <div className="account-actions">
                         <button
                           onClick={(e) => { e.stopPropagation(); setEditCustomer(c); }}
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground hover:underline"
@@ -347,6 +365,12 @@ export default function AdminCustomers() {
                           data-testid={`button-ledger-mobile-${c.id}`}
                         >
                           <Wallet className="h-3 w-3" /> 원장
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); navigate(`/admin/chat/${c.id}`); }}
+                          data-testid={`button-chat-mobile-${c.id}`}
+                        >
+                          <MessagesSquare size={14} /> 채팅
                         </button>
                         <button
                           onClick={(e) => { e.stopPropagation(); setDeleteId(c.id); }}
@@ -446,7 +470,7 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+      <DialogContent className="account-editor max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>거래처 등록</DialogTitle>
         </DialogHeader>
@@ -568,7 +592,7 @@ function EditCustomerDialog({ customer, onClose }: { customer: PublicCustomer | 
 
   return (
     <Dialog open={customer != null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+      <DialogContent className="account-editor max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>거래처 정보 수정</DialogTitle>
         </DialogHeader>
@@ -872,15 +896,7 @@ function ResetPasswordButton({ customer }: { customer: PublicCustomer | null }) 
 
 // B-3: 사업자 승인 상태 배지
 function ApprovalBadge({ verified }: { verified: boolean }) {
-  return verified ? (
-    <span className="inline-flex items-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-      승인
-    </span>
-  ) : (
-    <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
-      승인대기
-    </span>
-  );
+  return <span className="account-approval" data-attention={!verified}>{verified ? "승인" : "승인 대기"}</span>;
 }
 
 function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
@@ -903,7 +919,7 @@ function CustomerDetail({ id, onClose, onOpenOrder }: { id: number | null; onClo
 
   return (
     <Dialog open={id != null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+      <DialogContent className="account-editor max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{data?.customer.businessName ?? "거래처 상세"}</DialogTitle>
         </DialogHeader>

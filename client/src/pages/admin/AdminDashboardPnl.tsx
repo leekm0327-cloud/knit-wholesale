@@ -2,14 +2,14 @@ import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
-import { Card } from "@/components/ui/card";
+import "./admin-management.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
-import { won, wonNum } from "@/lib/format";
+import { won } from "@/lib/format";
 import type { DashboardSummary, DashboardGranularity, Sector } from "@shared/schema";
 import { SECTORS, SECTOR_LABEL } from "@shared/schema";
 import {
@@ -19,10 +19,7 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
-  PieChart,
-  Pie,
   Cell,
 } from "recharts";
 
@@ -33,14 +30,13 @@ const GRANULARITY: { key: DashboardGranularity; label: string }[] = [
   { key: "year", label: "연" },
 ];
 
-// 흑백 톤 팔레트 (사이트 톤 유지)
-const PIE_COLORS = ["hsl(0 0% 13%)", "hsl(0 0% 40%)", "hsl(0 0% 62%)", "hsl(0 0% 78%)", "hsl(0 0% 88%)"];
+const axisFormat = new Intl.NumberFormat("ko-KR", { notation: "compact", maximumFractionDigits: 1 });
 
 function ymd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-// 부문 필터 탭 (전체 + 5개 부문)
+// 부문 필터 탭
 const SECTOR_TABS: { key: "all" | Sector; label: string }[] = [
   { key: "all", label: "전체" },
   ...SECTORS.map((s) => ({ key: s, label: SECTOR_LABEL[s] })),
@@ -59,17 +55,92 @@ function defaultRange(g: DashboardGranularity): { from: string; to: string } {
 }
 
 function Kpi({ label, value, tone }: { label: string; value: number; tone?: "pos" | "neg" }) {
+  return <div data-tone={tone}><dt>{label}</dt><dd>{won(value)}</dd></div>;
+}
+
+type Part = { name: string; value: number };
+
+function Breakdown({ title, parts }: { title: string; parts: Part[] }) {
+  // Same positive entries as the previous chart. They can differ from totals after adjustments.
+  const sum = parts.reduce((total, part) => total + part.value, 0);
   return (
-    <Card className="p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p
-        className={`font-display mt-1 text-lg font-semibold tabular ${
-          tone === "neg" ? "text-destructive" : "text-foreground"
-        }`}
-      >
-        {won(value)}
-      </p>
-    </Card>
+    <section>
+      <h2>{title}</h2>
+      {!sum ? <p className="erp-empty">데이터가 없습니다.</p> : (
+        <ul>
+          {parts.map(({ name, value }) => {
+            const pct = 100 * value / sum;
+            return (
+              <li key={name}>
+                <span>{name}</span>
+                <strong>{won(value)}</strong>
+                <span>{pct < 0.1 ? "<0.1" : pct.toFixed(1)}%</span>
+                <div aria-hidden="true"><div style={{ width: `${pct}%` }} /></div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+type Comparison = { label: string; income: number; expense: number; net: number; sector?: Sector };
+
+function AmountTable({ rows, bySector = false }: { rows: Comparison[]; bySector?: boolean }) {
+  const incomeLabel = bySector ? "매출" : "수입";
+  return (
+    <table className="pnl-values" role="table" aria-label={bySector ? "부문별 손익" : "기간별 손익"}>
+      <thead role="rowgroup"><tr role="row">
+        {[bySector ? "부문" : "기간", incomeLabel, "지출", "순이익"].map(label =>
+          <th key={label} role="columnheader" scope="col">{label}</th>
+        )}
+      </tr></thead>
+      <tbody role="rowgroup">
+        {rows.map(row => (
+          <tr key={row.sector ?? row.label} role="row" data-testid={row.sector ? `row-sector-${row.sector}` : undefined}>
+            <th scope="row" role="rowheader">{row.label}</th>
+            <td role="cell"><span aria-hidden="true">{incomeLabel}</span>{won(row.income)}</td>
+            <td role="cell"><span aria-hidden="true">지출</span>{won(row.expense)}</td>
+            <td role="cell" data-attention={row.net < 0}><span aria-hidden="true">순이익</span>{won(row.net)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function ComparisonChart({ rows, bySector = false }: { rows: Comparison[]; bySector?: boolean }) {
+  const axis = { tick: { fontSize: 12 }, tickLine: false, axisLine: false };
+  return (
+    <div className="pnl-chart">
+      <ul aria-label="범례">
+        <li>{bySector ? "매출" : "수입"}</li><li>지출</li>
+        {bySector && <><li>이익</li>{rows.some(row => row.net < 0) && <li>손실</li>}</>}
+      </ul>
+      <ResponsiveContainer width="100%" height={bySector ? rows.length * 72 + 40 : 224}>
+        <BarChart data={rows} layout={bySector ? "vertical" : "horizontal"} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+          <CartesianGrid stroke="var(--knit-rule)" vertical={bySector} horizontal={!bySector} />
+          {bySector ? (
+            <XAxis {...axis} type="number" tickFormatter={value => axisFormat.format(value)} minTickGap={10} />
+          ) : (
+            <XAxis {...axis} dataKey="label" minTickGap={14} interval="preserveStartEnd"
+              tickFormatter={(value: string) => value.replace(/^\d{2}(\d{2})-/, "$1.").replace("-", ".")} />
+          )}
+          {bySector ? (
+            <YAxis {...axis} type="category" dataKey="label" width={60} interval={0} />
+          ) : (
+            <YAxis {...axis} type="number" tickFormatter={value => axisFormat.format(value)} width={60} />
+          )}
+          <Tooltip formatter={(value: number) => won(value)} cursor={{fill: "#f6f6f6"}} />
+          <Bar dataKey="income" name={bySector ? "매출" : "수입"} fill="#212121" maxBarSize={42} isAnimationActive={false} />
+          <Bar dataKey="expense" name="지출" fill="#ababab" maxBarSize={42} isAnimationActive={false} />
+          {bySector && <Bar dataKey="net" name="순이익" fill="var(--knit-action)" maxBarSize={42} isAnimationActive={false}>
+            {rows.map(row => <Cell key={row.label} fill={row.net < 0 ? "var(--knit-alert)" : "var(--knit-action)"} />)}
+          </Bar>}
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
@@ -83,7 +154,7 @@ export default function AdminDashboardPnl() {
   const [from, setFrom] = useState(init.from);
   const [to, setTo] = useState(init.to);
 
-  const { data, isLoading } = useQuery<DashboardSummary>({
+  const { data, isLoading, isError, refetch } = useQuery<DashboardSummary>({
     queryKey: ["/api/admin/dashboard/summary", { from, to, granularity, sector }],
     queryFn: async () => {
       const res = await apiRequest(
@@ -123,28 +194,26 @@ export default function AdminDashboardPnl() {
     ? data.expenseByCategory.filter((p) => p.amount > 0).map((p) => ({ name: p.category, value: p.amount }))
     : [];
 
-  // D: 부문별 손익 비교용 (매출/지출/순이익 중 하나라도 0이 아닌 부문만)
-  const sectorChart = data
-    ? (data.sectorBreakdown ?? [])
-        .filter((b) => b.income !== 0 || b.expense !== 0 || b.net !== 0)
-        .map((b) => ({ label: SECTOR_LABEL[b.sector], income: b.income, expense: b.expense, net: b.net }))
-    : [];
+  const periods = (data?.buckets ?? []).map(b => ({ ...b, label: b.key }));
+  const sectors = (data?.sectorBreakdown ?? []).map(b => ({ ...b, label: SECTOR_LABEL[b.sector] }));
+  const sectorChart = sectors.filter(b => b.income !== 0 || b.expense !== 0 || b.net !== 0);
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page management-pnl">
         <div className="eyebrow">Management</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">경영 대시보드</h1>
         <AdminFold id="AdminDashboardPnl.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">기간별 수입·지출·손익을 한눈에 봅니다.</p></AdminFold>
 
         {/* 기간 컨트롤 */}
-        <Card className="mb-6 p-4">
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="flex gap-1">
+        <section aria-label="조회 조건" className="pnl-controls">
+          <div className="pnl-period">
+            <div className="management-tabs" role="group" aria-label="집계 단위">
               {GRANULARITY.map((g) => (
                 <Button
                   key={g.key}
-                  variant={granularity === g.key ? "default" : "outline"}
+                  variant="ghost"
+                  aria-pressed={granularity === g.key}
                   size="sm"
                   onClick={() => pickGranularity(g.key)}
                   data-testid={`button-granularity-${g.key}`}
@@ -154,20 +223,21 @@ export default function AdminDashboardPnl() {
               ))}
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">시작일</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" data-testid="input-from" />
+              <Label htmlFor="pnl-from">시작일</Label>
+              <Input id="pnl-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" data-testid="input-from" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">종료일</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" data-testid="input-to" />
+              <Label htmlFor="pnl-to">종료일</Label>
+              <Input id="pnl-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" data-testid="input-to" />
             </div>
           </div>
           {/* D: 부문별 필터 */}
-          <div className="mt-4 flex flex-wrap gap-1 border-t pt-4">
+          <div className="management-tabs" role="group" aria-label="부문별 필터">
             {SECTOR_TABS.map((s) => (
               <Button
                 key={s.key}
-                variant={sector === s.key ? "default" : "outline"}
+                variant="ghost"
+                aria-pressed={sector === s.key}
                 size="sm"
                 onClick={() => setSector(s.key)}
                 data-testid={`button-sector-${s.key}`}
@@ -176,9 +246,11 @@ export default function AdminDashboardPnl() {
               </Button>
             ))}
           </div>
-        </Card>
+        </section>
 
-        {isLoading || !data ? (
+        {isError ? (
+          <p role="alert">손익 자료를 불러오지 못했습니다. <Button variant="outline" onClick={() => refetch()}>다시 시도</Button></p>
+        ) : isLoading || !data ? (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -189,124 +261,42 @@ export default function AdminDashboardPnl() {
           </div>
         ) : (
           <>
-            {/* KPI */}
-            <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <dl className="pnl-totals" aria-label="기간 합계">
               <Kpi label="총 수입" value={data.totalIncome} />
               <Kpi label="총 지출" value={data.totalExpense} />
               <Kpi label="손익" value={data.netProfit} tone={data.netProfit < 0 ? "neg" : "pos"} />
-            </div>
-
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            </dl>
+            <dl className="pnl-details" aria-label="수입과 지출 내역">
               <Kpi label="도매매출" value={data.wholesaleSales} />
               <Kpi label="매장매출" value={data.storeSales} />
               <Kpi label="공장 매입(발주)" value={data.purchaseTotal} />
               <Kpi label="기타지출(고정비 포함)" value={data.otherExpense} />
+            </dl>
+
+            <section className="pnl-report">
+              <h2>기간별 추이</h2>
+              {!periods.length ? <p className="erp-empty">데이터가 없습니다.</p> : <>
+                <ComparisonChart rows={periods} />
+                <details>
+                  <summary>기간별 금액 보기</summary>
+                  <AmountTable rows={periods} />
+                </details>
+              </>}
+            </section>
+            <div className="pnl-breakdowns">
+              <Breakdown title="수입 비중" parts={incomeParts} />
+              <Breakdown title="지출 비중" parts={expenseParts} />
+              <p>비중은 각 목록에서 금액이 0원보다 큰 항목의 합계를 기준으로 계산합니다.</p>
             </div>
 
-            {/* 비중 PieChart */}
-            <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <Card className="p-5">
-                <h2 className="mb-4 text-sm font-semibold text-foreground">수입 비중</h2>
-                {incomeParts.length === 0 ? (
-                  <p className="py-16 text-center text-sm text-muted-foreground">데이터가 없습니다.</p>
-                ) : (
-                  <ResponsiveContainer width="100%" height={260}>
-                    <PieChart>
-                      <Pie data={incomeParts} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label>
-                        {incomeParts.map((_, i) => (
-                          <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(v: number) => won(v)} />
-                      <Legend />
-                    </PieChart>
-                  </ResponsiveContainer>
-                )}
-              </Card>
-              <Card className="p-5">
-                <h2 className="mb-4 text-sm font-semibold text-foreground">지출 비중</h2>
-                {expenseParts.length === 0 ? (
-                  <p className="py-16 text-center text-sm text-muted-foreground">데이터가 없습니다.</p>
-                ) : (
-                  <ResponsiveContainer width="100%" height={260}>
-                    <PieChart>
-                      <Pie data={expenseParts} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label>
-                        {expenseParts.map((_, i) => (
-                          <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(v: number) => won(v)} />
-                      <Legend />
-                    </PieChart>
-                  </ResponsiveContainer>
-                )}
-              </Card>
-            </div>
-
-            {/* 추이 BarChart */}
-            <Card className="p-5">
-              <h2 className="mb-4 text-sm font-semibold text-foreground">기간별 추이</h2>
-              {data.buckets.length === 0 ? (
-                <p className="py-16 text-center text-sm text-muted-foreground">데이터가 없습니다.</p>
-              ) : (
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={data.buckets}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="key" tick={{ fontSize: 11 }} />
-                    <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => wonNum(v)} width={70} />
-                    <Tooltip formatter={(v: number) => won(v)} />
-                    <Legend />
-                    <Bar dataKey="income" name="수입" fill="hsl(0 0% 30%)" />
-                    <Bar dataKey="expense" name="지출" fill="hsl(0 0% 70%)" />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </Card>
-
-            {/* D: 부문별 손익 비교 (필터와 무관하게 전체 부문 표시) */}
-            <Card className="mt-6 p-5">
-              <h2 className="mb-4 text-sm font-semibold text-foreground">부문별 손익 비교</h2>
-              {sectorChart.length === 0 ? (
-                <p className="py-16 text-center text-sm text-muted-foreground">데이터가 없습니다.</p>
-              ) : (
-                <>
-                  <ResponsiveContainer width="100%" height={300}>
-                    <BarChart data={sectorChart}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => wonNum(v)} width={70} />
-                      <Tooltip formatter={(v: number) => won(v)} />
-                      <Legend />
-                      <Bar dataKey="income" name="매출" fill="hsl(0 0% 30%)" />
-                      <Bar dataKey="expense" name="지출" fill="hsl(0 0% 70%)" />
-                      <Bar dataKey="net" name="순이익" fill="hsl(0 0% 50%)" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                  <div className="mt-4 overflow-x-auto">
-                    <table className="w-full min-w-[480px] text-sm">
-                      <thead className="bg-muted/40 text-xs text-muted-foreground">
-                        <tr>
-                          <th className="px-4 py-2 text-left font-medium">부문</th>
-                          <th className="px-4 py-2 text-right font-medium">매출</th>
-                          <th className="px-4 py-2 text-right font-medium">지출</th>
-                          <th className="px-4 py-2 text-right font-medium">순이익</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {(data.sectorBreakdown ?? []).map((b) => (
-                          <tr key={b.sector} data-testid={`row-sector-${b.sector}`}>
-                            <td className="px-4 py-2 text-xs text-foreground">{SECTOR_LABEL[b.sector]}</td>
-                            <td className="px-4 py-2 text-right tabular">{won(b.income)}</td>
-                            <td className="px-4 py-2 text-right tabular">{won(b.expense)}</td>
-                            <td className={`px-4 py-2 text-right tabular font-semibold ${b.net < 0 ? "text-destructive" : "text-foreground"}`}>{won(b.net)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </Card>
+            <section className="pnl-report">
+              <h2>부문별 손익 비교</h2>
+              <p>선택한 기간의 전체 부문을 비교합니다.</p>
+              {!sectorChart.length ? <p className="erp-empty">데이터가 없습니다.</p> : <>
+                <ComparisonChart rows={sectorChart} bySector />
+                <AmountTable rows={sectors} bySector />
+              </>}
+            </section>
           </>
         )}
       </div>

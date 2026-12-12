@@ -1,4 +1,5 @@
 import TodayTasks from './TodayTasks';
+import { BeanStockList, type BeanStock } from './AdminBeanStock';
 import { Plus } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'wouter';
@@ -13,7 +14,7 @@ import type { Order } from '@shared/schema';
 import { adminOrderState, emptyOrderView, kstOrderDate, orderItems, orderShop, orderViewHref } from '@/lib/admin-order-view';
 import './admin-order-ux.css';
 
-type Operations = {today:string;team:{id:number;staffId:number;name:string;startTime:string;endTime:string;position:string}[];stock:{productId:number;name:string;grams:number|null;minimumGrams:number|null;updatedAt:number|null;updatedBy:string}[];supply:{id:number;vendor:string;body:string;orderDate:string;status:string;expectedDate:string}[]};
+type Operations = {today:string;team:{id:number;staffId:number;name:string;startTime:string;endTime:string;position:string}[];stock:BeanStock[];supply:{id:number;vendor:string;body:string;orderDate:string;status:string;expectedDate:string}[]};
 const statusName:Record<string,string>={needed:'발주 필요',ordered:'입고 대기',partial:'일부 입고',refund_pending:'환불 대기'};
 
 function QueryState({query,children}:{query:{isError:boolean;isPending:boolean;refetch:()=>unknown};children:React.ReactNode}){return query.isError?<div className="erp-error" role="alert">데이터를 불러오지 못했습니다.<button onClick={()=>query.refetch()}>다시 시도</button></div>:query.isPending?<p className="erp-empty">불러오는 중…</p>:<>{children}</>;}
@@ -60,7 +61,7 @@ export default function OperationsHome(){
  <section id="operations-supply" tabIndex={-1}><Panel title="직원 발주 진행 현황" href="/admin/staff/supply"><QueryState query={ops}>{data?.supply.length?data.supply.map(s=><div className="erp-task" key={s.id}><div><strong>{s.vendor||'구매처 미입력'} · {s.body}</strong><p>{s.orderDate} 기록{s.expectedDate?` · 입고 예정 ${s.expectedDate}`:''}</p></div><span className="erp-pill">{statusName[s.status]||s.status}</span></div>):<p className="erp-empty">진행 중인 발주가 없습니다.</p>}</QueryState></Panel></section>
  <Link className="erp-text-link" href="/admin/order-summary">도매 매출 · 거래처별 주문 요약 보기 →</Link>
  </div><aside className="erp-right">
- <Panel title="원두 재고"><QueryState query={ops}>{data?.stock.length?data.stock.map(s=><div className="erp-stock" key={s.productId}><div><strong>{s.name}</strong><p>{s.updatedAt?`${fmtDate(s.updatedAt)} · ${s.updatedBy}`:'아직 입력하지 않음'}</p>{s.grams!==null&&s.minimumGrams!==null&&s.grams<=s.minimumGrams&&<span className="erp-pill warning">기준 재고 이하</span>}</div><strong>{s.grams===null?'미입력':`${s.grams/1000} kg`}</strong></div>):<p className="erp-empty">직원 화면에서 관리할 원두를 추가하면 표시됩니다.</p>}</QueryState></Panel>
+ <Panel title="원두 재고"><QueryState query={ops}><BeanStockList stock={data?.stock ?? []} /></QueryState></Panel>
  <Panel title="오늘 함께 일하는 사람" href="/admin/staff/schedule">
   <QueryState query={ops}>{team.length ? team.map(t=>(
    <div className="erp-worker" key={t.id}>
