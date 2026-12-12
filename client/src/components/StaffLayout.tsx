@@ -1,5 +1,6 @@
 import "./staff-editorial.css";
-import { useEffect, useState } from "react";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -20,7 +21,8 @@ import {
   MoreHorizontal,
   ListChecks,
   LogOut,
-  X,
+  ClipboardList,
+  ChartNoAxesCombined,
 } from "lucide-react";
 
 export function useStaff() {
@@ -44,19 +46,25 @@ const TABS = [
   { href: "/staff/dessert", label: "생산", icon: CakeSlice },
 ];
 
-const MORE = [
-  { href: "/staff/operations-calendar", label: "운영 캘린더", desc: "근무 · 행사 · 단체주문", icon: CalendarDays },
-  { href: "/staff/manuals", label: "레시피 · 매뉴얼", desc: "레시피와 업무 방법 검색", icon: ListChecks },
-  { href: "/staff/store-performance", label: "매장 성과", desc: "공유된 판매 현황", icon: ListChecks },
+type MenuItem = { href: string; label: string; desc: string; icon: typeof CalendarDays; flag?: string };
+const WORK: MenuItem[] = [
+  { href: "/staff/operations-calendar", label: "운영 캘린더", desc: "행사 · 단체주문", icon: CalendarDays },
+  { href: "/staff/manuals", label: "레시피 · 매뉴얼", desc: "업무 방법 검색", icon: ListChecks },
+  { href: "/staff/store-performance", label: "매장 성과", desc: "공유된 판매 현황", icon: ChartNoAxesCombined },
+  { href: "/staff/dessert", label: "준비 작업", desc: "오늘 할 일", icon: ClipboardList, flag: "knit.staffPrep" },
+  { href: "/staff/supply", label: "발주 · 재고", desc: "입고 확인 · 원두 재고", icon: ShoppingCart },
+];
+const PERSONAL: MenuItem[] = [
   { href: "/staff/schedule", label: "스케줄", desc: "근무표 · 내 근무", icon: CalendarDays },
-  { href: "/staff/dessert", label: "준비 작업", desc: "오늘 해야 할 준비", icon: ListChecks, flag: "knit.staffPrep" },
-  { href: "/staff/supply", label: "발주 · 재고", desc: "발주·입고 확인과 원두 재고", icon: ShoppingCart },
   { href: "/staff/notices", label: "공지사항", desc: "대표님 공지", icon: Megaphone },
   { href: "/staff/leave", label: "연차", desc: "잔여 · 신청", icon: CalendarOff },
   { href: "/staff/me", label: "내 정보", desc: "연락처 · 비밀번호", icon: User },
 ];
 
-const MORE_PATHS = new Set(MORE.filter((m) => !TABS.some((t) => t.href === m.href)).map((m) => m.href));
+const GROUPS = [
+  { title: "매장 운영", items: WORK },
+  { title: "근무와 내 정보", items: PERSONAL },
+];
 
 export function StaffLayout({
   children,
@@ -73,6 +81,11 @@ export function StaffLayout({
   const { data: staff, isLoading, isError, refetch } = useStaff();
   const [location, navigate] = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
+  const menuTitle = useRef<HTMLHeadingElement>(null);
+  const prepRequested = useRef(false);
+  const current = (href: string) => location === href || location.startsWith(href + "/");
+  const moreActive = GROUPS.some(group => group.items.some(m => !m.flag && current(m.href)));
+  useEffect(() => { setMoreOpen(false); }, [location]);
 
   useEffect(() => {
     if (!isLoading && !isError && !staff) {
@@ -117,99 +130,86 @@ export function StaffLayout({
         <main className="px-3.5 pb-4">{children}</main>
       </div>
 
-      {/* 더보기 시트 */}
-      {moreOpen && (
-        <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} data-testid="sheet-staff-more">
-          <div className="absolute inset-0" style={{ background: "rgba(0,0,0,.35)" }} />
-          <div
-            className="absolute inset-x-0 bottom-0 mx-auto max-w-xl px-3.5 pb-24"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="s-card p-2 max-h-[70vh] overflow-y-auto">
-              <div className="flex items-center justify-between px-3 pt-2 pb-1">
-                <span className="s-k">더보기</span>
-                <button onClick={() => setMoreOpen(false)} aria-label="닫기" className="grid min-h-11 min-w-11 place-items-center">
-                  <X className="h-4 w-4" strokeWidth={1.6} />
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent side="bottom" className="knit-menu staff-menu" aria-describedby={undefined}
+          data-testid="sheet-staff-more"
+          onOpenAutoFocus={e => { e.preventDefault(); menuTitle.current?.focus(); }}
+          onCloseAutoFocus={e => {
+            if (!prepRequested.current) return;
+            prepRequested.current = false;
+            const section = document.getElementById("staff-prep-section");
+            if (!section) return;
+            e.preventDefault();
+            section.tabIndex = -1;
+            section.focus({ preventScroll: true });
+            section.scrollIntoView({ block: "start" });
+          }}>
+          <SheetTitle tabIndex={-1} ref={menuTitle}>직원 메뉴</SheetTitle>
+          <nav aria-label="직원 더보기">
+            {GROUPS.map(group => (
+              <section key={group.title}>
+                <h3>{group.title}</h3>
+                <div className="knit-menu-list">
+                  {group.items.map(m => {
+                    const Icon = m.icon;
+                    const prep = m.flag;
+                    return (
+                      <button type="button" key={m.label} data-testid={`more-staff-${m.label}`}
+                        aria-current={!prep && current(m.href) ? "page" : undefined}
+                        onClick={() => {
+                          setMoreOpen(false);
+                          if (prep && current(m.href)) {
+                            prepRequested.current = true;
+                            return;
+                          }
+                          if (prep) { try { sessionStorage.setItem(prep, "1"); } catch {} }
+                          navigate(m.href);
+                        }}>
+                        <Icon size={17} aria-hidden="true" />
+                        <span>{m.label}<small>{m.desc}</small></span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+            <button type="button" className="knit-menu-logout" data-testid="more-staff-logout"
+              onClick={async () => {
+                if (!confirm("로그아웃 할까요?")) return;
+                try { await apiRequest("POST", "/api/staff/logout"); } catch { /* 세션이 이미 끊겨도 로그인으로 보낸다 */ }
+                queryClient.setQueryData(["/api/staff/me"], null);
+                queryClient.clear();
+                setMoreOpen(false);
+                navigate("/staff/login");
+              }}
+            ><LogOut size={16} aria-hidden="true" />로그아웃</button>
+          </nav>
+        </SheetContent>
+        <nav className="s-navwrap" aria-label="직원 메뉴">
+          <div className="s-nav knit-tabs">
+            {TABS.map((t) => {
+              const active = location === t.href || (t.href === "/staff" && location === "/staff/attendance");
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.href}
+                  onClick={() => { setMoreOpen(false); navigate(t.href); }}
+                  aria-current={active ? "page" : undefined}
+                  className={active ? "on" : ""}
+                  data-testid={`tab-staff-${t.label}`}
+                >
+                  <Icon size={18} aria-hidden="true" />
+                  {t.label}
                 </button>
-              </div>
-              {MORE.map((m) => {
-                const Icon = m.icon;
-                const active = location === m.href.split("?")[0];
-                return (
-                  <button
-                    key={m.label}
-                    onClick={() => {
-                      setMoreOpen(false);
-                      if ((m as any).flag) { try { sessionStorage.setItem((m as any).flag, "1"); } catch {} }
-                      navigate(m.href);
-                    }}
-                    className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left"
-                    aria-current={active ? "page" : undefined}
-                    data-testid={`more-staff-${m.label}`}
-                  >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--s-bg)" }}>
-                      <Icon className="h-4 w-4" strokeWidth={1.6} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-[14px] font-semibold">{m.label}</span>
-                      <span className="block text-[11.5px]" style={{ color: "var(--s-muted)" }}>{m.desc}</span>
-                    </span>
-                  </button>
-                );
-              })}
-              <button
-                onClick={async () => {
-                  if (!confirm("로그아웃 할까요?")) return;
-                  try { await apiRequest("POST", "/api/staff/logout"); } catch { /* 세션이 이미 끊겨도 로그인으로 보낸다 */ }
-                  queryClient.setQueryData(["/api/staff/me"], null);
-                  queryClient.clear();
-                  setMoreOpen(false);
-                  navigate("/staff/login");
-                }}
-                className="mt-1 flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left"
-                style={{ borderTop: "1px solid var(--s-hair)", borderRadius: 0 }}
-                data-testid="more-staff-logout"
-              >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--s-bg)" }}>
-                  <LogOut className="h-4 w-4" strokeWidth={1.6} />
-                </span>
-                <span className="text-[14px]" style={{ color: "var(--s-muted)" }}>로그아웃</span>
-              </button>
-            </div>
+              );
+            })}
+            <SheetTrigger data-active={moreOpen || moreActive} className={moreOpen || moreActive ? "on" : ""}
+              data-testid="tab-staff-more">
+              <MoreHorizontal size={18} aria-hidden="true" />더보기
+            </SheetTrigger>
           </div>
-        </div>
-      )}
-
-      {/* 하단 알약 내비 — 4개 + 더보기 */}
-      <nav className="s-navwrap" aria-label="직원 메뉴">
-        <div className="s-nav" style={{ gridTemplateColumns: `repeat(${TABS.length + 1}, 1fr)` }}>
-          {TABS.map((t) => {
-            const active = location === t.href;
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.href}
-                onClick={() => { setMoreOpen(false); navigate(t.href); }}
-                aria-current={active ? "page" : undefined}
-                className={active ? "on" : ""}
-                data-testid={`tab-staff-${t.label}`}
-              >
-                <Icon className="h-4 w-4" strokeWidth={active ? 2 : 1.6} />
-                {t.label}
-              </button>
-            );
-          })}
-          <button
-            onClick={() => setMoreOpen((v) => !v)}
-            aria-expanded={moreOpen}
-            className={moreOpen || MORE_PATHS.has(location) || location.startsWith("/staff/supply/") ? "on" : ""}
-            data-testid="tab-staff-more"
-          >
-            <MoreHorizontal className="h-4 w-4" strokeWidth={moreOpen ? 2 : 1.6} />
-            더보기
-          </button>
-        </div>
-      </nav>
+        </nav>
+      </Sheet>
     </div>
   );
 }

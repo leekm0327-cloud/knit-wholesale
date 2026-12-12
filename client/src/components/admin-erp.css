@@ -283,3 +283,95 @@
   .erp-search-results a {font-size:14px}
 }
 @media print {.erp-group-bar {display:none}}
+
+/* Keep navigation controls in reach on phones and small tablets. */
+@media screen {
+  .erp-admin.erp-mobile-menu {
+    height: 100dvh;
+    padding: 0 18px;
+    overflow: hidden;
+    max-width: 100%;
+  }
+  .erp-mobile-items {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: env(safe-area-inset-bottom,0px);
+  }
+  .erp-mobile-items .erp-nav { margin: 8px 0; gap: 0; }
+  .erp-mobile-items .erp-nav a { min-height: 48px; padding-left: 10px; }
+  .erp-mobile-items .erp-rail-footer { margin-inline: 0; padding: 10px 0; }
+  .erp-mobile-items .erp-rail-footer :is(a,button) { min-height: 44px; }
+  .erp-mobile-items .erp-rail-footer small { margin-top: 0; padding-top: 12px; }
+  body[data-knit-surface=admin] .erp-mobile-items :is(a,button):focus-visible { outline-offset: -2px; }
+  .erp-topbar :is(.erp-mobile-toggle,.erp-search-trigger,.erp-reviews) {
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+    justify-content: center;
+  }
+  .erp-topbar .erp-breadcrumb { overflow-wrap: anywhere; }
+  .erp-topbar .erp-breadcrumb span { color: var(--knit-muted); }
+  body[data-knit-surface=admin] .erp-topbar [data-testid=button-notifications] { min-width: 44px; min-height: 44px; }
+  .erp-admin.erp-search-dialog {
+    display: flex;
+    flex-direction: column;
+    top: calc(var(--search-top,0px) + var(--search-height,100dvh) / 2);
+    max-height: calc(var(--search-height,100dvh) - 28px);
+    padding: 18px 22px 14px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .erp-search-heading { display: flex; align-items: center; gap: 12px; padding-right: 34px; min-height: 30px; }
+  .erp-search-heading h2 { font-size: 19px; font-weight: 640; letter-spacing: -.025em; }
+  .erp-search-heading select { display: none; }
+  .erp-search-dialog > :not(.erp-search-results) { flex-shrink: 0; }
+  .erp-search-dialog .erp-search-results { min-height: 48px; overscroll-behavior: contain; }
+  .erp-search-dialog .erp-match-count { flex-wrap: wrap; column-gap: 8px; }
+  .erp-search-dialog .erp-match-count button { font-size: 13px; }
+  body[data-knit-surface=admin] .erp-search-results a:focus-visible { outline-offset: -2px; }
+  .erp-search-dialog .erp-search-results a { min-height: 46px; align-items: center; padding-block: 10px; }
+  .erp-search-results a > small { flex-shrink: 0; }
+}
+@media screen and (max-width: 950px) {
+  .erp-topbar { gap: 8px; }
+  .erp-topbar .erp-breadcrumb { gap: 6px; }
+}
+@media screen and (max-width: 767px) {
+  .erp-topbar { gap: 4px; }
+  .erp-topbar .erp-breadcrumb a { display: flex; align-items: center; min-height: 44px; }
+  .erp-topbar .erp-reviews { padding-inline: 4px; font-size: 12px; }
+  .erp-group-open { padding-inline: 12px; border-left: 1px solid var(--erp-line); }
+  .erp-group-bar .erp-subnav { padding-right: 10px; }
+}
+@media screen and (max-width: 640px), screen and (max-height: 540px) {
+  .erp-admin.erp-search-dialog {
+    width: min(520px,calc(100% - 20px));
+    max-height: calc(var(--search-height,100dvh) - 16px);
+    padding: 6px 14px 10px;
+    gap: 5px;
+  }
+  .erp-search-dialog .ops-sections { display: none; }
+  .erp-search-heading { justify-content: space-between; gap: 6px; }
+  .erp-search-heading select {
+    display: block;
+    min-height: 44px;
+    max-width: 54%;
+    border: 0;
+    font-size: 16px;
+    color: var(--knit-action);
+    font-weight: 550;
+    background: transparent;
+  }
+  .erp-search-dialog input { min-height: 44px; padding-block: 8px; }
+  .erp-search-dialog .erp-match-count { font-size: 12px; min-height: 26px; }
+  .erp-search-dialog .erp-match-count button { font-size: 12px; }
+}
+@media screen and (max-width: 375px) {
+  .erp-topbar .erp-breadcrumb :is(a:first-child,span) { display: none; }
+  .erp-topbar .erp-breadcrumb { font-size: 14px; font-weight: 590; }
+  .erp-search-heading h2 { font-size: 17px; }
+}

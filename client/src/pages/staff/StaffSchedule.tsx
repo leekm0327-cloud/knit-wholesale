@@ -1,3 +1,4 @@
+import { ScheduleWeek } from "@/components/ScheduleWeek";
 import {visibleShiftTypes} from '@shared/shift-types';
 import {useShiftTypes} from '@/components/ShiftTypesEditor';
 import {ScheduleRequests,ScheduleLeaveNotice} from "@/components/ScheduleRequests";
@@ -10,19 +11,6 @@ import { type Shift } from "@shared/schema";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const DOW = ["월", "화", "수", "목", "금", "토", "일"];
-
-/**
- * 파트 구분 — 오픈 / 베이커 / 클로즈 / 파트 네 갈래.
- * 클로즈는 두 명이므로 한 묶음 안에 두 줄로 둔다.
- * 파트는 '색'이 아니라 여백과 라벨로 나눈다. 색은 사람 몫이다.
- */
-
-
-const GRID: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "31px repeat(7, minmax(0, 1fr))",
-  gap: "2px",
-};
 
 function ymd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -56,11 +44,6 @@ function weeksOfMonth(year: number, month: number): Date[][] {
   return weeks;
 }
 
-/** 좁은 칸에 넣을 이름 — 성을 떼면 '김직원'이 '직원'이 되어 오히려 헷갈린다. 이름 전체를 쓰고 글자 크기로 맞춘다. */
-function cellName(name: string): string {
-  return name.trim() || "-";
-}
-
 type ShiftResponse = { shifts: Shift[]; staff: { id: number; name: string; position: string }[] };
 
 import { StaffCalendarCard } from "@/components/StaffCalendar";
@@ -85,7 +68,7 @@ export default function StaffSchedule() {
 
   const nameOf = new Map((data?.staff ?? []).map((s) => [s.id, s.name]));
   const SHIFT_SLOTS=visibleShiftTypes(shiftConfig.types,data?.shifts??[]).map(t=>t.id);
-  const PART_GROUPS=SHIFT_SLOTS.map(id=>({key:id,label:shiftConfig.label(id),slots:[id]}));
+
   const cellMap = useMemo(() => {
     const m = new Map<string, Shift>();
     for (const s of data?.shifts ?? []) m.set(`${s.workDate}|${s.position}`, s);
@@ -172,10 +155,7 @@ export default function StaffSchedule() {
           const defaultOpen = hasToday || weekKey === nextWeekStart;
           const isOpen = openWeeks.has(weekKey) ? !defaultOpen : defaultOpen;
           const isPast = weekEnd < todayStr;
-          // 이 주에 배정이 하나도 없는 파트 묶음은 숨긴다 (빈 CLOSE·PART 줄이 매주 반복되던 문제)
-          const groupsToShow = PART_GROUPS.filter((g) =>
-            g.slots.some((slot) => week.some((d) => cellMap.has(`${ymd(d)}|${slot}`))),
-          );
+          const slots = SHIFT_SLOTS.filter(slot => week.some(d => cellMap.has(`${ymd(d)}|${slot}`)));
           const toggle = () =>
             setOpenWeeks((prev) => {
               const n = new Set(prev);
@@ -188,7 +168,8 @@ export default function StaffSchedule() {
               <button
                 type="button"
                 onClick={toggle}
-                className="s-sect flex w-full items-baseline justify-between text-left"
+                aria-expanded={isOpen}
+                className="roster-toggle s-sect flex w-full items-baseline justify-between text-left"
                 style={{ margin: "16px 4px 8px", width: "calc(100% - 8px)" }}
                 data-testid={`toggle-week-${weekKey}`}
               >
@@ -206,118 +187,62 @@ export default function StaffSchedule() {
               </button>
 
               {isOpen && (
-              <div className="s-card" style={{ padding: "10px 9px 11px" }}>
-                {/* 날짜 머리 */}
-                <div style={GRID}>
-                  <div />
-                  {week.map((d, i) => {
-                    const inMonth = d.getMonth() === cursor.m;
-                    const isToday = ymd(d) === todayStr;
-                    return (
-                      <div key={ymd(d)} className="pb-1 text-center">
-                        <div
-                          className="text-[9.5px] font-medium"
-                          style={{ color: isToday ? "var(--s-ink)" : "var(--s-faint)" }}
-                        >
-                          {DOW[i]}
-                        </div>
-                        <div className="mt-0.5 flex justify-center">
-                          <span
-                            className="flex h-[19px] w-[19px] items-center justify-center rounded-full text-[11.5px] font-semibold leading-none"
-                            style={
-                              isToday
-                                ? { background: "var(--s-ink)", color: "#fff" }
-                                : { color: inMonth ? "var(--s-ink)" : "var(--s-faint)" }
-                            }
-                          >
-                            {d.getDate()}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {groupsToShow.length === 0 && (
-                  <p className="pt-2 text-center text-[12px]" style={{ color: "var(--s-faint)" }}>아직 배정된 근무가 없습니다</p>
-                )}
-                {/* 파트 묶음 — 묶음 사이를 띄워 네 갈래가 한눈에 갈리게. 배정 없는 파트는 숨김 */}
-                {groupsToShow.map((g, gi) => (
-                  <div key={g.key} style={{ ...GRID, marginTop: gi === 0 ? 2 : 11 }}>
-                    <div
-                      className="flex min-w-0 items-center justify-center text-[9.5px] font-semibold leading-tight"
-                      style={{
-                        gridRow: `span ${g.slots.length}`,
-                        color: "var(--s-muted)",
-                      }}
-                    >
-                      <span className="truncate" title={g.label}>{g.label}</span>
+                <ScheduleWeek dates={week.map(ymd)} today={todayStr} month={cursor.m}
+                  shifts={data?.shifts ?? []} myId={me?.id}>
+                  {selected => (
+                    <div className="roster-scroll table-scroll" role="region" aria-label="주간 근무자" tabIndex={0}>
+                      <table className="roster-staff">
+                        <thead>
+                          <tr>
+                            <th className="sticky-col" scope="col">근무</th>
+                            {week.map((d, i) => (
+                              <th key={ymd(d)} scope="col" data-selected={ymd(d) === selected}
+                                aria-current={ymd(d) === todayStr ? "date" : undefined}>
+                                {DOW[i]} {d.getDate()}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {slots.map(slot => (
+                            <tr key={slot} data-empty={!cellMap.has(`${selected}|${slot}`)}>
+                              <th className="sticky-col" scope="row">{shiftConfig.label(slot)}</th>
+                              {week.map(d => {
+                                const date = ymd(d);
+                                const cell = cellMap.get(`${date}|${slot}`);
+                                const mine = !!cell && cell.staffId === me?.id;
+                                return (
+                                  <td key={date} data-selected={date === selected} data-mine={mine}>
+                                    {cell ? (
+                                      <span style={{ borderInlineStartColor: mine ? "var(--s-accent)" : staffColor(cell.staffId).fg }}>
+                                        {nameOf.get(cell.staffId)?.trim() || "이름 미등록"}
+                                        {mine && <small> (나)</small>}
+                                      </span>
+                                    ) : "—"}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {!slots.length ? <p className="roster-none">이번 주에 배정된 근무가 없습니다.</p>
+                        : !slots.some(slot => cellMap.has(`${selected}|${slot}`)) &&
+                          <p className="roster-none roster-day-only">이날은 배정된 근무가 없습니다.</p>}
                     </div>
-                    {g.slots.map((slot) =>
-                      week.map((d) => {
-                        const cell = cellMap.get(`${ymd(d)}|${slot}`);
-                        const mine = !!cell && cell.staffId === me?.id;
-                        const color = cell ? staffColor(cell.staffId) : null;
-                        const name = cell ? cellName(nameOf.get(cell.staffId) ?? "-") : "";
-                        // 세 글자까지는 10.5px, 네 글자 이상은 줄여서 칸(약 42px)에 맞춘다
-                        const fs = name.length >= 4 ? 9 : 10.5;
-                        return (
-                          <div
-                            key={slot + ymd(d)}
-                            className="flex h-[28px] items-center justify-center overflow-hidden rounded-[7px] leading-none"
-                            style={
-                              color
-                                ? mine
-                                  ? { background: "var(--s-ink)", color: "#fff", fontWeight: 600 }
-                                  : { background: color.bg, color: color.fg }
-                                : { background: "var(--s-hair)" }
-                            }
-                          >
-                            <span style={{ fontSize: fs, letterSpacing: name.length >= 4 ? "-0.03em" : 0, whiteSpace: "nowrap" }}>{name}</span>
-                          </div>
-                        );
-                      }),
-                    )}
-                  </div>
-                ))}
-              </div>
+                  )}
+                </ScheduleWeek>
               )}
             </div>
           );
         })
       )}
 
+      <p className="roster-legend">날짜 아래 초록색 점은 내가 근무하는 날입니다.</p>
+
       {/* 앞으로 2주 일정(단체 주문·행사·준비 작업) — 홈에 있던 것을 여기로 옮겼다. 홈은 오늘 것만 보여준다 */}
       <StaffCalendarCard shiftLabel={shiftConfig.label} />
 
-      {/* 범례 — 색은 사람을 가리킨다 */}
-      <div className="s-sect" style={{ margin: "18px 4px 8px" }}>
-        <span className="text-[13px] font-medium" style={{ color: "var(--s-muted)" }}>
-          색 구분
-        </span>
-      </div>
-      <div className="s-card" style={{ padding: "12px 13px" }}>
-        <div className="flex flex-wrap gap-x-3.5 gap-y-2.5">
-          <span className="flex items-center gap-1.5 text-[11.5px]">
-            <span className="h-4 w-4 rounded-[5px]" style={{ background: "var(--s-ink)" }} />
-            <b className="font-semibold">내 근무</b>
-          </span>
-          {(data?.staff ?? [])
-            .filter((s) => s.id !== me?.id && (data?.shifts ?? []).some((sh) => sh.staffId === s.id))
-            .map((s) => {
-              const c = staffColor(s.id);
-              return (
-                <span key={s.id} className="flex items-center gap-1.5 text-[11.5px]" style={{ color: "var(--s-muted)" }}>
-                  <span className="h-4 w-4 rounded-[5px]" style={{ background: c.bg, border: `1.5px solid ${c.fg}33` }} />
-                  {s.name}
-                </span>
-              );
-            })}
-        </div>
-        <div className="mt-2.5 text-[11px]" style={{ color: "var(--s-faint)" }}>
-          왼쪽 라벨이 파트입니다. OPEN 오픈 · BAKER 베이커 · CLOSE 마감(2명) · PART 파트
-        </div>
-      </div>
     </StaffLayout>
   );
 }

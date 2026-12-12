@@ -50,7 +50,6 @@
 .staff-ui.staff-editorial .s-chip { color: var(--s-muted); background: none; border-radius: 0; border: 1px solid var(--s-hair); }
 .staff-ui.staff-editorial .s-chip.on { border-color: var(--s-accent); color: var(--s-accent); font-weight: 640; }
 .staff-ui.staff-editorial .s-picker-item { border-radius: 0; color: var(--s-ink); background: transparent; border: 1px solid var(--s-hair); }
-.staff-ui.staff-editorial [data-testid=sheet-staff-more] [aria-current=page] { color: var(--s-accent); text-decoration: underline; text-underline-offset: 4px; }
 .staff-ui.staff-editorial [data-testid=work-status-card] h3 { color: var(--knit-alert); }
 
 .staff-ui.staff-editorial :is(.s-big,.staff-month-title,.staff-order-sheet input[type=number],.staff-qty-number,.staff-total-number,.staff-bean-history time) {
@@ -182,19 +181,24 @@
 }
 .staff-ui.staff-editorial .staff-bean-history strong { color: var(--s-ink); font-weight: 560; }
 .staff-ui.staff-editorial .s-navwrap {
-  padding-top: 0;
+  padding: 0 0 env(safe-area-inset-bottom,0px);
   background: var(--s-bg);
   border-top: 1px solid var(--s-hair);
 }
-.staff-ui.staff-editorial .s-nav { border: 0; background: transparent; box-shadow: none; padding: 3px 0; border-radius: 0; }
-.staff-ui.staff-editorial .s-nav button.on {
-  border-radius: 0;
+.staff-ui.staff-editorial .s-nav {
+  border: 0;
   background: transparent;
-  color: var(--s-ink);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 0;
 }
-.staff-ui.staff-editorial [data-testid=sheet-staff-more] .s-card { background: var(--s-bg); padding-inline: 8px; border-top: 1px solid var(--s-hair); }
+.staff-ui.staff-editorial .s-nav button.on {
+  color: var(--s-accent);
+  font-weight: 650;
+}
+.staff-ui.staff-editorial main :is(button,input,select,textarea,summary,[tabindex]) {
+  scroll-margin-bottom: calc(82px + env(safe-area-inset-bottom,0px));
+}
 .staff-ui.staff-editorial .staff-week-day {
   border: 1px solid transparent;
   color: var(--s-ink);

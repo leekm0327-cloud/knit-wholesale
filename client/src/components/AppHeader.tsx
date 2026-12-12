@@ -57,8 +57,8 @@ export function AppHeader() {
             data-testid={`link-${n.href.slice(1)}`} className={`inline-flex min-h-11 items-center whitespace-nowrap border-b-2 px-2 text-sm font-semibold ${n.active ? "border-current text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{n.label}</Link>)}
           <DropdownMenu>
             <DropdownMenuTrigger data-active={supportNav.some(n => location.startsWith(n.href))} className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap px-2 text-sm font-semibold text-muted-foreground hover:text-foreground">파트너 지원 <ChevronDown size={14} aria-hidden="true" /></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {supportNav.map(n => <DropdownMenuItem key={n.href} asChild><Link href={n.href} data-testid={`link-${n.href.slice(1)}`} className="min-h-10">{n.label}</Link></DropdownMenuItem>)}
+            <DropdownMenuContent className="partner-support-menu" align="end">
+              {supportNav.map(n => <DropdownMenuItem key={n.href} asChild><Link href={n.href} data-testid={`link-${n.href.slice(1)}`} aria-current={location === n.href || location.startsWith(n.href + "/") ? "page" : undefined} className="min-h-11">{n.label}</Link></DropdownMenuItem>)}
             </DropdownMenuContent>
           </DropdownMenu>
         </nav>
@@ -66,7 +66,7 @@ export function AppHeader() {
           <button
             aria-current={location === "/chat" ? "page" : undefined}
             onClick={() => navigate("/chat")}
-            aria-label="니트커피 문의"
+            aria-label={chatUnreadCount > 0 ? `니트커피 문의, 새 메시지 ${chatUnreadCount}건` : "니트커피 문의"}
             data-testid="link-chat"
             className={iconClass}
           >
@@ -76,7 +76,7 @@ export function AppHeader() {
                 className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 font-ui text-[10px] font-bold text-background"
                 data-testid="badge-chat-unread"
               >
-                {chatUnreadCount}
+                {chatUnreadCount > 99 ? "99+" : chatUnreadCount}
               </span>
             )}
           </button>
@@ -104,7 +104,7 @@ export function AppHeader() {
                 className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 font-ui text-[10px] font-bold text-background"
                 data-testid="badge-cart-count"
               >
-                {count}
+                {count > 99 ? "99+" : count}
               </span>
             )}
           </button>
@@ -133,7 +133,7 @@ export function AppHeader() {
         </div>
       )}
     </header>
-    <MobileTabBar />
+    <MobileTabBar count={count} unread={chatUnreadCount} />
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { ScheduleWeek } from "@/components/ScheduleWeek";
 import WorkNotes,{useWorkNotes} from '@/components/WorkNotes';
 import {useAuth} from '@/lib/auth';
 import ShiftTypesEditor,{useShiftTypes} from '@/components/ShiftTypesEditor';
@@ -17,7 +18,7 @@ import { staffColor } from "@/lib/staffColors";
 import { WEEKLY_TARGET_DAYS, type Shift, type PublicStaff } from "@shared/schema";
 import { ChevronLeft, ChevronRight, AlertTriangle, Copy, ClipboardPaste, X } from "lucide-react";
 
-const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DOW = ["월", "화", "수", "목", "금", "토", "일"];
 
 function ymd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -147,14 +148,23 @@ export default function AdminStaffSchedule() {
     <AdminLayout>
       <div className="admin-schedule mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="eyebrow">Schedule</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">근무 스케줄</h1>
+        <div className="roster-title">
+          <h1 className="font-display text-xl font-semibold">근무 스케줄</h1>
+          {data && activeStaff.length > 0 && weeks.some(w => w.some(d => ymd(d) === todayStr)) && (
+            <button type="button" onClick={() => {
+              const target = document.getElementById("roster-current");
+              target?.focus({ preventScroll: true });
+              target?.scrollIntoView({ block: "start" });
+            }}>이번 주로 이동</button>
+          )}
+        </div>
         <WorkNotes staff={data?.staff??[]} notes={notes.data??[]} target={noteTarget} select={setNoteTarget} isError={notes.isError}/><ShiftTypesEditor/><ShiftHoursEditor shifts={data?.shifts??[]} staff={data?.staff??[]} />
         <ScheduleRequests admin /><ScheduleLeaveNotice admin from={from} to={to} staff={data?.staff ?? []}/>
         <AdminFold id="AdminStaffSchedule.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
-          칸을 눌러 직원을 넣으세요. 오른쪽에 주별 근무일이 집계되고, 주 {WEEKLY_TARGET_DAYS}일이 안 되면 표시됩니다.
+          근무 칸을 누르면 직원을 배정할 수 있습니다. 근무일은 하루에 여러 조를 맡아도 1일로 계산합니다. 주 {WEEKLY_TARGET_DAYS}일 미만인 직원은 주간 집계에 표시됩니다.
         </p></AdminFold>
 
-        <div className="mb-4 flex flex-wrap items-center gap-1 sm:gap-2">
+        <div className="roster-month mb-4 flex flex-wrap items-center gap-1 sm:gap-2">
           <Button variant="outline" size="sm" onClick={() => moveMonth(-1)} data-testid="button-prev-month" aria-label="이전 달">
             <ChevronLeft className="h-4 w-4" />
             <span className="hidden sm:inline">이전 달</span>
@@ -218,9 +228,11 @@ export default function AdminStaffSchedule() {
               const isCopied = copied === weekMonday;
 
               return (
-                <Card key={weekMonday} className="overflow-hidden">
+                <Card key={weekMonday} className="roster-card overflow-hidden"
+                  id={week.some(d => ymd(d) === todayStr) ? "roster-current" : undefined}
+                  tabIndex={-1}>
                   {/* 주 단위 복사·붙여넣기 */}
-                  <div className="flex flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2">
+                  <div className="roster-copy flex flex-wrap items-center gap-2 border-b px-4 py-2">
                     <span className="font-display text-xs text-muted-foreground">
                       {week[0].getMonth() + 1}/{week[0].getDate()} ~ {week[6].getMonth() + 1}/{week[6].getDate()}
                     </span>
@@ -273,135 +285,139 @@ export default function AdminStaffSchedule() {
                     )}
                   </div>
 
-                  <div className="table-scroll overflow-x-auto">
-                    <div className="flex min-w-[900px]">
-                      {/* 달력 */}
-                      <div className="min-w-0 flex-1">
-                        <table className="w-full table-fixed border-collapse text-sm">
-                          <thead>
-                            <tr>
-                              <th scope="col" className="sticky-col w-24 border-b border-r bg-muted/40 px-2 py-2 text-xs">근무</th>
-                              {week.map((d, i) => {
-                                const inMonth = d.getMonth() === cursor.m;
-                                const isToday = ymd(d) === todayStr;
-                                return (
-                                  <th
-                                    key={ymd(d)}
-                                    className={`border-b border-r px-2 py-2 text-center ${
-                                      isToday ? "bg-foreground/5" : "bg-muted/40"
-                                    }`}
-                                  >
-                                    <div
-                                      className={`font-ui text-[10px] font-medium ${
-                                        i >= 5 ? "text-foreground font-semibold" : "text-muted-foreground"
-                                      }`}
-                                    >
-                                      {DOW[i]}
-                                    </div>
-                                    <div
-                                      className={`font-display text-sm font-semibold ${
-                                        inMonth ? "text-foreground" : "text-muted-foreground/40"
-                                      }`}
-                                    >
-                                      {d.getDate()}
-                                    </div>
-                                  </th>
-                                );
-                              })}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {SHIFT_SLOTS.map((slot) => (
-                              <tr key={slot}>
-                                <th scope="row" className="sticky-col border-b border-r bg-muted/20 px-2 py-1 text-left font-ui text-[11px] font-medium leading-snug text-muted-foreground [overflow-wrap:anywhere]">
-                                  {slotLabel(slot)}
-                                </th>
-                                {week.map((d) => {
-                                  const ds = ymd(d);
-                                  const cell = cellMap.get(`${ds}|${slot}`);
-                                  const isEditing = editing?.date === ds && editing?.slot === slot;
-                                  const color = cell ? staffColor(cell.staffId) : null;
+                  <ScheduleWeek dates={week.map(ymd)} today={todayStr} month={cursor.m} shifts={data?.shifts ?? []}>
+                    {selected => (
+                      <div className="roster-layout">
+                        {/* 달력 */}
+                        <div className="roster-scroll table-scroll" role="region" aria-label="근무 배정표" tabIndex={0}>
+                          <table className="w-full table-fixed border-collapse text-sm">
+                            <thead>
+                              <tr>
+                                <th scope="col" className="sticky-col w-24 border-b border-r bg-muted/40 px-2 py-2 text-xs">근무</th>
+                                {week.map((d, i) => {
+                                  const inMonth = d.getMonth() === cursor.m;
+                                  const isToday = ymd(d) === todayStr;
                                   return (
-                                    <td key={ds} className="border-b border-r p-0">
-                                      {isEditing ? (
-                                        <select
-                                          autoFocus
-                                          aria-label={`${ds} ${slotLabel(slot)} 근무자 선택`}
-                                          defaultValue={cell ? String(cell.staffId) : ""}
-                                          onChange={(e) => assign(ds, slot, Number(e.target.value))}
-                                          onBlur={() => setEditing(null)}
-                                          className="h-9 w-full min-w-0 border-0 bg-background px-1 text-xs outline-none"
-                                          data-testid={`select-shift-${ds}-${slot}`}
-                                        >
-                                          <option value="">— 비우기 —</option>
-                                          {activeStaff.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                              {s.name}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      ) : (
-                                        <button
-                                          onClick={() => setEditing({ date: ds, slot })}
-                                          className="min-h-9 w-full px-1 py-1 text-center text-xs transition-opacity hover:opacity-75 [overflow-wrap:anywhere]"
-                                          aria-label={`${ds} ${slotLabel(slot)} · ${cell ? nameOf.get(cell.staffId) ?? "직원" : "미배정"}`}
-                                          style={color ? { borderInlineStart: `3px solid ${color.fg}` } : undefined}
-                                          data-testid={`cell-shift-${ds}-${slot}`}
-                                        >
-                                          {cell ? nameOf.get(cell.staffId) ?? "-" : ""}
-                                        </button>
-                                      )}
-                                      {cell&&user?.adminRole==='owner'&&<button aria-label={`${ds} ${nameOf.get(cell.staffId)} 근무 메모`} className="block w-full py-1 text-[10px] text-muted-foreground hover:bg-amber-50" onClick={()=>setNoteTarget({staffId:cell.staffId,date:ds})}>{notes.data?.some(n=>n.staffId===cell.staffId&&n.date===ds&&n.text)?'메모 있음':'+ 메모'}</button>}
-                                    </td>
+                                    <th
+                                      key={ymd(d)} scope="col" data-selected={ymd(d) === selected}
+                                      className={`border-b border-r px-2 py-2 text-center ${
+                                        isToday ? "bg-foreground/5" : "bg-muted/40"
+                                      }`}
+                                    >
+                                      <div
+                                        className={`font-ui text-[10px] font-medium ${
+                                          i >= 5 ? "text-foreground font-semibold" : "text-muted-foreground"
+                                        }`}
+                                      >
+                                        {DOW[i]}
+                                      </div>
+                                      <div
+                                        className={`font-display text-sm font-semibold ${
+                                          inMonth ? "text-foreground" : "text-muted-foreground/40"
+                                        }`}
+                                      >
+                                        {d.getDate()}
+                                      </div>
+                                    </th>
                                   );
                                 })}
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* 주간 근무일 집계 */}
-                      <div className="w-44 shrink-0 border-l">
-                        <div className="flex border-b bg-muted/40 px-2 py-2 font-ui text-[11px] font-medium text-muted-foreground">
-                          <span className="flex-1">성함</span>
-                          <span className="w-12 text-right">근무일</span>
+                            </thead>
+                            <tbody>
+                              {SHIFT_SLOTS.map((slot) => (
+                                <tr key={slot}>
+                                  <th scope="row" className="sticky-col border-b border-r bg-muted/20 px-2 py-1 text-left font-ui text-[11px] font-medium leading-snug text-muted-foreground [overflow-wrap:anywhere]">
+                                    {slotLabel(slot)}
+                                  </th>
+                                  {week.map((d) => {
+                                    const ds = ymd(d);
+                                    const cell = cellMap.get(`${ds}|${slot}`);
+                                    const isEditing = editing?.date === ds && editing?.slot === slot;
+                                    const color = cell ? staffColor(cell.staffId) : null;
+                                    return (
+                                      <td key={ds} data-selected={ds === selected} className="border-b border-r p-0">
+                                        <div className="roster-assignment">
+                                        {isEditing ? (
+                                          <select
+                                            autoFocus
+                                            aria-label={`${ds} ${slotLabel(slot)} 근무자 선택`}
+                                            defaultValue={cell ? String(cell.staffId) : ""}
+                                            onChange={(e) => assign(ds, slot, Number(e.target.value))}
+                                            onBlur={() => setEditing(null)}
+                                            className="h-9 w-full min-w-0 border-0 bg-background px-1 text-xs outline-none"
+                                            data-testid={`select-shift-${ds}-${slot}`}
+                                          >
+                                            <option value="">— 비우기 —</option>
+                                            {activeStaff.map((s) => (
+                                              <option key={s.id} value={s.id}>
+                                                {s.name}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        ) : (
+                                          <button
+                                            onClick={() => setEditing({ date: ds, slot })}
+                                            className="min-h-9 w-full px-1 py-1 text-center text-xs transition-opacity hover:opacity-75 [overflow-wrap:anywhere]"
+                                            aria-label={`${ds} ${slotLabel(slot)} · ${cell ? nameOf.get(cell.staffId) ?? "직원" : "미배정"}`}
+                                            style={color ? { borderInlineStart: `3px solid ${color.fg}` } : undefined}
+                                            data-testid={`cell-shift-${ds}-${slot}`}
+                                          >
+                                            {cell ? nameOf.get(cell.staffId) ?? "직원" : <span className="roster-empty">미배정</span>}
+                                          </button>
+                                        )}
+                                        {cell&&user?.adminRole==='owner'&&<button aria-label={`${ds} ${nameOf.get(cell.staffId)} 근무 메모`} className="roster-memo" onClick={()=>setNoteTarget({staffId:cell.staffId,date:ds})}>{notes.data?.some(n=>n.staffId===cell.staffId&&n.date===ds&&n.text)?'메모 있음':'+ 메모'}</button>}
+                                        </div>
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
-                        {activeStaff.map((s) => {
-                          const n = counts.get(s.id) ?? 0;
-                          const color = staffColor(s.id);
-                          return (
-                            <div key={s.id} className="flex items-center border-b px-2 py-1.5 text-xs">
-                              <span
-                                className="mr-1.5 inline-block h-3 w-3 shrink-0 rounded-sm"
-                                style={{ backgroundColor: color.fg }}
-                              />
-                              <span className="flex-1 truncate text-foreground">{s.name}</span>
-                              <span
-                                className={`font-display tabular w-12 text-right font-semibold ${
-                                  weekEmpty || s.staffRole === "owner"
-                                    ? "text-muted-foreground/50"
-                                    : n < WEEKLY_TARGET_DAYS
-                                      ? "text-destructive"
-                                      : "text-foreground"
-                                }`}
-                              >
-                                {n}일
+
+                        {/* 주간 근무일 집계 */}
+                        <div className="roster-totals">
+                          <div className="flex border-b bg-muted/40 px-2 py-2 font-ui text-[11px] font-medium text-muted-foreground">
+                            <span className="flex-1">주간 근무일</span>
+
+                          </div>
+                          {activeStaff.map((s) => {
+                            const n = counts.get(s.id) ?? 0;
+                            const color = staffColor(s.id);
+                            return (
+                              <div key={s.id} className="flex items-center border-b px-2 py-1.5 text-xs">
+                                <span
+                                  className="mr-1.5 inline-block h-3 w-3 shrink-0 rounded-sm"
+                                  style={{ backgroundColor: color.fg }}
+                                />
+                                <span className="flex-1 text-foreground">{s.name}</span>
+                                <span
+                                  className={`font-display tabular w-12 text-right font-semibold ${
+                                    weekEmpty || s.staffRole === "owner"
+                                      ? "text-muted-foreground/50"
+                                      : n < WEEKLY_TARGET_DAYS
+                                        ? "text-destructive"
+                                        : "text-foreground"
+                                  }`}
+                                >
+                                  {n}일
+                                </span>
+                              </div>
+                            );
+                          })}
+                          {short.length > 0 && (
+                            <div className="flex items-start gap-1.5 px-2 py-2 text-[11px] text-destructive">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <span>
+                                {short.map((s) => s.name).join(", ")} — 주 {WEEKLY_TARGET_DAYS}일 미만
                               </span>
                             </div>
-                          );
-                        })}
-                        {short.length > 0 && (
-                          <div className="flex items-start gap-1.5 px-2 py-2 text-[11px] text-destructive">
-                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                            <span>
-                              {short.map((s) => s.name).join(", ")} — 주 {WEEKLY_TARGET_DAYS}일 미만
-                            </span>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    )}
+                  </ScheduleWeek>
                 </Card>
               );
             })}

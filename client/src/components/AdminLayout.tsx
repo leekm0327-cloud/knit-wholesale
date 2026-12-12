@@ -51,6 +51,10 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
  const [search,setSearch] = useState('');
  const [searchGroup, setSearchGroup] = useState("");
  const subnav = useRef<HTMLElement>(null);
+ const menuButton = useRef<HTMLButtonElement>(null);
+ const menuTitle = useRef<HTMLHeadingElement>(null);
+ const searchDialog = useRef<HTMLDivElement>(null);
+ const searchOrigin = useRef<HTMLElement | null>(null);
  const reviewAlert=useReviewAlert();
  const newReviews=!reviewAlert.isError&&reviewAlert.data?.state==='ready'?reviewAlert.data.unread:0;
  const isOwner = (user as any)?.adminRole === 'owner';
@@ -65,10 +69,37 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
    const target = normalize([groupLabel, item.label, menuTerms[item.path] ?? ""].join(" "));
    return search.trim().split(/\s+/).every(word => target.includes(normalize(word)));
  });
- function openMenu(scope = "") {
+ function openMenu(scope = "", trigger?: HTMLElement) {
+   searchOrigin.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+   setMobileOpen(false);
    setSearch(""); setSearchGroup(scope); setSearchOpen(true);
  }
  useEffect(() => { setMobileOpen(false); setSearchOpen(false); }, [location]);
+ useEffect(() => {
+   if (!mobileOpen) return;
+   const desktop = window.matchMedia("(min-width: 768px)");
+   const close = () => { if (desktop.matches) setMobileOpen(false); };
+   desktop.addEventListener("change", close);
+   return () => desktop.removeEventListener("change", close);
+ }, [mobileOpen]);
+ // The mobile keyboard may shrink the visual viewport without resizing the page.
+ useEffect(() => {
+   const view = window.visualViewport;
+   if (!searchOpen || !view) return;
+   const fit = () => {
+     const style = searchDialog.current?.style;
+     style?.setProperty("--search-height", view.height + "px");
+     style?.setProperty("--search-top", view.offsetTop + "px");
+   };
+   const frame = window.requestAnimationFrame(fit);
+   view.addEventListener("resize", fit);
+   view.addEventListener("scroll", fit);
+   return () => {
+     window.cancelAnimationFrame(frame);
+     view.removeEventListener("resize", fit);
+     view.removeEventListener("scroll", fit);
+   };
+ }, [searchOpen]);
  useEffect(() => {
    const nav = subnav.current;
    if (!nav) return;
@@ -89,7 +120,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
        e.preventDefault();
        if (searchOpen) setSearchOpen(false);
-       else openMenu();
+       else if (!document.querySelector('[role="dialog"],[role="alertdialog"]')) openMenu();
      }
    };
    window.addEventListener("keydown", key);
@@ -158,13 +189,51 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   }
 
 
- const navigation = <nav aria-label="업무 메뉴" className="erp-nav">{sections.map(g=>{const Icon=icons[g.id] ?? LayoutDashboard;const badge=g.id==='online'?newReviews:g.id==='sales'?pendingCount+chatUnreadCount:g.id==='people'?leavePendingCount:0;return <Link key={g.id} href={moduleHref(g.id)} aria-current={g.id===groupId?'page':undefined} className={g.id===groupId?'active':''}><Icon size={16}/><span>{g.label}</span>{badge>0&&<b>{badge}</b>}</Link>;})}</nav>;
+ const navigation = (
+  <nav aria-label="업무 메뉴" className="erp-nav">
+    {sections.map(g => {
+      const Icon = icons[g.id] ?? LayoutDashboard;
+      const badge = g.id === 'online' ? newReviews : g.id === 'sales' ? pendingCount + chatUnreadCount : g.id === 'people' ? leavePendingCount : 0;
+      return <Link key={g.id} href={moduleHref(g.id)} onClick={() => setMobileOpen(false)}
+        aria-current={g.id === groupId ? 'page' : undefined} className={g.id === groupId ? 'active' : ''}>
+        <Icon size={17} aria-hidden="true" /><span>{g.label}</span>{badge > 0 && <b>{badge}</b>}
+      </Link>;
+    })}
+  </nav>
+ );
  const footer = <div className="erp-rail-footer"><a href="/#/catalog" target="_blank" rel="noopener noreferrer">주문 사이트 <ExternalLink size={13}/></a><small>{user.managerName && user.managerName+' · '}{isOwner?'대표':'관리자'}</small><button onClick={async()=>{await logout();navigate('/admin/login');}}><LogOut size={14}/>로그아웃</button></div>;
- const brand = <Link className="erp-brand" href="/admin" aria-label="니트커피 관리자 홈"><Wordmark size={30}/><span>ADMIN</span></Link>;
+ const brand = <Link className="erp-brand" href="/admin" onClick={() => setMobileOpen(false)} aria-label="니트커피 관리자 홈"><Wordmark size={30}/><span>ADMIN</span></Link>;
  return <div className="erp-admin erp-shell">
   <aside className="erp-rail print:hidden">{brand}{navigation}{footer}</aside>
-  <Sheet open={mobileOpen} onOpenChange={setMobileOpen}><SheetContent side="left" className="erp-admin erp-mobile-menu"><SheetTitle className="sr-only">관리자 메뉴</SheetTitle>{brand}{navigation}{footer}</SheetContent></Sheet>
-  <div className="erp-body"><header className="erp-topbar print:hidden"><button className="erp-mobile-toggle" aria-label="메뉴 열기" onClick={()=>setMobileOpen(true)}><Menu size={20}/></button><div className="erp-breadcrumb"><Link href="/admin">관리자</Link><span>/</span><Link href={moduleHref(groupId||'today')}>{group?.label||'오늘'}</Link>{active&&<><span>/</span><strong>{active.label}</strong></>}</div><button className="erp-search-trigger" onClick={() => openMenu()} aria-label="메뉴 검색"><Search size={15}/><span>메뉴 검색</span><kbd>⌘ K</kbd></button><Link href="/admin/review-alerts" className="erp-reviews" data-attention={!!newReviews||reviewAlert.isError} aria-label={newReviews?`새 리뷰 ${newReviews}건`:reviewAlert.isError?'리뷰 확인 오류':'새 리뷰 확인'}>{newReviews?`새 리뷰 ${newReviews}건`:reviewAlert.isError?'리뷰 확인 필요':'리뷰'}</Link><NotificationBell/></header>
+  <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+    <SheetContent side="left" className="erp-admin erp-mobile-menu" aria-describedby={undefined}
+      onOpenAutoFocus={e => { e.preventDefault(); menuTitle.current?.focus(); }}
+      onCloseAutoFocus={e => { e.preventDefault(); menuButton.current?.focus({ preventScroll: true }); }}>
+      <SheetTitle ref={menuTitle} tabIndex={-1}>관리자 메뉴</SheetTitle>
+      <div className="erp-mobile-items">{navigation}{footer}</div>
+    </SheetContent>
+  </Sheet>
+  <div className="erp-body">
+    <header className="erp-topbar print:hidden">
+      <button type="button" className="erp-mobile-toggle" aria-label="메뉴 열기" aria-haspopup="dialog"
+        ref={menuButton} aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}>
+        <Menu size={20} aria-hidden="true" />
+      </button>
+      <div className="erp-breadcrumb">
+        <Link href="/admin">관리자</Link><span>/</span>
+        <Link href={moduleHref(groupId || 'today')}>{group?.label || '오늘'}</Link>
+        {active && <><span>/</span><strong>{active.label}</strong></>}
+      </div>
+      <button className="erp-search-trigger" onClick={e => openMenu("", e.currentTarget)}
+        aria-label="메뉴 검색" aria-haspopup="dialog" aria-expanded={searchOpen}>
+        <Search size={18} aria-hidden="true" /><span>메뉴 검색</span><kbd>⌘ K</kbd>
+      </button>
+      <Link href="/admin/review-alerts" className="erp-reviews" data-attention={!!newReviews || reviewAlert.isError}
+        aria-label={newReviews ? `새 리뷰 ${newReviews}건` : reviewAlert.isError ? '리뷰 확인 오류' : '새 리뷰 확인'}>
+        {newReviews ? `새 리뷰 ${newReviews}건` : reviewAlert.isError ? '리뷰 확인 필요' : '리뷰'}
+      </Link>
+      <NotificationBell />
+    </header>
   {groupId && groupId !== "today" && (
     <div className="erp-group-bar print:hidden">
       <nav ref={subnav} className="erp-subnav" aria-label="세부 메뉴">
@@ -175,15 +244,27 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
       {items.filter(i => i.group === groupId).length > 3 &&
-        <button className="erp-group-open" aria-label={group?.label + " 메뉴 전체 보기"} onClick={() => openMenu(groupId)}>
+        <button className="erp-group-open" aria-label={group?.label + " 메뉴 전체 보기"} aria-haspopup="dialog" onClick={e => openMenu(groupId, e.currentTarget)}>
           <Menu size={16} />전체
         </button>}
     </div>
   )}
   <main className="min-w-0">{children}</main></div>
   <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-    <DialogContent className="erp-admin erp-search-dialog" aria-describedby={undefined}>
-      <DialogTitle>메뉴 검색</DialogTitle>
+    <DialogContent ref={searchDialog} className="erp-admin erp-search-dialog" aria-describedby={undefined}
+      onOpenAutoFocus={e => { e.preventDefault(); searchDialog.current?.querySelector("input")?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={e => {
+        if (!searchOrigin.current?.isConnected) return;
+        e.preventDefault();
+        searchOrigin.current.focus({ preventScroll: true });
+      }}>
+      <div className="erp-search-heading">
+        <DialogTitle>메뉴 검색</DialogTitle>
+        <select aria-label="업무 범위" value={searchGroup} onChange={e => setSearchGroup(e.target.value)}>
+          <option value="">전체 업무</option>
+          {browseGroups.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
+        </select>
+      </div>
       <div className="ops-sections" role="group" aria-label="업무 범위">
         <button type="button" aria-pressed={!searchGroup} onClick={() => setSearchGroup("")}>전체</button>
         {browseGroups.map(section => <button key={section.id} type="button"
@@ -191,7 +272,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           {section.label}
         </button>)}
       </div>
-      <input autoFocus type="search" aria-label="메뉴 이름" placeholder="메뉴 이름 또는 업무 검색" value={search}
+      <input type="search" aria-label="메뉴 이름" placeholder="메뉴 이름 또는 업무 검색" value={search}
         onChange={e => setSearch(e.target.value)}
         onKeyDown={e => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing && matches.length === 1) {
@@ -203,7 +284,10 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       <div className="erp-match-count">
         <span role="status">{matches.length}개 메뉴</span>
         {searchGroup && <button onClick={() => setSearchGroup("")}>전체 업무에서 찾기</button>}
-        {search && <button onClick={() => setSearch("")}>검색 지우기</button>}
+        {search && <button onClick={() => {
+          setSearch("");
+          searchDialog.current?.querySelector("input")?.focus({ preventScroll: true });
+        }}>검색 지우기</button>}
       </div>
       <div className="erp-search-results" key={searchGroup + ":" + search}>
         {matches.map(item => (
