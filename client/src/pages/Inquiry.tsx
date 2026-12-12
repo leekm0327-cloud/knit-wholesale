@@ -5,6 +5,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
 import { Loader2, CheckCircle2, ArrowLeft } from "lucide-react";
 import "./landing.css";
+import "./partner-support.css";
 import { INQUIRY_TYPES, type InquiryType } from "@shared/schema";
 
 const TYPE_OPTIONS: { value: InquiryType; title: string; desc: string }[] = [
@@ -51,6 +52,11 @@ export default function Inquiry() {
   const doneHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (done) doneHeading.current?.focus(); }, [done]);
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const requiredFields = [
+    { id: "inq-business", name: "상호", ready: unregisteredName || !!form.businessName.trim() },
+    { id: "inq-phone", name: "연락처", ready: !!form.phone.trim() },
+    { id: "inq-message", name: "문의 내용", ready: !!form.message.trim() },
+  ];
   const showVolume = inquiryType !== "consulting";
 
   async function submit(e: React.FormEvent) {
@@ -80,13 +86,13 @@ export default function Inquiry() {
   }
 
   return (
-    <main className="knit-public">
+    <main className="knit-public support-inquiry">
       <div className="public-form-wrap">
         <header className="public-form-heading">
           <StackedLogo size={64} />
           <p className="public-kicker">KNIT COFFEE / CONTACT</p>
           <h1>니트커피 문의하기</h1>
-          <p>원두 납품과 카페 컨설팅을 문의할 수 있습니다. 아직 매장 이름을 정하지 않았어도 괜찮습니다.</p>
+          <p>매장에 맞는 원두와 커피바 구성을 함께 고민해 드립니다. 아직 상호가 없어도 문의하실 수 있어요.</p>
         </header>
 
         {done ? (
@@ -106,6 +112,15 @@ export default function Inquiry() {
         ) : (
           <div className="public-form-card">
             <form onSubmit={submit} aria-busy={loading}>
+              <nav className="inquiry-progress" aria-label="필수 항목 바로가기">
+                <span role="status">필수 항목 {requiredFields.filter(f => f.ready).length} / 3</span>
+                {requiredFields.map(f => (
+                  <button type="button" key={f.id} data-ready={f.ready}
+                    onClick={() => document.getElementById(f.id === "inq-business" && unregisteredName ? "inq-undecided" : f.id)?.focus()}>
+                    {f.name}{f.ready && <span aria-label="입력됨"> ✓</span>}
+                  </button>
+                ))}
+              </nav>
               <fieldset>
                 <legend>어떤 문의인가요?</legend>
                 <div className="public-choice-grid">
@@ -119,11 +134,12 @@ export default function Inquiry() {
               </fieldset>
 
               <div className="public-form-grid public-form-block">
+                <h2 className="span-all">매장과 연락처</h2>
                 <div className="public-field span-all">
                   <label htmlFor="inq-business">상호(업체명) <small>필수</small></label>
                   <input id="inq-business" name="organization" maxLength={120} autoComplete="organization" value={form.businessName} onChange={e => set("businessName", e.target.value)} placeholder={unregisteredName ? "상호 미정" : "예: 니트커피"} disabled={unregisteredName} required={!unregisteredName} data-testid="input-inq-business" />
                   <label className="public-check">
-                    <input type="checkbox" checked={unregisteredName} onChange={e => setUnregisteredName(e.target.checked)} />
+                    <input id="inq-undecided" type="checkbox" checked={unregisteredName} onChange={e => setUnregisteredName(e.target.checked)} />
                     <span>아직 매장 이름이 정해지지 않았어요</span>
                   </label>
                 </div>
@@ -154,8 +170,11 @@ export default function Inquiry() {
                   <input id="inq-website" name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={e => set("website", e.target.value)} />
                 </div>
                 <div className="public-field span-all">
-                  <label htmlFor="inq-message">문의 내용 <small>필수</small></label>
-                  <textarea id="inq-message" name="message" maxLength={3000} value={form.message} onChange={e => set("message", e.target.value)} rows={5} placeholder={MESSAGE_PLACEHOLDER[inquiryType]} required data-testid="textarea-inq-message" />
+                  <div className="inquiry-label">
+                    <label htmlFor="inq-message">문의 내용 <small>필수</small></label>
+                    <small id="inq-count">{form.message.length.toLocaleString("ko-KR")} / 3,000자</small>
+                  </div>
+                  <textarea aria-describedby="inq-count" id="inq-message" name="message" maxLength={3000} value={form.message} onChange={e => set("message", e.target.value)} rows={5} placeholder={MESSAGE_PLACEHOLDER[inquiryType]} required data-testid="textarea-inq-message" />
                 </div>
               </div>
               {error && <p className="public-error" role="alert">{error}</p>}

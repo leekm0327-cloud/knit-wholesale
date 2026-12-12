@@ -25,6 +25,7 @@ export function MobileTabBar() {
   },[]);
   const tabs = [
     { href:"/catalog", label:"발주", active:loc === "/catalog" || loc.startsWith("/products/") },
+    { href:"/cart", label:"장바구니", active:loc === "/cart" },
     { href:"/orders", label:"주문 내역", active:loc.startsWith("/orders") || loc.startsWith("/invoice/") },
     { href:"/account", label:"내 정보", active:loc.startsWith("/account") },
   ];
@@ -33,10 +34,10 @@ export function MobileTabBar() {
   const activeStyle = "text-foreground before:absolute before:top-0 before:h-0.5 before:w-7 before:bg-current";
 
   return <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-    <nav aria-label="거래처 하단 메뉴" className="customer-mobile-nav fixed inset-x-0 bottom-0 z-50 flex border-t border-border bg-background sm:hidden" data-testid="mobile-tabbar">
+    <nav aria-label="거래처 하단 메뉴" data-partner-tabs="" className="customer-mobile-nav fixed inset-x-0 bottom-0 z-50 flex border-t border-border bg-background sm:hidden" data-testid="mobile-tabbar">
       {tabs.map(t => <Link key={t.href} href={t.href} data-testid={`tab-${t.href.slice(1)}`}
         aria-current={t.active ? "page" : undefined} className={`${item} ${t.active ? activeStyle : "text-muted-foreground"}`}>{t.label}</Link>)}
-      <SheetTrigger className={`${item} ${moreActive || moreOpen ? activeStyle : "text-muted-foreground"}`} data-testid="tab-more">더보기</SheetTrigger>
+      <SheetTrigger data-active={moreActive || moreOpen} className={`${item} ${moreActive || moreOpen ? activeStyle : "text-muted-foreground"}`} data-testid="tab-more">더보기</SheetTrigger>
     </nav>
     <SheetContent side="bottom" aria-describedby={undefined} data-testid="sheet-more" className="customer-mobile-sheet z-[65] max-h-[85dvh] overflow-y-auto rounded-t-2xl px-4 pt-4 sm:hidden">
       <SheetTitle className="mb-2">파트너 지원</SheetTitle>

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { AppHeader } from "@/components/AppHeader";
+import { PartnerSupport } from "@/components/PartnerSupport";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +27,9 @@ export default function VisitSetup() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  const doneHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (done) doneHeading.current?.focus(); }, [done]);
+  const dates = [date1, date2].filter(Boolean).join(" · ") || "담당자와 협의";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -48,36 +51,15 @@ export default function VisitSetup() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader />
-      <main className="mx-auto max-w-2xl px-5 py-10 sm:px-8">
-        <div className="mb-6">
-          <p className="eyebrow mb-2">Visit Setup</p>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">방문 커피 세팅 신청</h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            파트너 매장의 커피 세팅, 니트커피가 직접 찾아가 잡아드립니다.<br />
-            에스프레소·그라인더 세팅과 추출값 점검을 도와드려요.
-          </p>
-        </div>
-
-        {/* 무료 + 원거리 안내 */}
-        <Card className="mb-6 flex items-start gap-3 border-teal-600/20 bg-teal-50/40 p-4 dark:bg-teal-950/20">
-          <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
-          <p className="text-sm leading-relaxed text-foreground">
-            첫 방문 세팅은 <span className="font-semibold">무료</span>로 도와드립니다.
-            <br />
-            <span className="text-muted-foreground">
-              다만 거리가 많이 먼 지역은 방문 여건에 따라 소정의 출장비가 협의될 수 있습니다.
-            </span>
-          </p>
-        </Card>
-
+    <PartnerSupport page="visit" title="방문 커피 세팅 신청"
+      description="니트커피가 매장을 방문해 에스프레소 추출과 그라인더 세팅을 함께 점검합니다.">
         {done ? (
           <Card className="flex flex-col items-center gap-4 p-10 text-center" data-testid="card-visit-done">
             <CheckCircle2 className="h-12 w-12 text-teal-600" />
-            <h2 className="font-display text-xl font-semibold text-foreground">신청이 접수되었습니다</h2>
+            <h2 ref={doneHeading} tabIndex={-1} className="font-display text-xl font-semibold text-foreground">신청이 접수되었습니다</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              희망일을 참고해 담당자가 일정을 조율한 뒤 연락드리겠습니다.<br />감사합니다.
+              {VISIT_PURPOSE_LABELS[purpose]} · 희망일 {dates}<br />
+              담당자가 일정을 조율한 뒤 연락드리겠습니다.
             </p>
             <div className="mt-2 flex flex-wrap justify-center gap-2">
               <Button variant="outline" onClick={() => navigate("/catalog")} data-testid="button-go-catalog">카탈로그로</Button>
@@ -92,11 +74,16 @@ export default function VisitSetup() {
             </div>
           </Card>
         ) : (
-          <Card className="p-6 sm:p-8">
+          <div className="visit-grid">
+            <aside className="visit-guide">
+              <h2><MapPin size={18} aria-hidden="true" /> 방문 안내</h2>
+              <p>첫 방문 세팅은 <strong>무료</strong>입니다. 거리가 먼 지역은 출장비를 별도로 협의할 수 있습니다.</p>
+              <p>희망일을 알려주시면 담당자가 연락드려 일정을 확정합니다.</p>
+            </aside>
             <form onSubmit={submit} className="space-y-6">
               {/* 신청 거래처 (읽기 전용 안내) */}
               {me?.businessName && (
-                <div className="rounded-md border border-border bg-muted/30 px-4 py-3 text-sm">
+                <div className="visit-shop">
                   <span className="text-muted-foreground">신청 거래처</span>{" "}
                   <span className="font-semibold text-foreground">{me.businessName}</span>
                   {me.managerName ? <span className="text-muted-foreground"> · {me.managerName}</span> : null}
@@ -105,19 +92,15 @@ export default function VisitSetup() {
 
               {/* 방문 목적 */}
               <div className="space-y-2">
-                <Label className="text-xs">방문 목적</Label>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <p id="visit-reason">방문 목적</p>
+                <div className="visit-reasons" role="group" aria-labelledby="visit-reason">
                   {VISIT_PURPOSES.map((p) => (
                     <button
                       key={p}
                       type="button"
                       onClick={() => setPurpose(p)}
                       data-testid={`purpose-${p}`}
-                      className={`rounded-md border px-3 py-2.5 text-sm transition-colors ${
-                        purpose === p
-                          ? "border-foreground bg-foreground text-background"
-                          : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"
-                      }`}
+                      aria-pressed={purpose === p}
                     >
                       {VISIT_PURPOSE_LABELS[p]}
                     </button>
@@ -128,19 +111,20 @@ export default function VisitSetup() {
               {/* 방문 희망일 */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">방문 희망일 (1지망)</Label>
-                  <Input type="date" value={date1} onChange={(e) => setDate1(e.target.value)} data-testid="input-visit-date1" />
+                  <Label htmlFor="visit-date1" className="text-xs">방문 희망일 (1지망)</Label>
+                  <Input id="visit-date1" type="date" value={date1} onChange={(e) => setDate1(e.target.value)} data-testid="input-visit-date1" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">방문 희망일 (2지망)</Label>
-                  <Input type="date" value={date2} onChange={(e) => setDate2(e.target.value)} data-testid="input-visit-date2" />
+                  <Label htmlFor="visit-date2" className="text-xs">방문 희망일 (2지망)</Label>
+                  <Input id="visit-date2" type="date" value={date2} onChange={(e) => setDate2(e.target.value)} data-testid="input-visit-date2" />
                 </div>
               </div>
 
               {/* 연락처 */}
               <div className="space-y-1.5">
-                <Label className="text-xs">연락처</Label>
+                <Label htmlFor="visit-phone" className="text-xs">연락처</Label>
                 <Input
+                  id="visit-phone" type="tel" autoComplete="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder={me?.phone ? `${me.phone} (계정 등록 번호)` : "예: 010-1234-5678"}
@@ -151,8 +135,9 @@ export default function VisitSetup() {
 
               {/* 요청사항 */}
               <div className="space-y-1.5">
-                <Label className="text-xs">요청사항</Label>
+                <Label htmlFor="visit-message" className="text-xs">요청사항</Label>
                 <Textarea
+                  id="visit-message"
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   rows={5}
@@ -161,14 +146,16 @@ export default function VisitSetup() {
                 />
               </div>
 
+              <div className="visit-summary" aria-live="polite">
+                <span>{VISIT_PURPOSE_LABELS[purpose]}</span><span>희망일 · {dates}</span>
+              </div>
               <Button type="submit" className="w-full" size="lg" disabled={loading} data-testid="button-submit-visit">
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 방문 세팅 신청하기
               </Button>
             </form>
-          </Card>
+          </div>
         )}
-      </main>
-    </div>
+    </PartnerSupport>
   );
 }

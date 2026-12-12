@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { AppHeader } from "@/components/AppHeader";
+import { PartnerSupport, SupportError } from "@/components/PartnerSupport";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -92,10 +92,10 @@ export default function SampleRequest() {
     });
   }
 
-  const { data: eligibility, isLoading: eligLoading } = useQuery<Eligibility>({
+  const { data: eligibility, isLoading: eligLoading, isError: eligError, refetch: checkEligibility, isFetching: checking } = useQuery<Eligibility>({
     queryKey: ["/api/sample/eligibility"],
   });
-  const { data: products, isLoading: prodLoading } = useQuery<Product[]>({
+  const { data: products, isLoading: prodLoading, isError: prodError, refetch: reloadProducts, isFetching: reloading } = useQuery<Product[]>({
     queryKey: ["/api/products"],
   });
 
@@ -142,25 +142,23 @@ export default function SampleRequest() {
   }
 
   const eligible = eligibility?.eligible === true;
+  const chosen = beans.filter(p => selected.includes(p.id));
+  const unavailable = selected.filter(id => !beans.some(p => p.id === id));
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader />
-      <main className="mx-auto max-w-5xl px-5 py-10 sm:px-10">
-        <button
-          onClick={() => navigate("/catalog")}
-          className="mb-5 flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground hover:text-foreground"
-          data-testid="link-back-catalog"
-        >
-          <ArrowLeft className="h-4 w-4" /> 카탈로그
-        </button>
-        <p className="eyebrow mb-2">Sample</p>
-        <h1 className="font-display mb-2 text-3xl font-medium tracking-tight text-foreground">샘플 신청</h1>
-        <p className="mb-8 text-sm text-muted-foreground">
-          원두를 최대 {MAX_TYPES}종까지 각 500g씩 무료로 받아보실 수 있습니다. 샘플은 승인된 거래처당 1회 제공됩니다.
-        </p>
-
-        {eligLoading ? (
+    <PartnerSupport page="sample" title="샘플 신청"
+      description={<>승인된 거래처에 한 번, 원두를 최대 {MAX_TYPES}종까지 각 500g씩 무료로 보내드립니다.</>}>
+        <div className="sample-tools">
+          <button type="button" onClick={() => navigate("/catalog")} data-testid="link-back-catalog">
+            <ArrowLeft size={15} aria-hidden="true" /> 상품 발주
+          </button>
+          {eligible && !eligError && !prodError && <button type="button" onClick={() => document.getElementById("sample-review")?.focus()}>
+            선택 {selected.length} / {MAX_TYPES}종 · 신청 요약 ↓
+          </button>}
+        </div>
+        {eligError ? (
+          <SupportError label="샘플 신청 자격을 확인하지 못했습니다." retry={() => checkEligibility()} busy={checking} />
+        ) : eligLoading ? (
           <Skeleton className="h-40 w-full" />
         ) : !eligible ? (
           <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center" data-testid="card-not-eligible">
@@ -177,7 +175,8 @@ export default function SampleRequest() {
             )}
           </Card>
         ) : (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
+          prodError ? <SupportError label="원두 목록을 불러오지 못했습니다." retry={() => reloadProducts()} busy={reloading} /> :
+          <div className="sample-desk">
             <div className="space-y-3">
               {prodLoading ? (
                 <Skeleton className="h-64 w-full" />
@@ -193,36 +192,26 @@ export default function SampleRequest() {
                   return (
                     <Card
                       key={p.id}
-                      className={`p-4 ${on ? "border-foreground" : ""}`}
+                      className="sample-row"
                       data-testid={`row-sample-${p.id}`}
                     >
-                      <div
-                        onClick={() => toggle(p.id)}
-                        className="-m-1 flex cursor-pointer items-center gap-3 rounded-sm p-1 hover-elevate"
-                      >
-                        <div
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border ${on ? "border-foreground bg-foreground text-background" : "border-border"}`}
-                        >
-                          {on && <Check className="h-3.5 w-3.5" />}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-foreground">{p.name}</span>
-                            <span className="shrink-0 border border-border px-1.5 py-0.5 font-ui text-[10px] tracking-wide text-muted-foreground">
-                              {CATEGORY_LABEL[p.category] ?? p.category}
-                            </span>
-                          </div>
-                        </div>
-                        <span className="shrink-0 text-xs font-semibold text-muted-foreground">500g · 무료</span>
-                      </div>
-
+                      <button type="button" className="sample-select" aria-pressed={on}
+                        disabled={loading} onClick={() => toggle(p.id)}>
+                        <span aria-hidden="true">{on && <Check size={15} />}</span>
+                        <span>
+                          <strong>{p.name}</strong>
+                          <small>{CATEGORY_LABEL[p.category] ?? p.category}</small>
+                        </span>
+                        <span>500g · 무료</span>
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); toggleExpand(p.id); }}
                         className="mt-2 inline-flex items-center gap-1 font-ui text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground transition-colors hover:text-foreground"
+                        aria-expanded={open}
                         data-testid={`button-sample-info-${p.id}`}
                       >
-                        Coffee Information
+                        원두 정보와 추출 가이드
                         <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
                       </button>
 
@@ -269,7 +258,7 @@ export default function SampleRequest() {
             </div>
 
             <div>
-              <Card className="sticky top-24 space-y-4 p-5">
+              <Card id="sample-review" tabIndex={-1} className="space-y-4">
                 <h2 className="font-display text-lg font-semibold text-foreground">신청 요약</h2>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between text-muted-foreground">
@@ -278,8 +267,20 @@ export default function SampleRequest() {
                       {selected.length} / {MAX_TYPES}종
                     </span>
                   </div>
+                  <div className="sample-choices" aria-live="polite">
+                    {chosen.map(p => <div key={p.id}>
+                      <span>{p.name}</span>
+                      <button type="button" disabled={loading} aria-label={p.name + " 선택 해제"} onClick={() => toggle(p.id)}>해제</button>
+                    </div>)}
+                    {unavailable.map(id => <div key={id} role="alert">
+                      <span>신청할 수 없는 원두입니다.</span>
+                      <button type="button" disabled={loading} onClick={() => toggle(id)}>해제</button>
+                    </div>)}
+                    {!selected.length && <p>받아보실 원두를 선택해 주세요.</p>}
+                    {selected.length === MAX_TYPES && <p>다른 원두를 고르려면 하나를 해제해 주세요.</p>}
+                  </div>
                   <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
-                    <span className="text-foreground">합계</span>
+                    <span className="text-foreground">합계 · {chosen.length * 500}g</span>
                     <span className="font-ui tabular text-foreground">무료</span>
                   </div>
                 </div>
@@ -287,7 +288,7 @@ export default function SampleRequest() {
                   className="w-full"
                   size="lg"
                   onClick={submit}
-                  disabled={loading || selected.length === 0}
+                  disabled={loading || !chosen.length || !!unavailable.length}
                   data-testid="button-submit-sample"
                 >
                   {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -300,8 +301,7 @@ export default function SampleRequest() {
             </div>
           </div>
         )}
-      </main>
-    </div>
+    </PartnerSupport>
   );
 }
 

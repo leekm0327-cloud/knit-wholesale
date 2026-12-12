@@ -51,6 +51,7 @@ export default function OrderDetail() {
   const { add, setReorderNotice } = useCart();
   const reordering = useRef(false);
 
+  const lines = order ? readOrderItems(order.items) : [];
   const [reorderError, setReorderError] = useState("");
   const [editing, setEditing] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -91,7 +92,7 @@ export default function OrderDetail() {
     <div className="partner-editorial order-history order-detail min-h-screen bg-background">
       <AppHeader />
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="partner-detail-actions mb-5 flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => navigate("/orders")}
             className="flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
@@ -129,7 +130,7 @@ export default function OrderDetail() {
             <Card className="order-summary mb-6 flex flex-wrap items-center justify-between gap-3 p-5">
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="font-display text-base font-semibold tabular text-foreground">{order.orderNo}</h1>
+                  <h1 className="partner-order-number font-display text-base font-semibold tabular text-foreground">{order.orderNo}</h1>
                   <CustomerOrderState status={order.status} shipping={order.shipping} sample={order.isSample === 1} />
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -169,7 +170,24 @@ export default function OrderDetail() {
               />
             ) : (
               <div>
-                <section className="order-quick" aria-label="주문 상품"><h2>주문 상품 <span className="text-xs text-muted-foreground">· 금액은 공급가 기준</span></h2>{readOrderItems(order.items).map((it,i)=><div className="quick-item" key={i}><span>{it.name}</span><strong>{it.qty} EA</strong><span>{won(it.amount)}</span></div>)}<div className="quick-total"><span>주문 합계 <span className="text-xs text-muted-foreground">(부가세 포함)</span></span><strong>{won(order.totalAmount)}</strong></div><p>다시 담기는 현재 판매 상품과 적용 단가를 기준으로 합니다.</p></section><details className="invoice-fold"><summary>배송 정보 · 요청사항 · 거래명세서</summary><Invoice order={order} /></details>
+                <section className="order-quick" aria-label="주문 상품">
+                  <h2>주문 상품 {lines.length > 0 && `${lines.length}품목`} <span className="text-xs text-muted-foreground">· 공급가 기준</span></h2>
+                  {lines.map((it, i) => (
+                    <div className="quick-item" key={i}>
+                      <span>{it.name}{Number.isFinite(it.unitPrice) && <small>단가 {won(it.unitPrice)}</small>}</span>
+                      <strong>{it.qty} EA</strong><span>{won(it.amount)}</span>
+                    </div>
+                  ))}
+                  <div className="quick-total">
+                    <span>주문 합계 <span className="text-xs text-muted-foreground">(부가세 포함)</span></span>
+                    <strong>{won(order.totalAmount)}</strong>
+                  </div>
+                  <p>다시 담기는 현재 판매 상품과 적용 단가를 기준으로 합니다.</p>
+                </section>
+                <details className="invoice-fold">
+                  <summary>배송 정보 · 요청사항 · 거래명세서</summary>
+                  <Invoice order={order} />
+                </details>
               </div>
             )}
           </>

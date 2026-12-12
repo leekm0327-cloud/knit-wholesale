@@ -1,7 +1,8 @@
-import { AppHeader } from "@/components/AppHeader";
+import { PartnerSupport, SupportSearch } from "@/components/PartnerSupport";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useState } from "react";
+import { Link } from "wouter";
 import { Download, FileText, LogIn, KeyRound, ShoppingBag, ClipboardList, Pencil, X, UserCog, HelpCircle } from "lucide-react";
 
 const sections = [
@@ -15,10 +16,6 @@ const sections = [
   { id: "account", title: "8. 내 정보 변경", icon: UserCog },
   { id: "faq", title: "9. 자주 묻는 질문", icon: HelpCircle },
 ];
-
-function Anchor({ id }: { id: string }) {
-  return <div id={id} className="-mt-20 pt-20" />;
-}
 
 function H2({ children }: { children: React.ReactNode }) {
   return (
@@ -39,17 +36,10 @@ function P({ children }: { children: React.ReactNode }) {
 }
 
 function Tip({ children, variant = "tip" }: { children: React.ReactNode; variant?: "tip" | "warn" | "note" }) {
-  const styles = {
-    tip: "border-l-4 border-l-emerald-500 bg-emerald-50 dark:bg-emerald-950/30",
-    warn: "border-l-4 border-l-amber-500 bg-amber-50 dark:bg-amber-950/30",
-    note: "border-l-4 border-l-sky-500 bg-sky-50 dark:bg-sky-950/30",
-  }[variant];
-  const label = { tip: "TIP", warn: "주의", note: "참고" }[variant];
+  const label = { tip: "안내", warn: "주의", note: "참고" }[variant];
   return (
-    <div className={`mt-4 rounded-r-md px-4 py-3 text-sm leading-relaxed text-foreground/85 ${styles}`}>
-      <span className="mr-2 inline-block rounded bg-foreground px-1.5 py-0.5 font-ui text-[10px] font-bold uppercase tracking-wider text-background">
-        {label}
-      </span>
+    <div className="support-tip" data-tip={variant}>
+      <strong>{label}</strong>
       {children}
     </div>
   );
@@ -84,24 +74,27 @@ function Bullets({ items }: { items: React.ReactNode[] }) {
 }
 
 export default function Help() {
-  return (
-    <div className="min-h-screen bg-background">
-      <AppHeader />
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState<Record<string, string>>({});
+  useEffect(() => {
+    setIndex(Object.fromEntries(sections.map(({ id }) => [
+      id, document.getElementById(id)?.textContent?.toLowerCase().replace(/\s/g, "") ?? "",
+    ])));
+  }, []);
+  const term = query.toLowerCase().replace(/\s/g, "");
+  const matches = sections.filter(({ id }) => !term || index[id]?.includes(term));
+  function jump(id: string) {
+    const section = document.getElementById(id);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start" });
+  }
 
-      <div className="mx-auto max-w-[1100px] px-5 py-10 sm:px-10 sm:py-14">
-        {/* 헤더 */}
-        <div className="flex flex-col gap-4 border-b border-border pb-8 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <Badge variant="outline" className="mb-3 font-ui text-[10px] uppercase tracking-[0.14em]">
-              사용 안내
-            </Badge>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              니트커피 거래처 도움말
-            </h1>
-            <p className="mt-2 max-w-xl leading-relaxed text-muted-foreground">
-              가입부터 발주, 주문 관리, 내 정보 변경까지 — 사용에 필요한 모든 안내를 모아둔 곳이에요.
-            </p>
-          </div>
+  return (
+    <PartnerSupport page="help" title="거래처 도움말">
+        <div className="help-actions">
+          <Link href="/catalog">상품 발주 →</Link>
+          <Link href="/orders">주문 내역 →</Link>
+          <Link href="/chat">1:1 문의 →</Link>
           <Button asChild size="lg" className="shrink-0" data-testid="button-download-pdf">
             <a href="/knit_wholesale_manual.pdf" download>
               <Download className="mr-2 h-4 w-4" />
@@ -110,60 +103,20 @@ export default function Help() {
           </Button>
         </div>
 
-        <div className="mt-10 grid gap-10 lg:grid-cols-[220px_1fr]">
-          {/* 사이드 목차 (데스크탑) */}
-          <aside className="hidden lg:block">
-            <div className="sticky top-24 space-y-1">
-              <div className="mb-3 font-ui text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                목차
-              </div>
-              {sections.map((s) => {
-                const Icon = s.icon;
-                return (
-                  <a
-                    key={s.id}
-                    href={`#${s.id}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {s.title}
-                  </a>
-                );
-              })}
-            </div>
+        <div className="help-grid">
+          <aside id="help-index" tabIndex={-1}>
+            <SupportSearch label="도움말 검색" query={query} onQuery={setQuery} count={matches.length} />
+            <nav aria-label="도움말 목차">
+              {matches.map(({ id, title, icon: Icon }) => (
+                <button key={id} type="button" onClick={() => jump(id)}>
+                  <Icon size={16} aria-hidden="true" />{title}
+                </button>
+              ))}
+            </nav>
+            {!matches.length && <p>다른 단어로 검색하거나 <Link href="/chat">1:1 문의</Link>를 이용해 주세요.</p>}
           </aside>
-
-          {/* 본문 */}
-          <article className="space-y-14">
-            {/* 모바일 목차 */}
-            <Card className="p-5 lg:hidden">
-              <div className="mb-3 font-ui text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                목차
-              </div>
-              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-                {sections.map((s) => (
-                  <a
-                    key={s.id}
-                    href={`#${s.id}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className="rounded px-2 py-1.5 text-sm text-foreground/85 hover:bg-muted"
-                  >
-                    {s.title}
-                  </a>
-                ))}
-              </div>
-            </Card>
-
-            {/* 1. 가입 */}
-            <section>
-              <Anchor id="register" />
+          <article>
+            <section id="register" tabIndex={-1}>
               <H2>1. 거래처 가입</H2>
               <P>
                 니트커피 도매 사이트는 <b>거래처 등록 후</b> 사용하실 수 있어요. 회원가입 페이지에서 직접 등록하시거나,
@@ -185,11 +138,11 @@ export default function Help() {
               <Tip>
                 결제 방식 같은 별도 설정은 없어요. 가입 후 첫 발주 시 사장님이 거래 조건을 확인해 드려요.
               </Tip>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
             {/* 2. 로그인 */}
-            <section>
-              <Anchor id="login" />
+            <section id="login" tabIndex={-1}>
               <H2>2. 로그인</H2>
               <P>로그인 페이지에서 <b>상호명</b>과 <b>비밀번호</b>를 입력하면 돼요.</P>
               <Steps
@@ -197,23 +150,23 @@ export default function Help() {
                   <>주소창에 사이트 URL 입력 → 로그인 화면 자동 표시</>,
                   <>가입할 때 입력한 <b>상호명</b> 입력 (예: 테스트카페)</>,
                   <><b>비밀번호</b> 입력 후 <b>로그인</b> 버튼 클릭</>,
-                  <>로그인 성공 시 <b>원두 카탈로그</b> 화면이 열려요</>,
+                  <>로그인 후 <b>발주</b>에서 상품 목록을 확인할 수 있어요</>,
                 ]}
               />
               <Tip variant="note">
                 상호명이 기억나지 않으면 니트커피(knitcoffee00@gmail.com)로 연락 주세요.
               </Tip>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
             {/* 3. 비번 재설정 */}
-            <section>
-              <Anchor id="forgot" />
+            <section id="forgot" tabIndex={-1}>
               <H2>3. 비밀번호 재설정</H2>
               <P>비밀번호를 잊으셨다면 가입할 때 등록한 이메일로 재설정할 수 있어요.</P>
               <Steps
                 items={[
-                  <>로그인 화면에서 <b>비밀번호를 잊으셨나요?</b> 클릭</>,
-                  <>가입할 때 등록한 <b>이메일 주소</b> 입력 → <b>재설정 메일 보내기</b></>,
+                  <>로그인 화면에서 <b>비밀번호 찾기</b> 클릭</>,
+                  <>가입할 때 등록한 <b>이메일 주소</b> 입력 → <b>재설정 링크 요청</b></>,
                   <>이메일 받은 편지함 확인 → 메일 안의 <b>재설정 링크</b> 클릭</>,
                   <>새 비밀번호 입력 (6자 이상) → <b>비밀번호 변경</b></>,
                   <>변경된 비밀번호로 다시 로그인</>,
@@ -222,79 +175,35 @@ export default function Help() {
               <Tip variant="warn">
                 재설정 링크는 <b>발송 후 1시간 동안만</b> 유효해요. 메일이 안 보이면 스팸함도 확인해 보세요.
               </Tip>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
             {/* 4. 발주 */}
-            <section>
-              <Anchor id="order" />
+            <section id="order" tabIndex={-1}>
               <H2>4. 원두 발주</H2>
-              <P>로그인 후 카탈로그에서 원두를 골라 장바구니에 담고 주문하면 돼요.</P>
-
-              <H3>4-1. 카탈로그에서 원두 고르기</H3>
-              <Bullets
-                items={[
-                  <>상단 메뉴의 <b>Catalog</b> 클릭 → 전체 원두 목록 표시</>,
-                  <>각 카드에는 <b>이름, 가격(kg당), 가공방식, 컵노트</b> 등이 표시돼요</>,
-                  <>이름을 클릭하면 <b>상세 페이지</b>에서 더 자세한 정보를 볼 수 있어요</>,
-                ]}
-              />
-
-              <H3>4-2. 출고 방식 · 수량 선택</H3>
-              <Bullets
-                items={[
-                  <><b>출고 방식</b>: 홀빈(원두 통째) / 분쇄(주문 시 그라인딩) 중 선택</>,
-                  <>분쇄 선택 시 <b>분쇄도</b> 추가 선택 (에스프레소, 핸드드립, 프렌치프레스 등)</>,
-                  <><b>수량</b>: 1kg 단위로 입력 (기본 1)</>,
-                  <><b>장바구니 담기</b> 클릭</>,
-                ]}
-              />
-              <Tip>
-                분쇄 출고는 <b>주문 받은 후 당일 분쇄</b>해서 보내드려요. 신선한 상태로 받아보실 수 있어요.
-              </Tip>
-
-              <H3>4-3. 장바구니 확인 · 주문서 작성</H3>
-              <Bullets
-                items={[
-                  <>우측 상단 <b>장바구니 아이콘</b> 클릭</>,
-                  <>품목별 수량 조정 / 삭제 가능</>,
-                  <><b>배송지</b>는 내 정보에 등록된 기본 배송지로 자동 입력 (변경 가능)</>,
-                  <><b>요청 사항</b>: 자유롭게 입력 (예: "오전 도착 부탁드려요")</>,
-                  <>퀵 요청 체크박스로 <b>착불 요청 / 카카오톡 안내</b> 등 선택 가능</>,
-                ]}
-              />
-
-              <H3>4-4. 주문 확정 · 입금</H3>
-              <Steps
-                items={[
-                  <>장바구니에서 <b>주문하기</b> 클릭</>,
-                  <>최종 금액 확인 (부가세 별도 표시될 수 있어요)</>,
-                  <>아래 계좌로 입금</>,
-                ]}
-              />
-              <Card className="mt-4 bg-muted/40 p-4">
-                <div className="font-ui text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  입금 계좌
-                </div>
-                <div className="mt-1 font-mono text-sm font-semibold text-foreground">
-                  국민은행 098937-04-011092
-                </div>
-                <div className="text-sm text-foreground/85">예금주: 이강민(니트커피)</div>
-              </Card>
+              <Steps items={[
+                <>모바일에서는 <b>발주</b>, PC에서는 <b>상품 발주</b>를 선택하세요. 상품명이나 향미를 검색할 수 있어요.</>,
+                <>수량을 입력하고 <b>선택 품목</b>에서 확인하세요. <b>담고 확인</b>을 누르면 기존 장바구니에 선택한 수량이 더해져요.</>,
+                <>장바구니에서 수량과 요청사항을 확인하고 <b>주문 최종 확인</b>을 누르세요.</>,
+                <>배송지와 부가세를 포함한 금액을 확인한 뒤 <b>이 내용으로 주문</b>을 누르세요. 합산 주문은 <b>기존 주문에 추가</b>로 표시돼요.</>,
+                <>주문을 마치면 거래명세서에서 입금 계좌와 금액을 확인할 수 있어요.</>,
+              ]} />
+              <Tip>지난 주문의 <b>수량 불러오기</b>를 누르면 현재 판매 중인 상품을 기준으로 수량이 채워져요. 달라진 단가나 빠진 품목이 있는지 확인해 주세요.</Tip>
               <Tip variant="note">
                 주문 확정 후 <b>1~2영업일 내</b> 출고돼요. 입금 확인이 늦어지면 출고도 지연될 수 있어요.
               </Tip>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
             {/* 5. 주문 내역 */}
-            <section>
-              <Anchor id="orders" />
+            <section id="orders" tabIndex={-1}>
               <H2>5. 주문 내역 확인</H2>
-              <P>상단 메뉴의 <b>Orders</b>에서 지난 주문을 모두 확인할 수 있어요.</P>
+              <P><b>주문 내역</b>에서 지난 주문을 모두 확인할 수 있어요.</P>
               <Bullets
                 items={[
                   <><b>검색</b>: 주문번호 / 품목명으로 검색</>,
-                  <><b>상태 필터</b>: 접수됨 · 준비중 · 출고완료 · 취소 등</>,
-                  <><b>기간 필터</b>: 최근 1개월 / 3개월 / 6개월 / 전체</>,
+                  <><b>상태 필터</b>: 접수됨 · 출고 준비 중 · 송장 등록 · 부분 출고 등</>,
+                  <><b>기간 필터</b>: 최근 1주, 1개월, 3개월 또는 직접 설정</>,
                   <>주문을 클릭하면 <b>주문 상세</b>로 이동</>,
                 ]}
               />
@@ -307,17 +216,17 @@ export default function Help() {
                   <><b>주문 취소</b> · "접수됨" 상태일 때만 가능</>,
                 ]}
               />
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
             {/* 6. 주문 수정 */}
-            <section>
-              <Anchor id="edit" />
+            <section id="edit" tabIndex={-1}>
               <H2>6. 주문 수정</H2>
               <P><b>"접수됨" 상태</b>의 주문만 수정할 수 있어요. 출고 준비가 시작되면 수정이 막혀요.</P>
               <Steps
                 items={[
-                  <>Orders에서 수정할 주문 클릭 → 주문 상세 진입</>,
-                  <>우측 상단 <b>주문 수정</b> 버튼 클릭</>,
+                  <>주문 내역에서 수정할 주문의 상세 화면 열기</>,
+                  <><b>주문 수정</b> 버튼 클릭</>,
                   <>수량 조정 / 품목 삭제 / 요청 사항 변경</>,
                   <><b>저장</b> 클릭 → 변경 내용 반영</>,
                 ]}
@@ -325,32 +234,32 @@ export default function Help() {
               <Tip variant="warn">
                 상태가 <b>"준비중"</b>으로 바뀌면 수정 버튼이 사라져요. 급하게 변경이 필요하면 니트커피로 바로 연락 주세요.
               </Tip>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
             {/* 7. 주문 취소 */}
-            <section>
-              <Anchor id="cancel" />
+            <section id="cancel" tabIndex={-1}>
               <H2>7. 주문 취소</H2>
-              <P>이것도 <b>"접수됨" 상태</b>일 때만 가능해요.</P>
+              <P><b>접수됨</b> 상태에서만 취소할 수 있어요. 취소한 주문은 복구할 수 없어요.</P>
               <Steps
                 items={[
-                  <>Orders → 취소할 주문 클릭</>,
-                  <>우측 상단 <b>주문 취소</b> 버튼 클릭</>,
-                  <>취소 사유 간단히 입력 → 확인</>,
+                  <>주문 내역에서 취소할 주문의 상세 화면 열기</>,
+                  <><b>주문 취소</b> 버튼 클릭</>,
+                  <>취소할 주문이 맞는지 다시 확인한 뒤 <b>주문 취소</b> 선택</>,
                   <>이미 입금하신 경우 환불 받을 계좌 알려주세요</>,
                 ]}
               />
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
             {/* 8. 내 정보 */}
-            <section>
-              <Anchor id="account" />
+            <section id="account" tabIndex={-1}>
               <H2>8. 내 정보 변경</H2>
               <P>우측 상단 <b>사람 아이콘</b> 클릭 → 내 정보 페이지로 이동해요.</P>
 
               <H3>거래 잔액</H3>
               <P>
-                상단에 <b>누적 청구 / 누적 입금 / 잔액</b>이 표시돼요. 잔액이 마이너스(미수)면 미입금된 금액이 있다는 뜻이에요.
+                상단에 <b>누적 청구 / 누적 입금 / 잔액</b>이 표시돼요. 금액이 궁금하시면 월별 거래내역서에서 발주와 입금 내역을 비교해 보세요.
               </P>
 
               <H3>기본 정보 변경 (변경 가능)</H3>
@@ -364,11 +273,11 @@ export default function Help() {
               <Tip>
                 이메일은 세금계산서 발행·주문 알림·비밀번호 재설정 안내에 모두 사용돼요. 담당자가 바뀌면 직접 수정해주세요.
               </Tip>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
             {/* 9. FAQ */}
-            <section>
-              <Anchor id="faq" />
+            <section id="faq" tabIndex={-1}>
               <H2>9. 자주 묻는 질문</H2>
 
               <div className="mt-5 space-y-5">
@@ -379,15 +288,15 @@ export default function Help() {
                   },
                   {
                     q: "분쇄해서 보내주실 수 있나요?",
-                    a: "네, 출고 방식에서 '분쇄' 선택 후 분쇄도를 골라주세요. 주문 받은 후 당일 분쇄해서 보내드려요.",
+                    a: "분쇄가 필요하시면 주문 전에 1:1 문의로 원두와 추출 도구를 알려주세요. 분쇄 가능 여부를 확인해 드릴게요.",
                   },
                   {
                     q: "배송은 얼마나 걸리나요?",
                     a: "주문·입금 확인 후 보통 1~2영업일 내 출고돼요. 지역에 따라 추가 1~2일 소요될 수 있어요.",
                   },
                   {
-                    q: "택배비는요?",
-                    a: "기본 선불이며, 장바구니에서 '착불 요청'을 체크하면 착불로 변경돼요.",
+                    q: "퀵 배송은 어떻게 요청하나요?",
+                    a: "장바구니에서 퀵 요청을 선택해 주세요. 퀵 배송 비용은 착불이며, 주문 최종 확인에서 수령 방법을 확인할 수 있어요.",
                   },
                   {
                     q: "세금계산서는 자동 발행되나요?",
@@ -399,7 +308,7 @@ export default function Help() {
                   },
                   {
                     q: "비밀번호를 자주 잊어버려요.",
-                    a: "로그인 화면의 '비밀번호를 잊으셨나요?' 링크로 언제든 재설정할 수 있어요. 가입 이메일이 살아있어야 해요.",
+                    a: "로그인 화면의 '비밀번호 찾기' 링크로 언제든 재설정할 수 있어요. 가입 이메일이 살아있어야 해요.",
                   },
                   {
                     q: "여러 매장이 있는데 한 계정으로 써도 되나요?",
@@ -425,14 +334,13 @@ export default function Help() {
                     ),
                   },
                 ].map((item, i) => (
-                  <div key={i} className="border-b border-border pb-4 last:border-0">
-                    <div className="font-display text-base font-semibold text-foreground">
-                      Q. {item.q}
-                    </div>
-                    <div className="mt-1.5 leading-relaxed text-foreground/85">A. {item.a}</div>
-                  </div>
+                  <details key={i}>
+                    <summary>{item.q}</summary>
+                    <div>{item.a}</div>
+                  </details>
                 ))}
               </div>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
             {/* 푸터 안내 */}
@@ -446,7 +354,7 @@ export default function Help() {
                     </div>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    스크린샷이 포함된 14페이지 PDF 매뉴얼을 받으실 수 있어요.
+                    PDF의 화면과 버튼 이름은 현재 사이트와 다를 수 있어요.
                   </p>
                 </div>
                 <Button asChild variant="outline" data-testid="button-download-pdf-footer">
@@ -459,7 +367,6 @@ export default function Help() {
             </Card>
           </article>
         </div>
-      </div>
-    </div>
+    </PartnerSupport>
   );
 }

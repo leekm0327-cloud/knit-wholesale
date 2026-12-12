@@ -155,8 +155,15 @@ function CatalogDesk() {
   const { data: newsList } = useQuery<NewsSummary[]>({ queryKey: ["/api/news"] });
   const topNews = (newsList ?? []).slice(0, 4);
   const [qtyMap, setQtyMap] = useState<Record<number, number>>({});
-  const [mode, setMode] = useState<"frequent" | "all" | null>(null);
+  const [mode, setMode] = useState<"frequent" | "all" | "selected" | null>(null);
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  function chooseList(next: "frequent" | "all" | "selected") {
+    setMode(next);
+    setCategory("");
+    setSearch("");
+  }
   const [replaceArmed, setReplaceArmed] = useState(false);
   const advancing = useRef(false);
   const { add, items: cartItems, setReorderNotice, supplyAmount: cartSupply } = useCart();
@@ -181,7 +188,7 @@ function CatalogDesk() {
     const r = reorderItems(lastOrder, products, (item, qty) => { next[item.productId] = (next[item.productId] || 0) + qty; });
     if (!r || r.added === 0) { setReorderError(r?.skipped.join(" / ") || "지난 주문의 상품 정보를 읽을 수 없습니다."); return; }
     if (Object.values(qtyMap).some(q => q > 0) && !replaceArmed) { setReplaceArmed(true); return; }
-    setReplaceArmed(false);setReorderError("");setSearch("");setMode("all");setQtyMap(next);
+    setReplaceArmed(false);setReorderError("");chooseList("all");setQtyMap(next);
     setDraftNotice({ ...r, orderNo: lastOrder.orderNo });
   }
 
@@ -211,16 +218,26 @@ function CatalogDesk() {
   }
 
   const available = useMemo(() => (products ?? []).filter(p=>p.available !== 0 && p.hidden !== 1), [products]);
-  const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return available.filter(p => term ? p.name.toLowerCase().includes(term) : activeMode === "all" || frequentIds.has(p.id));
-  }, [available, search, activeMode, frequentIds]);
-  const grouped = useMemo(() => {
-    const categories = [...CATEGORY_ORDER];
-    for (const p of visible) if (!categories.some(c=>c.key===p.category)) categories.push({key:p.category,label:p.category,groupLabel:""});
-    return categories.map(cat=>({...cat,items:visible.filter(p=>p.category===cat.key)})).filter(c=>c.items.length);
-  },[visible,CATEGORY_ORDER]);
-  const selected = available.filter(p => (qtyMap[p.id] ?? 0)>0);
+  const categories = useMemo(() => {
+    const rows = [...CATEGORY_ORDER];
+    for (const p of available) {
+      if (!rows.some(c => c.key === p.category)) rows.push({ key: p.category, label: p.category, groupLabel: "" });
+    }
+    return rows.filter(c => available.some(p => p.category === c.key));
+  }, [available, CATEGORY_ORDER]);
+  const selected = available.filter(p => (qtyMap[p.id] ?? 0) > 0);
+  const term = search.trim().toLowerCase();
+  const results = useMemo(() => available.filter(p => {
+    if (!term) return true;
+    const group = categories.find(c => c.key === p.category);
+    const info = getCoffeeInfo(p);
+    return [p.name, p.origin, group?.label, group?.groupLabel, ...info.rows.map(([, value]) => value),
+      ...info.components.map(c => c.name)].join(" ").toLowerCase().includes(term);
+  }), [available, categories, term]);
+  const visible = results.filter(p => (!category || p.category === category)
+    && (activeMode === "selected" ? qtyMap[p.id] > 0 : activeMode === "all" || frequentIds.has(p.id)));
+  const grouped = categories.map(cat => ({ ...cat, items: visible.filter(p => p.category === cat.key) }))
+    .filter(c => c.items.length);
   // 누적 합계
   const totals = useMemo(() => {
     const supplyAmount = available.reduce((sum, p) => {
@@ -281,24 +298,54 @@ function CatalogDesk() {
             {draftNotice && <div className="desk-notice" role="status"><p>지난 주문의 수량을 채웠습니다. 수량과 최신 단가를 확인해 주세요.</p>
               {draftNotice.skipped.map((n,i)=><p key={i}>{n}</p>)}
               {draftNotice.changed.map((n,i)=><p key={i}>{n.name}: {won(n.before)} → {won(n.after)}</p>)}</div>}
-            <div className="desk-tools"><div className="desk-toggle" role="group" aria-label="상품 목록">
-              {frequentIds.size>0 && <button type="button" aria-pressed={activeMode==="frequent"} onClick={()=>{setMode("frequent");setSearch("");}}>자주 주문한 품목</button>}
-              <button type="button" aria-pressed={activeMode==="all"} onClick={()=>{setMode("all");setSearch("");}}>전체 상품</button>
-            </div><label><Search size={17} aria-hidden="true" /><span className="sr-only">상품 검색</span><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="상품명 검색" /></label></div>
+            <div className="desk-tools partner-find">
+              <div className="desk-toggle" role="group" aria-label="상품 목록">
+                {frequentIds.size > 0 && <button type="button" aria-pressed={activeMode === "frequent"} onClick={() => chooseList("frequent")}>자주 주문</button>}
+                <button type="button" aria-pressed={activeMode === "all"} onClick={() => chooseList("all")}>전체 상품</button>
+                <button type="button" aria-pressed={activeMode === "selected"} onClick={() => chooseList("selected")}>선택 품목 {selected.length}</button>
+              </div>
+              <label><Search size={17} aria-hidden="true" /><span className="sr-only">전체 상품 검색</span>
+                <input type="search" value={search} onChange={e => {
+                  setSearch(e.target.value);
+                  if (e.target.value.trim()) setMode("all");
+                }} placeholder="상품명, 원산지, 향미 검색" />
+              </label>
+            </div>
+            <div className="partner-filters">
+              <select aria-label="상품 분류" value={category} onChange={e => {
+                setCategory(e.target.value);
+                setMode("all");
+              }}>
+                <option value="">모든 분류</option>
+                {categories.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+              </select>
+              <span role="status">{visible.length}개 품목</span>
+              {(term || category || activeMode === "selected") && <button type="button" onClick={() => chooseList("all")}>전체 보기</button>}
+            </div>
             <div className="desk-legend" aria-hidden="true"><span>상품명 · 단위</span><span>단가</span><span>수량 (EA)</span><span>품목 금액</span></div>
-            {isLoading ? <Skeleton className="h-40 w-full" /> : isError ? <LoadError onRetry={()=>refetch()} title="상품 목록을 불러오지 못했습니다." /> : !grouped.length ? <p className="desk-note" role="status">표시할 상품이 없습니다.</p> :
+            {isLoading ? <Skeleton className="h-40 w-full" /> : isError ? <LoadError onRetry={()=>refetch()} title="상품 목록을 불러오지 못했습니다." /> : !grouped.length ? <p className="desk-note" role="status">{activeMode === "selected" ? "수량을 입력한 품목을 여기에서 모아 볼 수 있습니다." : term || category ? "조건에 맞는 상품이 없습니다. 다른 검색어나 분류를 선택해 주세요." : "표시할 상품이 없습니다."}</p> :
               grouped.map(group=><section key={group.key} className="desk-group" aria-label={group.label}>
-                {activeMode==="all" && grouped.length>1 && <h2>{group.groupLabel ? group.groupLabel+" · " : ""}{group.label}</h2>}
+                {grouped.length > 1 && <h2>{group.groupLabel ? group.groupLabel+" · " : ""}{group.label}</h2>}
                 <ul>{group.items.map(p=><ProductRow key={p.id} product={p} qty={qtyMap[p.id] ?? 0} onQtyChange={q=>setQty(p.id,q)} onToggleFavorite={()=>toggleFavorite(p)} />)}</ul>
               </section>)}
             <p className="desk-note">단가와 품목 금액은 부가세 별도입니다. 평일 12시 이전 주문은 택배 당일 출고 대상이며 주문량에 따라 지연될 수 있습니다.</p>
             <div className="desk-support"><KakaoChannelButton /><Link href="/visit-setup">커피 세팅 문의</Link><button type="button" onClick={()=>document.getElementById("espresso-section")?.scrollIntoView({behavior:"smooth"})}>니트커피 레시피</button></div>
           </section>
-          <aside className={`desk-ledger ${!selected.length&&!cartItems.length ? "desk-ledger-idle" : ""}`} aria-label="발주 요약">
+          <aside data-expanded={expanded} className={`desk-ledger ${!selected.length&&!cartItems.length ? "desk-ledger-idle" : ""}`} aria-label="발주 요약">
             <div className="desk-ledger-head"><h2 lang="en">Order Summary</h2></div>
-            <div className="desk-draft-lines">{selected.length ? selected.map(p=><div key={p.id}><span>{p.name}</span><b>{qtyMap[p.id]} EA</b></div>) : !cartItems.length && <p>상품 수량을 입력하면 여기에 담깁니다.</p>}
-              {cartItems.length > 0 && <p>기존 장바구니 금액을 포함합니다.</p>}</div>
-            <dl className="desk-totals"><div><dt>공급가</dt><dd>{won(summarySupply)}</dd></div><div><dt>부가세</dt><dd>{won(summaryVat)}</dd></div></dl>
+            <button className="partner-expand" type="button" aria-expanded={expanded} aria-controls="partner-breakdown" onClick={() => setExpanded(v => !v)}>
+              {expanded ? "품목 접기" : "품목과 세금 보기"} <ChevronDown size={15} aria-hidden="true" />
+            </button>
+            <div id="partner-breakdown">
+              <div className="desk-draft-lines">
+                {selected.length > 0 && <h3>이번 선택 · {selected.length}품목</h3>}
+                {selected.map(p => <div key={p.id}><span>{p.name}</span><b>{qtyMap[p.id]} EA</b></div>)}
+                {cartItems.length > 0 && <h3>기존 장바구니 · {cartItems.length}품목</h3>}
+                {cartItems.map(i => <div key={i.productId}><span>{i.name}</span><b>{i.qty} EA</b></div>)}
+                {!selected.length && !cartItems.length && <p>수량을 입력하면 품목별로 표시됩니다.</p>}
+              </div>
+              <dl className="desk-totals"><div><dt>공급가</dt><dd>{won(summarySupply)}</dd></div><div><dt>부가세</dt><dd>{won(summaryVat)}</dd></div></dl>
+            </div>
             <div className="desk-total" aria-live="polite" aria-atomic="true">
               <p data-testid="text-bean-progress">
                 {beanProgress.total === 0 ? "원두 최소 주문 5kg" : <>
@@ -317,7 +364,7 @@ function CatalogDesk() {
                 <strong data-testid="text-total">{won(summaryTotal)}</strong>
               </div>
             </div>
-            <Button disabled={(!selected.length&&!cartItems.length)||isError||isLoading||isFetching} onClick={addAllToCart} data-testid="button-add-all-to-cart">발주 확인<ArrowRight aria-hidden="true" /></Button>
+            <Button disabled={(!selected.length&&!cartItems.length)||isError||isLoading||isFetching} onClick={addAllToCart} data-testid="button-add-all-to-cart">{selected.length ? "담고 확인" : "장바구니"}<ArrowRight aria-hidden="true" /></Button>
           </aside>
         </div>
 

@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { AppHeader } from "@/components/AppHeader";
+import { PartnerSupport, SupportError, SupportSearch } from "@/components/PartnerSupport";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fmtDate } from "@/lib/format";
 
@@ -13,57 +14,50 @@ type NewsSummary = {
 };
 
 export default function News() {
-  const { data: list, isLoading } = useQuery<NewsSummary[]>({ queryKey: ["/api/news"] });
+  const [query, setQuery] = useState("");
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const { data: list, isLoading, isError, isFetching, refetch } = useQuery<NewsSummary[]>({ queryKey: ["/api/news"] });
 
+  const visible = (list ?? []).filter(n =>
+    (!pinnedOnly || n.pinned === 1) && n.title.toLowerCase().includes(query.trim().toLowerCase())
+  );
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader />
-      <main className="mx-auto max-w-[1200px] px-5 pb-24 pt-8 sm:px-8 sm:pt-10">
-        <div className="mb-6 border-b border-border pb-6">
-          <p className="eyebrow mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">News</p>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">니트커피 소식</h1>
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            니트커피가 전하는 소식과 정보를 확인해 보세요.
-          </p>
+    <PartnerSupport page="news" title="니트커피 소식">
+        <div className="news-tools">
+          <div role="group" aria-label="소식 분류">
+            <button type="button" aria-pressed={!pinnedOnly} onClick={() => setPinnedOnly(false)}>전체 소식</button>
+            <button type="button" aria-pressed={pinnedOnly} onClick={() => setPinnedOnly(true)}>주요 소식</button>
+          </div>
+          <SupportSearch label="소식 제목 검색" query={query} onQuery={setQuery} count={visible.length} />
         </div>
-
-        {isLoading ? (
+        {isError ? (
+          <SupportError label="소식을 불러오지 못했습니다." retry={() => refetch()} busy={isFetching} />
+        ) : isLoading ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-56 w-full" />
             ))}
           </div>
-        ) : (list ?? []).length === 0 ? (
+        ) : !visible.length ? (
           <div className="py-24 text-center text-sm text-muted-foreground" data-testid="text-news-empty">
-            아직 등록된 소식이 없습니다.
+            {query.trim() || pinnedOnly ? (
+              <>조건에 맞는 소식이 없습니다.<button type="button" onClick={() => { setQuery(""); setPinnedOnly(false); }}>전체 보기</button></>
+            ) : "아직 등록된 소식이 없습니다."}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {(list ?? []).map((n) => (
-              <Link
-                key={n.id}
-                href={`/news/${n.id}`}
-                className="group overflow-hidden rounded-lg border border-border bg-card transition-shadow hover:shadow-md"
-                data-testid={`card-news-${n.id}`}
-              >
-                <div className="aspect-[3/2] w-full overflow-hidden bg-muted">
-                  {n.coverImage ? (
-                    <img src={n.coverImage} alt={n.title} className="h-full w-full object-cover transition-transform group-hover:scale-105" />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">니트커피</div>
-                  )}
+          <div className="support-stories">
+            {visible.map(n => (
+              <Link key={n.id} href={`/news/${n.id}`} data-testid={`card-news-${n.id}`}>
+                {n.coverImage && <img src={n.coverImage} alt="" loading="lazy" />}
+                <div>
+                  <p>{n.pinned === 1 && <strong>주요 소식</strong>}{n.publishedAt ? fmtDate(n.publishedAt).split(" ")[0] : ""}</p>
+                  <h2>{n.title}</h2>
                 </div>
-                <div className="p-4">
-                  <h3 className="line-clamp-2 text-sm font-semibold text-foreground">{n.title}</h3>
-                  {n.publishedAt ? (
-                    <p className="mt-1 text-xs text-muted-foreground">{fmtDate(n.publishedAt)}</p>
-                  ) : null}
-                </div>
+                <span aria-hidden="true">→</span>
               </Link>
             ))}
           </div>
         )}
-      </main>
-    </div>
+    </PartnerSupport>
   );
 }

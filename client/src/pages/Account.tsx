@@ -72,7 +72,7 @@ export default function Account() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="partner-editorial partner-profile min-h-screen bg-background">
       <AppHeader />
       <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
         <div className="eyebrow">Account</div>
@@ -80,6 +80,14 @@ export default function Account() {
         <p className="mb-6 text-sm text-muted-foreground">
           주문 시 거래명세서에 자동으로 반영됩니다. 이메일은 비밀번호 찾기와 주문 안내 메일에 쓰이니 정확히 유지해 주세요.
         </p>
+
+        <nav className="partner-links" aria-label="내 정보 바로가기">
+          <button type="button" onClick={() => document.getElementById("partner-address")?.focus()}>기본 배송지 ↓</button>
+          <button type="button" onClick={() => document.getElementById("partner-contact")?.focus()}>거래처 정보 ↓</button>
+          <button type="button" onClick={() => document.getElementById("partner-password")?.focus()}>비밀번호 ↓</button>
+          <button type="button" onClick={() => navigate("/orders")}>주문 내역 →</button>
+          <button type="button" onClick={() => navigate("/statement")}>거래내역서 →</button>
+        </nav>
 
         {ledgerLoading && !ledger && (
           <Card className="mb-6 p-5"><Skeleton className="h-24 w-full" /></Card>
@@ -91,7 +99,7 @@ export default function Account() {
         )}
 
         {ledger?.balance && (
-          <Card className="mb-6 overflow-hidden">
+          <Card className="partner-balance mb-6 overflow-hidden">
             <div className="flex items-center justify-between border-b p-5">
               <div className="flex items-center gap-2">
                 <Wallet className="h-4 w-4 text-muted-foreground" />
@@ -112,8 +120,8 @@ export default function Account() {
               </div>
             </div>
             {ledger.rows.length > 0 && (
-              <div className="border-t">
-                <div className="px-5 py-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">최근 거래</div>
+              <details className="border-t">
+                <summary className="cursor-pointer px-5 py-3 text-sm font-medium">최근 거래 {Math.min(ledger.rows.length, 8)}건</summary>
                 <div className="divide-y">
                   {ledger.rows.slice(0, 8).map((r) => (
                     <div key={`${r.kind}-${r.id}`} className="flex items-center justify-between px-5 py-2.5 text-xs">
@@ -133,7 +141,7 @@ export default function Account() {
                     </div>
                   ))}
                 </div>
-              </div>
+              </details>
             )}
             <div className="flex items-center justify-between gap-3 border-t bg-muted/30 px-5 py-2.5 text-[11px] text-muted-foreground">
               <span>입금은 관리자가 확인 후 반영됩니다.</span>
@@ -150,6 +158,7 @@ export default function Account() {
         )}
 
         <Card className="p-6">
+          <h2 id="partner-contact" tabIndex={-1}>거래처 정보</h2>
           <form onSubmit={save} className="space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="상호">
@@ -169,11 +178,11 @@ export default function Account() {
               </Field>
             </div>
             <Field label="기본 배송지">
-              <Input value={form.defaultAddress} onChange={(e) => set("defaultAddress", e.target.value)} data-testid="input-defaultAddress" />
+              <Input id="partner-address" value={form.defaultAddress} onChange={(e) => set("defaultAddress", e.target.value)} data-testid="input-defaultAddress" />
             </Field>
             <Button type="submit" disabled={loading} data-testid="button-save-account">
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              저장
+              거래처 정보 저장
             </Button>
           </form>
         </Card>
@@ -223,7 +232,7 @@ function PasswordCard() {
       </p>
       <form onSubmit={submit} className="space-y-4">
         <Field label="현재 비밀번호">
-          <Input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" data-testid="input-current-password" />
+          <Input id="partner-password" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" data-testid="input-current-password" />
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="새 비밀번호 (6자 이상)">

@@ -70,6 +70,15 @@ export default function Orders() {
     });
   }, [orders, query, statusFilter, dateRange, fromDate, toDate]);
 
+  const hasFilters = !!query.trim() || statusFilter !== "all" || dateRange !== "all";
+  const invalidDates = dateRange === "custom" && fromDate && toDate && fromDate > toDate;
+  function resetFilters() {
+    setQuery("");
+    setStatusFilter("all");
+    setDateRange("all");
+    setFromDate("");
+    setToDate("");
+  }
   const hasOrders = !!orders && orders.length > 0;
 
   return (
@@ -142,7 +151,14 @@ export default function Orders() {
           </div>
         )}
 
-        {dateRange === "custom" && fromDate && toDate && fromDate > toDate && <p role="alert" className="mb-4 text-sm text-destructive">조회 시작일은 종료일보다 늦을 수 없습니다.</p>}
+        {hasOrders && !isError && (
+          <div className="partner-results">
+            <span role="status">{invalidDates ? "기간 확인 필요" : hasFilters ? `검색 결과 ${filtered.length}건 / 전체 ${orders.length}건` : `전체 ${orders.length}건`}</span>
+            {hasFilters && <button type="button" onClick={resetFilters}>조건 초기화</button>}
+            <button type="button" onClick={() => navigate("/statement")}>거래내역서 →</button>
+          </div>
+        )}
+        {invalidDates && <p role="alert" className="mb-4 text-sm text-destructive">조회 시작일은 종료일보다 늦을 수 없습니다.</p>}
 
         {isLoading ? (
           <div className="space-y-3">
@@ -158,11 +174,11 @@ export default function Orders() {
             <p className="text-sm text-muted-foreground">아직 주문 내역이 없습니다.</p>
             <Button onClick={() => navigate("/catalog")}>상품 보러가기</Button>
           </Card>
-        ) : filtered.length === 0 ? (
+        ) : invalidDates ? null : filtered.length === 0 ? (
           <Card className="flex flex-col items-center gap-3 py-16 text-center">
             <ClipboardList className="h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm text-muted-foreground">조건에 맞는 주문이 없습니다.</p>
-            <Button variant="outline" onClick={() => { setQuery(""); setStatusFilter("all"); setDateRange("all"); setFromDate(""); setToDate(""); }}>전체 주문 보기</Button>
+            <Button variant="outline" onClick={resetFilters}>전체 주문 보기</Button>
           </Card>
         ) : (
           <div className="partner-order-list">
@@ -196,7 +212,7 @@ export default function Orders() {
                     className="shrink-0"
                   >
                     <FileText className="mr-1.5 h-4 w-4" />
-                    주문 보기
+                    주문 상세
                   </Button>
                 </Card>
               );

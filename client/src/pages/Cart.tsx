@@ -56,7 +56,7 @@ export default function Cart() {
 
   // 상품별 최소 주문 수량 위반 목록
   const minViolations = items
-    .map((i) => ({ name: i.name, qty: i.qty, min: minMap.get((i as any).productId) ?? 0 }))
+    .map((i) => ({ productId: i.productId, name: i.name, qty: i.qty, min: minMap.get((i as any).productId) ?? 0 }))
     .filter((v) => v.min > 0 && v.qty > 0 && v.qty < v.min);
 
   function payload(reviewItems = items) {
@@ -116,18 +116,28 @@ export default function Cart() {
     <div className="partner-editorial partner-cart min-h-screen bg-background">
       <AppHeader />
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-10 sm:py-10">
-        <button
-          onClick={() => navigate("/catalog")}
-          className="mb-5 flex min-h-11 items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground hover:text-foreground"
-          data-testid="link-back-catalog"
-        >
-          <ArrowLeft className="h-4 w-4" /> 카탈로그
-        </button>
+        <div className="partner-steps">
+          <button
+            onClick={() => navigate("/catalog")}
+            className="mb-5 flex min-h-11 items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground hover:text-foreground"
+            data-testid="link-back-catalog"
+          >
+            <ArrowLeft className="h-4 w-4" /> 상품 선택
+          </button>
+          <span aria-current={!quote ? "step" : undefined}>장바구니</span>
+          <span aria-hidden="true">›</span>
+          <span aria-current={quote ? "step" : undefined}>최종 확인</span>
+        </div>
         <div className="partner-pagehead">
-          <p className="partner-kicker">KNIT COFFEE / CART</p>
           <h1 ref={heading} tabIndex={-1} className="font-display text-3xl font-medium tracking-tight text-foreground">{quote ? "주문 최종 확인" : "장바구니"}</h1>
           <p>{quote ? "배송지와 부가세가 포함된 최종 금액을 확인하세요." : "담은 품목의 수량과 단가를 확인하세요."}</p>
         </div>
+        {!!items.length && !submitUnknown && (
+          <button type="button" className="partner-jump" onClick={() => document.getElementById("cart-overview")?.focus()}>
+            <span>{quote ? (quote.mergeOrderNo ? "합산 최종 금액" : "최종 금액") : `${items.length}품목 · 예상 합계`}</span>
+            <strong>{won(quote ? quote.totalAmount : total)} ↓</strong>
+          </button>
+        )}
         {(reviewError || submitUnknown) && <div role="alert" className="mb-6 border border-destructive p-4 text-sm text-destructive break-keep">
           <p>{submitUnknown ? "주문 접수 결과를 확인하지 못했습니다. 중복 주문을 막기 위해 주문 내역을 먼저 확인해 주세요." : reviewError}</p>
           {submitUnknown && <div className="mt-2 flex flex-wrap gap-2">
@@ -163,6 +173,7 @@ export default function Cart() {
               {items.map((i) => (
                 <Card
                   key={i.productId}
+                  id={`cart-line-${i.productId}`} tabIndex={-1}
                   className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center"
                   data-testid={`row-cart-${i.productId}`}
                 >
@@ -175,6 +186,9 @@ export default function Cart() {
                     </div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
                       단가 {won(i.unitPrice)}
+                      {minViolations.some(v => v.productId === i.productId) && (
+                        <p className="partner-warning">최소 {minMap.get(i.productId)} EA · {(minMap.get(i.productId) ?? 0) - i.qty} EA 더 필요</p>
+                      )}
                     </div>
                   </div>
 
@@ -259,7 +273,7 @@ export default function Cart() {
 
             {/* 요약 */}
             <div>
-              <Card className="sticky top-24 space-y-4 p-5">
+              <Card id="cart-overview" tabIndex={-1} className="lg:sticky lg:top-24 space-y-4 p-5">
                 <h2 className="font-display text-lg font-semibold text-foreground">주문 요약</h2>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between text-muted-foreground">
@@ -271,7 +285,7 @@ export default function Cart() {
                     <span className="tabular text-foreground">{won(vat)}</span>
                   </div>
                   <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
-                    <span className="text-foreground">이번 상품 합계</span>
+                    <span className="text-foreground">예상 합계 (부가세 포함)</span>
                     <span className="font-ui tabular text-foreground" data-testid="text-cart-total">{won(total)}</span>
                   </div>
                 </div>
@@ -292,8 +306,9 @@ export default function Cart() {
                   </div>
                 )}
                 {minViolations.map((v) => (
-                  <div key={v.name} className="rounded-none border border-destructive/60 bg-destructive/5 px-3 py-2 text-xs text-destructive" data-testid="text-min-item-warning">
-                    '{v.name}'은(는) 최소 {v.min}개부터 주문 가능합니다. 현재 {v.qty}개.
+                  <div key={v.productId} className="rounded-none border border-destructive/60 bg-destructive/5 px-3 py-2 text-xs text-destructive" data-testid="text-min-item-warning">
+                    {v.name} · 최소 {v.min} EA
+                    <button type="button" className="ml-2 underline underline-offset-4" onClick={() => document.getElementById(`cart-line-${v.productId}`)?.focus()}>수량 수정 ↑</button>
                   </div>
                 ))}
                 <Button

@@ -64,16 +64,14 @@ export default function ProductDetail() {
   });
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="partner-editorial partner-product min-h-screen bg-background">
       <AppHeader />
 
       <main className="mx-auto max-w-[1100px] px-5 py-8 sm:px-8 sm:py-10">
         <div className="mb-6">
-          <Link href="/catalog">
-            <a className="inline-flex items-center gap-1.5 font-ui text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-foreground" data-testid="link-back">
+          <Link href="/catalog" className="inline-flex min-h-11 items-center gap-1.5 font-ui text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground" data-testid="link-back">
               <ArrowLeft className="h-3.5 w-3.5" />
-              Catalog로 돌아가기
-            </a>
+              상품 발주
           </Link>
         </div>
 
@@ -95,7 +93,9 @@ export default function ProductDetail() {
 }
 
 function ProductDetailView({ product }: { product: Product }) {
-  const { add } = useCart();
+  const { add, items } = useCart();
+  const inCart = items.find(i => i.productId === product.id)?.qty ?? 0;
+  const minimum = product.minOrderQty ?? 0;
   const { toast } = useToast();
   const [qty, setQty] = useState(0);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -144,6 +144,11 @@ function ProductDetailView({ product }: { product: Product }) {
             {detail.tagline}
           </p>
         )}
+        <div className="partner-links">
+          <button type="button" onClick={() => document.getElementById("product-purchase")?.focus()}>단가와 수량 ↓</button>
+          {images.length > 0 && <button type="button" onClick={() => document.getElementById("product-images")?.focus()}>상세 이미지 ↓</button>}
+          {inCart > 0 && <Link href="/cart">장바구니 {inCart} EA →</Link>}
+        </div>
       </header>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
@@ -184,7 +189,7 @@ function ProductDetailView({ product }: { product: Product }) {
         </div>
 
         {/* 우측: 주문 패널 (sticky) */}
-        <aside className="lg:sticky lg:top-24 lg:self-start">
+        <aside id="product-purchase" tabIndex={-1} aria-label="단가와 수량" className="lg:sticky lg:top-24 lg:self-start">
           <div className="space-y-4 border border-border bg-background p-5">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -230,6 +235,11 @@ function ProductDetailView({ product }: { product: Product }) {
               </div>
             </div>
 
+            <div className="partner-quantity-note" aria-live="polite">
+              {minimum > 0 && <p>품목 최소 수량 {minimum} EA</p>}
+              {inCart > 0 && <p>장바구니 {inCart} EA{qty > 0 && ` + 선택 ${qty} EA = ${inCart + qty} EA`}</p>}
+              {qty > 0 && inCart + qty < minimum && <p className="partner-warning">최소 수량까지 {minimum - inCart - qty} EA 더 필요합니다.</p>}
+            </div>
             {qty > 0 && (
               <div className="space-y-1 border-t border-border pt-3 text-xs">
                 <div className="flex justify-between text-muted-foreground">
@@ -258,12 +268,13 @@ function ProductDetailView({ product }: { product: Product }) {
             >
               {soldOut ? "품절" : "장바구니에 담기"}
             </Button>
+            {inCart > 0 && <Link className="partner-cart-link" href="/cart">장바구니 확인 →</Link>}
           </div>
         </aside>
       </div>
 
       {images.length > 0 && (
-        <section aria-label="상품 상세 이미지" className="border-t border-border pt-8" data-testid="product-detail-images">
+        <section id="product-images" tabIndex={-1} aria-label="상품 상세 이미지" className="border-t border-border pt-8" data-testid="product-detail-images">
           <h2 className="mb-5 font-display text-lg font-semibold text-foreground">상품 상세</h2>
           <div className="mx-auto w-full max-w-[860px]">
             {images.map((src, i) => (

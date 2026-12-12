@@ -17,6 +17,7 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
   return <div className="grid grid-cols-1 gap-6 break-keep lg:grid-cols-[1fr_320px]" data-testid="order-confirmation">
     <div className="space-y-6">
       <Card className="p-5 sm:p-6">
+        {quote.mergeOrderNo && <p className="partner-merge">기존 주문 {quote.mergeOrderNo}에 추가됩니다.</p>}
         <h2 className="mb-2 text-base font-semibold">{merge ? "이번에 추가할 상품" : "주문할 상품"}</h2>
         {quote.items.map(i => <div key={i.productId} className="flex items-center justify-between gap-4 border-b border-border py-5 last:border-b-0">
           <div className="min-w-0">
@@ -25,11 +26,11 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
           </div>
           <span className="knit-qty shrink-0 font-ui text-[21px] font-medium tabular-nums">{i.qty} EA</span>
         </div>)}
-        <div className="flex justify-between pt-4 text-sm"><span>이번 주문 수량</span><span>{quote.items.reduce((s,i)=>s+i.qty,0)} EA</span></div>
+        <div className="flex justify-between pt-4 text-sm"><span>{merge ? "추가 수량" : "이번 주문 수량"}</span><span>{quote.items.reduce((s,i)=>s+i.qty,0)} EA</span></div>
       </Card>
       <Card className="space-y-5 p-5 text-sm sm:p-6">
         <div><h2 className="mb-2 font-medium">배송지</h2><p>{quote.delivery.businessName}</p><p className="mt-1 text-muted-foreground">{quote.delivery.defaultAddress || "등록된 배송지가 없습니다."}</p>
-          <button className="mt-2 inline-flex min-h-11 items-center underline underline-offset-4" onClick={onAccount}>내 정보에서 수정</button></div>
+          <button className="mt-2 inline-flex min-h-11 items-center underline underline-offset-4" onClick={onAccount}>배송지 수정 →</button></div>
         <div><h2 className="mb-2 font-medium">연락처</h2><p className="text-muted-foreground">{quote.delivery.managerName} · {quote.delivery.phone || "연락처 미등록"}</p></div>
         <div><h2 className="mb-2 font-medium">요청사항</h2><p className="whitespace-pre-wrap text-muted-foreground">{quote.note || "없음"}</p></div>
         <div><h2 className="mb-2 font-medium">수령 방법</h2><p>{finalQuick ? "퀵 요청 · 비용 착불" : "퀵 요청 없음"}</p></div>
@@ -43,8 +44,8 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
       </Card>
       <button className="inline-flex min-h-11 items-center text-sm underline underline-offset-4" onClick={onBack} disabled={loading}>장바구니 수정</button>
     </div>
-    <div><Card className="space-y-5 p-5 lg:sticky lg:top-24">
-      <h2 className="font-display text-lg font-semibold">주문 요약</h2>
+    <div><Card id="cart-overview" tabIndex={-1} className="space-y-5 p-5 lg:sticky lg:top-24">
+      <h2 className="font-display text-lg font-semibold">{quote.mergeOrderNo ? "기존 주문과 합산" : "최종 주문 요약"}</h2>
       {quote.mergeOrderNo && <div className="space-y-3 border border-border p-4 text-sm text-foreground">
         <p><strong>{quote.mergeOrderNo}</strong>에 추가됩니다. 새 주문을 따로 만들지 않습니다.</p>
         {merge && <p className="font-semibold tabular-nums">
@@ -64,7 +65,7 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
         <div className="flex justify-between"><dt>부가세 (10%)</dt><dd>{won(quote.vat)}</dd></div>
         {merge && <>
           <div className="flex justify-between border-t border-border pt-3"><dt>기존 주문 금액</dt><dd>{won(merge.previousTotal)}</dd></div>
-          <div className="flex justify-between"><dt>이번 추가 금액</dt><dd className="font-semibold">{won(merge.addedAmount)}</dd></div>
+          <div className="flex justify-between"><dt className="partner-delta">이번 추가 금액</dt><dd className="font-semibold">{won(merge.addedAmount)}</dd></div>
         </>}
         <div className="flex justify-between border-t border-border pt-4 text-base font-semibold"><dt>{merge ? "합산 최종 금액" : "최종 금액"}</dt><dd data-testid="confirmation-total">{won(quote.totalAmount)}</dd></div>
       </dl>

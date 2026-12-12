@@ -34,7 +34,7 @@ export default function Statement() {
   const [queryKey, setQueryKey] = useState<string | null>(`${presets.lastMonth.start}_${presets.lastMonth.end}`);
   const [applied, setApplied] = useState({ start: presets.lastMonth.start, end: presets.lastMonth.end });
 
-  const { data: result, isLoading, error } = useQuery<TransactionResult>({
+  const { data: result, isLoading, error, refetch, isFetching } = useQuery<TransactionResult>({
     queryKey: ["/api/account/transactions", queryKey],
     queryFn: async () => {
       const res = await fetch(`/api/account/transactions?startDate=${applied.start}&endDate=${applied.end}`, { credentials: "include" });
@@ -48,8 +48,14 @@ export default function Statement() {
     retry: false,
   });
 
+  const invalid = !startDate || !endDate || startDate > endDate;
+  const changed = startDate !== applied.start || endDate !== applied.end;
   function search() {
-    if (!startDate || !endDate) return;
+    if (invalid) return;
+    if (!changed) {
+      void refetch();
+      return;
+    }
     setApplied({ start: startDate, end: endDate });
     setQueryKey(`${startDate}_${endDate}`);
   }
@@ -67,7 +73,7 @@ export default function Statement() {
             </p>
           </div>
           {result && (
-            <Button variant="outline" onClick={() => printStatement(result)} data-testid="button-print-statement">
+            <Button variant="outline" disabled={changed || isFetching || !!error} onClick={() => printStatement(result)} data-testid="button-print-statement">
               <Printer className="mr-1.5 h-4 w-4" />
               인쇄 / PDF
             </Button>
@@ -77,17 +83,18 @@ export default function Statement() {
         <div className="partner-statement-filters mb-6 space-y-4 border border-border p-4 print:hidden">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">시작일</Label>
-              <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-40" data-testid="input-start-date" />
+              <Label htmlFor="statement-start" className="text-xs">시작일</Label>
+              <Input id="statement-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-40" data-testid="input-start-date" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">종료일</Label>
-              <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-40" data-testid="input-end-date" />
+              <Label htmlFor="statement-end" className="text-xs">종료일</Label>
+              <Input id="statement-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-40" data-testid="input-end-date" />
             </div>
             <div className="flex gap-2 pb-0.5">
               {Object.values(presets).map((p) => (
                 <button
                   key={p.label}
+                  aria-pressed={p.start === startDate && p.end === endDate}
                   onClick={() => { setStartDate(p.start); setEndDate(p.end); }}
                   className="rounded border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
@@ -95,10 +102,18 @@ export default function Statement() {
                 </button>
               ))}
             </div>
-            <Button onClick={search} data-testid="button-search-statement">조회</Button>
+            <Button disabled={invalid || isFetching} onClick={search} data-testid="button-search-statement">{isFetching ? "조회 중" : "조회"}</Button>
           </div>
         </div>
 
+        <div className="partner-period print:hidden">
+          {invalid ? <p role="alert" className="partner-warning">{!startDate || !endDate ? "시작일과 종료일을 선택해 주세요." : "시작일은 종료일보다 늦을 수 없습니다."}</p>
+            : changed && <p role="status">조회 버튼을 누르면 선택한 기간으로 바뀝니다.</p>}
+          {result && <h2>조회 기간 <span>{applied.start} ~ {applied.end}</span></h2>}
+          {error && <div role="alert" className="partner-warning">조회하지 못했습니다. {result && "이전 조회 결과를 표시합니다."}
+            <button type="button" disabled={isFetching} onClick={() => void refetch()}>다시 시도</button>
+          </div>}
+        </div>
         {isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 5 }).map((_, i) => (
@@ -114,8 +129,6 @@ export default function Statement() {
             </dl>
             <StatementDoc result={result} />
           </>
-        ) : error ? (
-          <div className="py-16 text-center text-sm text-muted-foreground">{(error as Error).message}</div>
         ) : null}
       </main>
       <StatementPrintStyle />

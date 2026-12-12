@@ -1,6 +1,7 @@
+import { Link } from "wouter";
 import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { AppHeader } from "@/components/AppHeader";
+import { PartnerSupport, SupportError, SupportSearch } from "@/components/PartnerSupport";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,39 +26,31 @@ export default function Board() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const [tab, setTab] = useState<TabKey>("notice");
+  const [search, setSearch] = useState("");
   const [writeOpen, setWriteOpen] = useState(false);
   const [activePostId, setActivePostId] = useState<number | null>(null);
 
-  const { data: posts, isLoading } = useQuery<PostWithMeta[]>({
+  const { data: posts, isLoading, isError, isFetching, refetch } = useQuery<PostWithMeta[]>({
     queryKey: [`/api/posts?category=${tab}`],
   });
+
+  const term = search.trim().toLowerCase();
+  const results = (posts ?? []).filter(p => p.title.toLowerCase().includes(term));
 
   // 공지 탭은 관리자만 작성 가능
   const canWrite = tab === "notice" ? isAdmin : !!user;
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader />
-      <main className="mx-auto max-w-[1100px] px-5 py-8 sm:px-8 sm:py-10">
-        <div className="mb-6 flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="eyebrow mb-1">Community board</p>
-            <h1 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-              거래처 게시판
-            </h1>
-          </div>
-          <p className="max-w-md text-xs leading-relaxed text-muted-foreground sm:text-right">
-            공지/문의/자유 게시판에서 다른 거래처와 소통할 수 있습니다.
-          </p>
-        </div>
-
+    <PartnerSupport page="board" title="거래처 게시판"
+      description={<>다른 거래처와 함께 보는 게시판입니다. 주문이나 결제에 관한 문의는 <Link href="/chat">1:1 문의</Link>를 이용해 주세요.</>}>
         {/* 탭 */}
-        <div className="mb-5 flex items-center justify-between border-b border-border">
+        <div className="support-board-tabs">
           <div className="flex gap-6">
             {TABS.map((t) => (
               <button
                 key={t.key}
-                onClick={() => setTab(t.key)}
+                aria-pressed={tab === t.key}
+                onClick={() => { setTab(t.key); setSearch(""); }}
                 data-testid={`tab-${t.key}`}
                 className={`relative py-3 font-ui text-xs font-semibold uppercase tracking-[0.14em] transition-colors ${
                   tab === t.key ? "text-foreground" : "text-muted-foreground hover:text-foreground"
@@ -87,25 +80,27 @@ export default function Board() {
         </div>
 
         {/* 글 목록 */}
-        {isLoading ? (
+        <SupportSearch label="게시글 제목 검색" query={search} onQuery={setSearch} count={results.length} />
+        {isError ? (
+          <SupportError label="게시글을 불러오지 못했습니다." retry={() => refetch()} busy={isFetching} />
+        ) : isLoading ? (
           <div className="divide-y divide-border border-y border-border">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-16 w-full rounded-none" />
             ))}
           </div>
-        ) : !posts || posts.length === 0 ? (
+        ) : !results.length ? (
           <div className="border-y border-border py-16 text-center text-sm text-muted-foreground">
-            아직 등록된 글이 없습니다.
+            {term ? "검색 결과가 없습니다. 다른 제목을 입력해 주세요." : "아직 등록된 글이 없습니다."}
           </div>
         ) : (
           <ul className="divide-y divide-border border-y border-border">
-            {posts.map((p) => (
+            {results.map((p) => (
               <PostRow key={p.id} post={p} onOpen={() => setActivePostId(p.id)} />
             ))}
           </ul>
         )}
 
-      </main>
 
       {/* 작성 다이얼로그 */}
       {writeOpen && (
@@ -125,14 +120,14 @@ export default function Board() {
           onClose={() => setActivePostId(null)}
         />
       )}
-    </div>
+    </PartnerSupport>
   );
 }
 
 function PostRow({ post, onOpen }: { post: PostWithMeta; onOpen: () => void }) {
   return (
-    <li
-      className="cursor-pointer px-4 py-3 transition-colors hover:bg-muted/20"
+    <li className="support-post">
+      <button type="button"
       onClick={onOpen}
       data-testid={`row-post-${post.id}`}
     >
@@ -150,7 +145,7 @@ function PostRow({ post, onOpen }: { post: PostWithMeta; onOpen: () => void }) {
                 관리자
               </span>
             )}
-            <h3 className="truncate text-sm font-semibold text-foreground" data-testid={`text-title-${post.id}`}>
+            <h3 className="text-sm font-semibold text-foreground" data-testid={`text-title-${post.id}`}>
               {post.title}
             </h3>
             {post.commentCount > 0 && (
@@ -167,6 +162,7 @@ function PostRow({ post, onOpen }: { post: PostWithMeta; onOpen: () => void }) {
           </p>
         </div>
       </div>
+      </button>
     </li>
   );
 }
@@ -292,20 +288,21 @@ function WriteDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="support-dialog max-w-2xl">
         <DialogHeader>
           <DialogTitle>{TABS.find((t) => t.key === category)?.label} 글쓰기</DialogTitle>
           <DialogDescription className="text-xs">
-            제목과 내용을 입력해 주세요. 사진은 최대 10장까지 첨부할 수 있습니다.
+            다른 거래처에도 공개되는 글입니다. 연락처와 주문 정보는 제외해 주세요. 사진은 최대 10장까지 첨부할 수 있습니다.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div>
-            <label className="font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            <label htmlFor="post-title" className="font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               제목
             </label>
             <Input
+              id="post-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="제목 (200자 이내)"
@@ -316,10 +313,11 @@ function WriteDialog({
           </div>
 
           <div>
-            <label className="font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            <label htmlFor="post-body" className="font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               내용
             </label>
             <Textarea
+              id="post-body"
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder="내용을 입력해 주세요"
@@ -375,7 +373,7 @@ function PostDetailDialog({
   const { toast } = useToast();
   const [commentBody, setCommentBody] = useState("");
 
-  const { data, isLoading } = useQuery<Post & { comments: Comment[] }>({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery<Post & { comments: Comment[] }>({
     queryKey: [`/api/posts/${postId}`],
   });
 
@@ -433,8 +431,13 @@ function PostDetailDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
-        {isLoading || !data ? (
+      <DialogContent className="support-dialog max-h-[90vh] max-w-3xl overflow-y-auto">
+        {isError ? (
+          <>
+            <DialogTitle>게시글</DialogTitle>
+            <SupportError label="게시글을 열 수 없습니다." retry={() => refetch()} busy={isFetching} />
+          </>
+        ) : isLoading || !data ? (
           <div className="space-y-3 py-4">
             <Skeleton className="h-8 w-3/4" />
             <Skeleton className="h-40 w-full" />
@@ -544,6 +547,7 @@ function PostDetailDialog({
 
                 <div className="mt-4 space-y-2">
                   <Textarea
+                    aria-label="댓글 내용"
                     value={commentBody}
                     onChange={(e) => setCommentBody(e.target.value)}
                     placeholder="댓글을 입력해 주세요 (5,000자 이내)"
