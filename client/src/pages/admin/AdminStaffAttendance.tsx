@@ -4,17 +4,16 @@ import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
-import { Card } from "@/components/ui/card";
+import { useAuth } from "@/lib/auth";
+import "./admin-people.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errMsg } from "@/lib/format";
 import type { Attendance, PublicStaff, AttendanceSummaryRow } from "@shared/schema";
-import { Clock, Loader2, Save, Trash2 } from "lucide-react";
+import { Loader2, Save, Trash2 } from "lucide-react";
 
 type Row = Attendance & { minutes: number; staffName: string };
 type Res = { rows: Row[]; summary: AttendanceSummaryRow[]; staff: PublicStaff[]; from: string; to: string };
@@ -47,6 +46,9 @@ function fmtMinutes(m: number): string {
 
 export default function AdminStaffAttendance() {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const [staffFilter, setStaffFilter] = useState("");
+  const [missingOnly, setMissingOnly] = useState(false);
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const [edit, setEdit] = useState<Record<number, { inT: string; outT: string; brk: string }>>({});
@@ -59,7 +61,8 @@ export default function AdminStaffAttendance() {
   const [mOut, setMOut] = useState("18:00");
 
   const key = `/api/admin/staff/attendance?from=${from}&to=${to}`;
-  const { data, isLoading } = useQuery<Res>({ queryKey: [key] });
+  const validRange = !!from && !!to && from <= to;
+  const { data, isLoading, isError, refetch } = useQuery<Res>({ queryKey: [key], enabled: validRange });
 
   const invalidate = () => { queryClient.invalidateQueries({ queryKey: [key] }); queryClient.invalidateQueries({predicate:q=>String(q.queryKey[0]).startsWith('/api/admin/payroll/')}); };
 
@@ -129,168 +132,170 @@ export default function AdminStaffAttendance() {
 
   const totalMinutes = (data?.summary ?? []).reduce((s, r) => s + r.minutes, 0);
 
+  const now = today();
+  const previousEnd = new Date(Date.parse(monthStart()) - 86400000).toISOString().slice(0, 10);
+  const ranges = [
+    { label: "오늘", start: now, end: now },
+    { label: "이번 달", start: monthStart(), end: now },
+    { label: "지난달", start: previousEnd.slice(0, 7) + "-01", end: previousEnd },
+  ];
+  const allRows = data?.rows ?? [];
+  const names = new Map(allRows.map(r => [String(r.staffId), r.staffName]));
+  const selected = names.has(staffFilter) ? staffFilter : "";
+  const staffRows = allRows.filter(r => !selected || selected === String(r.staffId));
+  const missed = (r: Row) => !!r.clockInAt && !r.clockOutAt && r.workDate < now;
+  const openByStaff = new Map<number, { past: number; today: number }>();
+  for (const row of allRows) {
+    if (!row.clockInAt || row.clockOutAt || row.workDate > now) continue;
+    const count = openByStaff.get(row.staffId) ?? { past: 0, today: 0 };
+    if (row.workDate === now) count.today++;
+    else count.past++;
+    openByStaff.set(row.staffId, count);
+  }
+  const missing = staffRows.filter(missed);
+  const rows = missingOnly ? missing : staffRows;
+
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page people-page">
         <div className="eyebrow">Attendance</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">근태 현황</h1>
-        <AdminFold id="AdminStaffAttendance.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
-          직원이 직접 찍은 출퇴근 기록입니다. 빠뜨렸거나 잘못 찍힌 기록은 이 화면에서 고칠 수 있습니다.
+        <h1>근태 현황</h1>
+        <AdminFold id="AdminStaffAttendance.tsx-intro-0"><p>
+          출퇴근 기록을 수정한 뒤 해당 행의 저장을 눌러 주세요. 퇴근 미기록은 어제까지의 기록에서 확인합니다.
         </p></AdminFold>
 
-        <AttendanceRequests />
-        <StaffPayroll />
-        <Card className="mb-5 p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <Label className="text-xs text-muted-foreground">시작일</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
-            </div>
-            <div>
-              <Label className="text-xs text-muted-foreground">종료일</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
-            </div>
+        {user?.adminRole === "owner" && (
+          <div className="people-review">
+            <AttendanceRequests />
+            <details className="people-fold">
+              <summary>파트타이머 급여</summary>
+              <StaffPayroll />
+            </details>
           </div>
-        </Card>
+        )}
 
-        {/* 요약 */}
-        <Card className="mb-5 overflow-hidden">
-          <div className="flex items-center justify-between border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">직원별 합계</h2>
-            <div className="text-xs text-muted-foreground">총 {fmtMinutes(totalMinutes)}</div>
+        <div className="people-range">
+          <div className="people-dates">
+            <label>시작일<Input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+            <label>종료일<Input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
           </div>
-          {isLoading ? (
-            <div className="space-y-2 p-5">{Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-          ) : (data?.summary ?? []).length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">기록이 없습니다.</p>
-          ) : (
-            <div className="divide-y">
-              {data!.summary.map((s) => (
-                <div key={s.staffId} className="flex items-center justify-between p-4">
-                  <div>
-                    <div className="text-sm font-semibold text-foreground">{s.name}</div>
-                    <div className="text-[11px] text-muted-foreground">{s.position} · {s.days}일 근무</div>
-                  </div>
-                  <div className="flex items-center gap-2 text-right">
-                    {(s.openDays ?? 0) > 0 && (
-                      <Badge variant="destructive" className="text-[10px]">퇴근 없음 {s.openDays}일</Badge>
-                    )}
-                    <div className="font-display tabular text-sm font-semibold text-foreground">{fmtMinutes(s.minutes)}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+          <div className="people-tabs" role="group" aria-label="조회 기간">
+            {ranges.map(({ label, start, end }) => (
+              <button key={label} aria-pressed={from === start && to === end}
+                onClick={() => {setFrom(start); setTo(end);}}>{label}</button>
+            ))}
+          </div>
+        </div>
 
-        {/* 수동 입력 */}
-        <Card className="mb-5 p-5">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">근태 수동 입력</h2>
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <Label className="text-xs text-muted-foreground">직원</Label>
-              <select
-                value={mStaff}
-                onChange={(e) => setMStaff(e.target.value)}
-                className="h-9 w-36 rounded-md border border-input bg-transparent px-2 text-sm"
-              >
-                <option value="">선택</option>
-                {(data?.staff ?? []).map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label className="text-xs text-muted-foreground">날짜</Label>
-              <Input type="date" value={mDate} onChange={(e) => setMDate(e.target.value)} className="w-40" />
-            </div>
-            <div>
-              <Label className="text-xs text-muted-foreground">출근</Label>
-              <Input type="time" value={mIn} onChange={(e) => setMIn(e.target.value)} className="w-28" />
-            </div>
-            <div>
-              <Label className="text-xs text-muted-foreground">퇴근</Label>
-              <Input type="time" value={mOut} onChange={(e) => setMOut(e.target.value)} className="w-28" />
-            </div>
-            <Button onClick={addManual} disabled={busy} data-testid="button-add-attendance">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "입력"}
-            </Button>
-          </div>
-        </Card>
+        {!validRange ? (
+          <p role="alert" className="people-empty">시작일과 종료일을 순서대로 선택해 주세요.</p>
+        ) : isError ? (
+          <p role="alert" className="people-empty">근태 기록을 불러오지 못했습니다. <button onClick={() => refetch()}>다시 시도</button></p>
+        ) : isLoading || !data ? (
+          <Skeleton className="h-32 w-full" />
+        ) : (
+          <>
+            <section className="people-block">
+              <div className="people-heading">
+                <h2>직원별 합계</h2>
+                <strong>총 {totalMinutes ? fmtMinutes(totalMinutes) : "0시간"}</strong>
+              </div>
+              {data.summary.length === 0 ? (
+                <p className="people-empty">이 기간에 기록이 없습니다.</p>
+              ) : (
+                <ul>
+                  {data.summary.map(s => {
+                    const open = openByStaff.get(s.staffId);
+                    return (
+                      <li key={s.staffId} className="people-row">
+                        <div>
+                          <h3>{s.name}</h3>
+                          <p>{s.position} · {s.days}일 근무</p>
+                        </div>
+                        <div className="people-value">
+                          <strong>{s.minutes ? fmtMinutes(s.minutes) : "0시간"}</strong>
+                          {!!open?.past && <p data-alert="true">퇴근 미기록 {open.past}일</p>}
+                          {!!open?.today && <p data-accent="true">오늘 퇴근 전</p>}
+                          {!open && !!s.openDays && <p>퇴근 기록 없음 {s.openDays}일</p>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
 
-        {/* 상세 */}
-        <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">일별 기록</h2>
-          </div>
-          {isLoading ? (
-            <div className="space-y-2 p-5">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-          ) : (data?.rows ?? []).length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-16 text-center">
-              <Clock className="h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm text-muted-foreground">이 기간에 기록이 없습니다.</p>
-            </div>
-          ) : (
-            <div className="divide-y">
-              {data!.rows.map((r) => {
+            <details className="people-fold">
+              <summary>근태 수동 입력</summary>
+              <div className="people-manual">
+                <label>직원
+                  <select value={mStaff} onChange={e => setMStaff(e.target.value)}>
+                    <option value="">직원 선택</option>
+                    {data.staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </label>
+                <label>날짜<Input type="date" value={mDate} onChange={e => setMDate(e.target.value)} /></label>
+                <label>출근<Input type="time" value={mIn} onChange={e => setMIn(e.target.value)} /></label>
+                <label>퇴근<Input type="time" value={mOut} onChange={e => setMOut(e.target.value)} /></label>
+                <Button onClick={addManual} disabled={busy} data-testid="button-add-attendance">
+                  {busy ? <Loader2 className="animate-spin" /> : "입력"}
+                </Button>
+              </div>
+            </details>
+
+            <section className="people-block">
+              <div className="people-heading"><h2>일별 기록</h2><span>{rows.length}건</span></div>
+              <div className="people-filters">
+                <select aria-label="일별 기록 직원" value={selected} onChange={e => setStaffFilter(e.target.value)}>
+                  <option value="">전체 직원</option>
+                  {Array.from(names, ([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+                <label>
+                  <input type="checkbox" checked={missingOnly} onChange={e => setMissingOnly(e.target.checked)} />
+                  퇴근 미기록 <strong data-alert={missing.length > 0}>{missing.length}건</strong>
+                </label>
+              </div>
+              {!rows.length && <p className="people-empty">{missingOnly ? "어제까지 퇴근 미기록이 없습니다." : "이 기간에 기록이 없습니다."}</p>}
+              {rows.map(r => {
                 const e = edit[r.id] ?? { inT: hhmm(r.clockInAt), outT: hhmm(r.clockOutAt), brk: String(r.breakMinutes) };
                 const dirty = !!edit[r.id];
                 return (
-                  <div key={r.id} className="flex flex-wrap items-center gap-3 p-4" data-testid={`row-attendance-${r.id}`}>
-                    <div className="w-32 shrink-0">
-                      <div className="text-sm font-semibold text-foreground">{r.staffName}</div>
-                      <div className="text-[11px] text-muted-foreground">{r.workDate}</div>
+                  <div key={r.id} className="people-time" data-testid={`row-attendance-${r.id}`}>
+                    <div className="people-day">
+                      <div><h3>{r.staffName}</h3><p>{r.workDate}</p></div>
+                      <div className="people-value">
+                        {missed(r) ? <strong data-alert="true">퇴근 미기록</strong>
+                          : r.clockInAt && !r.clockOutAt ? <strong data-accent="true">퇴근 전</strong>
+                          : <strong>{fmtMinutes(r.minutes)}</strong>}
+                        {r.editedByAdmin === 1 && <p>관리자 수정</p>}
+                      </div>
                     </div>
-                    <Input
-                      type="time"
-                      value={e.inT}
-                      onChange={(ev) => setEdit((p) => ({ ...p, [r.id]: { ...e, inT: ev.target.value } }))}
-                      className="w-28"
-                    />
-                    <span className="text-xs text-muted-foreground">–</span>
-                    <Input
-                      type="time"
-                      value={e.outT}
-                      onChange={(ev) => setEdit((p) => ({ ...p, [r.id]: { ...e, outT: ev.target.value } }))}
-                      className="w-28"
-                    />
-                    <div className="flex items-center gap-1">
-                      <Input
-                        value={e.brk}
-                        onChange={(ev) => setEdit((p) => ({ ...p, [r.id]: { ...e, brk: ev.target.value } }))}
-                        inputMode="numeric"
-                        className="w-16"
-                      />
-                      <span className="text-[11px] text-muted-foreground">분 휴게</span>
+                    <div className="people-clocks">
+                      <label>출근<Input type="time" value={e.inT}
+                        onChange={ev => setEdit(p => ({ ...p, [r.id]: { ...e, inT: ev.target.value } }))} /></label>
+                      <label>퇴근<Input type="time" value={e.outT}
+                        onChange={ev => setEdit(p => ({ ...p, [r.id]: { ...e, outT: ev.target.value } }))} /></label>
+                      <label>휴게(분)<Input inputMode="numeric" value={e.brk}
+                        onChange={ev => setEdit(p => ({ ...p, [r.id]: { ...e, brk: ev.target.value } }))} /></label>
                     </div>
-                    <div className="font-display tabular ml-auto text-sm text-foreground">{fmtMinutes(r.minutes)}</div>
-                    {r.clockInAt && !r.clockOutAt && r.workDate < today() && (
-                      <Badge variant="destructive" className="text-[10px]">퇴근 없음</Badge>
-                    )}
-                    {r.editedByAdmin === 1 && <Badge variant="secondary" className="text-[10px]">수정됨</Badge>}
-                    {dirty && (
-                      <Button size="sm" onClick={() => saveRow(r)} disabled={busy}>
-                        <Save className="h-3.5 w-3.5" />
-                        저장
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => removeRow(r)}
-                      disabled={busy}
-                      className="text-muted-foreground hover:text-destructive"
-                      aria-label="기록 삭제"
-                      data-testid={`button-delete-attendance-${r.id}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    <div className="people-edit">
+                      {dirty ? (
+                        <>
+                          <Button size="sm" variant="outline" disabled={busy}
+                            onClick={() => setEdit(prev => {const next = { ...prev }; delete next[r.id]; return next;})}>취소</Button>
+                          <Button size="sm" onClick={() => saveRow(r)} disabled={busy}><Save />저장</Button>
+                        </>
+                      ) : (
+                        <Button size="icon" variant="ghost" onClick={() => removeRow(r)} disabled={busy}
+                          aria-label="기록 삭제" data-testid={`button-delete-attendance-${r.id}`}><Trash2 /></Button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
-            </div>
-          )}
-        </Card>
+            </section>
+          </>
+        )}
       </div>
     </AdminLayout>
   );
