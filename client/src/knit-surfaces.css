@@ -1,5 +1,4 @@
-/* Customer and staff screens share only these semantic tokens and action styles.
-   Back-office, roastery and standalone print views do not set this attribute. */
+/* Shared by the partner, staff and admin surfaces, including portaled dialogs. */
 body[data-knit-surface] {
   --knit-action: #185b45;
   --knit-alert: #b04626;
@@ -119,4 +118,140 @@ body[data-knit-surface=staff] .espresso-sensory .sensory-groups button[aria-pres
   border-color: currentColor;
   color: var(--knit-action);
   font-weight: 650;
+}
+
+/* Admin login, screen controls and overlays. Keep printed forms independent. */
+@media screen {
+  body[data-knit-surface=admin] {
+    --background: 0 0% 100%;
+    --card: 0 0% 100%;
+    --card-foreground: var(--foreground);
+    --popover-foreground: var(--foreground);
+    --border: 0 0% 86%;
+    --card-border: var(--border);
+    --input: 0 0% 69%;
+    --muted: 0 0% 96%;
+    --secondary: 0 0% 96%;
+    --secondary-foreground: var(--foreground);
+    --accent: 0 0% 95%;
+    --accent-foreground: var(--foreground);
+    --button-outline: 0 0% 55%;
+    --radius: 0px;
+    --font-display: var(--font-content);
+    font-variant-numeric: tabular-nums;
+  }
+  body[data-knit-surface=admin] :is(input:not([type=checkbox],[type=radio]),textarea,select,[role=combobox],button,[data-knit-button],.shadcn-card,[role=dialog],[role=alertdialog],[role=listbox]) {
+    border-radius: 0;
+    box-shadow: none;
+    font-family: var(--font-content);
+  }
+  body[data-knit-surface=admin] :is([role=dialog],[role=alertdialog],[role=listbox]) {
+    background-color: white;
+    border-color: var(--knit-rule);
+  }
+  body[data-knit-surface=admin] :is([data-knit-button],.bank-quick-primary,[role=combobox]) { min-height: 38px; }
+  body[data-knit-surface=admin] [data-knit-button=ghost] {
+    background-color: transparent;
+    letter-spacing: normal;
+    color: var(--knit-ink);
+  }
+  body[data-knit-surface=admin] [data-knit-button=ghost]:hover { color: var(--knit-action); }
+  body[data-knit-surface=admin] :is(button,a):is(.bg-slate-800,.bg-slate-900,.bg-black,.bg-foreground,.bg-primary,.bg-gray-900,.bg-green-700,.bg-blue-600,.bg-emerald-700),
+  body[data-knit-surface=admin] :is(.erp-page-heading>a,.erp-detail-action,.bank-quick-primary,.ship-primary,.feature-page .f-primary) {
+    color: var(--knit-action);
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: 0;
+    font-weight: 600;
+  }
+  body[data-knit-surface=admin] :is(button,a):is(.bg-destructive,.bg-red-600,.bg-red-700) {
+    background: transparent;
+    color: var(--knit-alert);
+    border: 1px solid currentColor;
+  }
+  body[data-knit-surface=admin] :is(input:not([type=checkbox],[type=radio]),textarea,select,[role=combobox]):focus-visible {
+    outline-width: 1px;
+    outline-offset: 0;
+    border-color: var(--knit-action);
+  }
+  body[data-knit-surface=admin] :is(.rounded-md,.rounded-lg,.rounded-xl,.rounded-2xl,.rounded) {border-radius:0}
+  body[data-knit-surface=admin] :is(.eyebrow,.erp-page-heading small,.erp-brand>span,.admin-entry header span) {
+    font-family:var(--font-content);
+    text-transform: uppercase;
+    letter-spacing:.15em;
+    font-size:11px;
+    color:var(--knit-muted);
+    font-weight:600;
+  }
+  body[data-knit-surface=admin] :is(.erp-body main h1,.roastery h1) {
+    font-size:clamp(24px,2.1vw,32px);
+    line-height:1.28;
+    font-weight:630;
+    letter-spacing:-.035em;
+  }
+  body[data-knit-surface=admin] .shadcn-card { border-color:var(--knit-rule); }
+  body[data-knit-surface=admin] :is(.text-amber-800,.text-amber-700,.text-orange-700,.text-red-700,.text-red-800,.text-red-900,.text-destructive,.ship-warning) {color:var(--knit-alert)}
+  body[data-knit-surface=admin] :is(.text-green-700,.text-emerald-700,.text-emerald-800,.text-green-800) {color:var(--knit-action)}
+  body[data-knit-surface=admin] :is(.bg-red-50,.bg-amber-50,.bg-orange-50,.bg-emerald-50,.bg-green-50) {
+    background:var(--knit-paper);
+    border-color:currentColor;
+  }
+  body[data-knit-surface=admin] :is([role=tab][aria-selected=true],button[aria-pressed=true]:not([role=switch])) {
+    color:var(--knit-action);
+    border-color:currentColor;
+    background-color:transparent;
+    font-weight:650;
+  }
+  body[data-knit-surface=admin] nav[aria-label="온라인 판매 채널"] [aria-current] {
+    background:transparent; color:var(--knit-action); border-bottom:2px solid currentColor;
+  }
+  body[data-knit-surface=admin] .feature-page :is(.f-button,button) {
+    background:none; color:var(--knit-ink); border-radius:0; border-color:#aaa;
+  }
+  body[data-knit-surface=admin] .feature-page :is(.f-primary,button[aria-pressed=true]) {color:var(--knit-action);border-color:currentColor}
+  body[data-knit-surface=admin] .feature-page .f-card {
+    padding-inline:0; border:0; border-top:1px solid var(--knit-rule); border-radius:0;
+  }
+  body[data-knit-surface=admin] .feature-page .f-calendar button[aria-pressed=true] { outline:1px solid currentColor; outline-offset:-1px; }
+  body[data-knit-surface=admin] [data-testid=badge-notification-count] {
+    background:var(--knit-paper); color:var(--knit-alert); font-weight:700; font-size:12px;
+    right:-1px; top:0;
+  }
+  body[data-knit-surface=admin] [data-testid=popover-notifications] button {background:transparent}
+  body[data-knit-surface=admin] [data-testid^=notification-]>div:first-child {border:0;color:var(--knit-ink)}
+  body[data-knit-surface=admin] [data-testid^=notification-]>span:last-child {background:var(--knit-alert)}
+  body[data-knit-surface=admin] [data-testid=popover-notifications] button:hover {background:#f8f8f8}
+  body[data-knit-surface=admin] [data-testid=button-notifications] {background:none;min-width:40px;min-height:40px}
+
+  /* Do not restyle the external roastery's workspace or its read-only preview. */
+  body[data-knit-surface=admin] .roastery:not(.ship-partner) {
+    background:white; color:var(--knit-ink);
+  }
+  body[data-knit-surface=admin] :is(.roastery:not(.ship-partner),.order-dispatch-editor) :is(.ship-panel,.ship-tracking,.ship-history,.ship-detail-body,.dispatch-form) {
+    background:white; border-color:var(--knit-rule); border-radius:0;
+  }
+  body[data-knit-surface=admin] .roastery:not(.ship-partner) :is(.ship-heading p,.ship-muted,.ship-store p,.ship-kicker) {color:var(--knit-muted)}
+  body[data-knit-surface=admin] .roastery:not(.ship-partner) :is(.ship-error,.ship-notice,.ship-status) {
+    background:transparent; color:var(--knit-action); border-color:currentColor; border-radius:0;
+  }
+  body[data-knit-surface=admin] .roastery:not(.ship-partner) :is(.ship-error,.ship-warning) {color:var(--knit-alert)}
+  body[data-knit-surface=admin] .roastery:not(.ship-partner) button.ship-primary {
+    color:var(--knit-action); background:none; border-color:currentColor;
+  }
+
+  .admin-entry {
+    min-height:100vh; min-height:100svh; display:grid; align-items:center; padding:36px 22px;
+  }
+  .admin-entry-inner {width:min(100%,374px);margin:auto}
+  .admin-entry header,.erp-brand {display:flex;align-items:flex-end;gap:14px}
+  .admin-entry header {border-bottom:1px solid var(--knit-ink);padding-bottom:24px;justify-content:space-between}
+  .admin-entry h1 {font-size:25px;line-height:1.3;font-weight:620;letter-spacing:-.03em;margin:30px 0 25px}
+  .admin-entry label {font-size:14px;font-weight:540}
+  .admin-entry input {min-height:48px;font-size:16px;padding-inline:12px}
+  .admin-entry [data-testid=button-admin-login] {height:49px;gap:12px;margin-top:26px;font-size:16px}
+  .admin-entry [data-testid=link-customer-login] {display:flex;align-items:center;gap:7px;min-height:44px;width:fit-content;margin-top:12px;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+}
+@media screen and (max-width:767px) {
+  body[data-knit-surface=admin] :is([data-knit-button],.bank-quick-primary,[role=combobox]) {min-height:44px}
+  body[data-knit-surface=admin] :is(input[type=email],input[type=password],input[type=search],.admin-order-search) {font-size:16px}
 }

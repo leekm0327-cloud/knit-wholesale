@@ -136,10 +136,10 @@ function AppRouter() {
   const [path, navigate] = useLocation();
   const { user, isLoading } = useAuth();
 
-  // Include dialogs portaled to body. The back office and shipping console keep their own styles.
+  // Include portaled dialogs. Keep partner shipping and standalone print views independent.
   const section = path.split(/[/?]/)[1];
-  const surface = user?.role === "roastery" || ["admin", "roastery", "invoice", "quote"].includes(section)
-    ? null : section === "staff" ? "staff" : "partner";
+  const surface = user?.role === "roastery" || ["roastery", "invoice", "quote"].includes(section)
+    ? null : section === "admin" || section === "staff" ? section : "partner";
   useLayoutEffect(() => {
     if (!surface) return;
     document.body.dataset.knitSurface = surface;

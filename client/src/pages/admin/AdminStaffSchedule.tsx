@@ -145,7 +145,7 @@ export default function AdminStaffSchedule() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="admin-schedule mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="eyebrow">Schedule</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">근무 스케줄</h1>
         <WorkNotes staff={data?.staff??[]} notes={notes.data??[]} target={noteTarget} select={setNoteTarget} isError={notes.isError}/><ShiftTypesEditor/><ShiftHoursEditor shifts={data?.shifts??[]} staff={data?.staff??[]} />
@@ -226,7 +226,7 @@ export default function AdminStaffSchedule() {
                     </span>
                     {isCopied ? (
                       <>
-                        <span className="rounded bg-foreground px-2 py-0.5 text-[11px] font-medium text-background">
+                        <span className="admin-copy-status">
                           복사됨
                         </span>
                         <Button variant="ghost" size="sm" onClick={() => setCopied(null)} data-testid="button-copy-cancel">
@@ -293,7 +293,7 @@ export default function AdminStaffSchedule() {
                                   >
                                     <div
                                       className={`font-ui text-[10px] font-medium ${
-                                        i === 5 ? "text-blue-600" : i === 6 ? "text-red-600" : "text-muted-foreground"
+                                        i >= 5 ? "text-foreground font-semibold" : "text-muted-foreground"
                                       }`}
                                     >
                                       {DOW[i]}
@@ -345,7 +345,7 @@ export default function AdminStaffSchedule() {
                                           onClick={() => setEditing({ date: ds, slot })}
                                           className="min-h-9 w-full px-1 py-1 text-center text-xs transition-opacity hover:opacity-75 [overflow-wrap:anywhere]"
                                           aria-label={`${ds} ${slotLabel(slot)} · ${cell ? nameOf.get(cell.staffId) ?? "직원" : "미배정"}`}
-                                          style={color ? { backgroundColor: color.bg, color: color.fg } : undefined}
+                                          style={color ? { borderInlineStart: `3px solid ${color.fg}` } : undefined}
                                           data-testid={`cell-shift-${ds}-${slot}`}
                                         >
                                           {cell ? nameOf.get(cell.staffId) ?? "-" : ""}
@@ -374,7 +374,7 @@ export default function AdminStaffSchedule() {
                             <div key={s.id} className="flex items-center border-b px-2 py-1.5 text-xs">
                               <span
                                 className="mr-1.5 inline-block h-3 w-3 shrink-0 rounded-sm"
-                                style={{ backgroundColor: color.bg }}
+                                style={{ backgroundColor: color.fg }}
                               />
                               <span className="flex-1 truncate text-foreground">{s.name}</span>
                               <span

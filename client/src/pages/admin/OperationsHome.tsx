@@ -1,4 +1,5 @@
 import TodayTasks from './TodayTasks';
+import { Plus } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -36,17 +37,24 @@ export default function OperationsHome(){
  const todayHref=orderViewHref({...emptyOrderView,range:"received",from:today});
  const pendingHref=orderViewHref({...emptyOrderView,status:"pending"});
  const count=(error:boolean,loading:boolean,value:number)=>error?'확인 필요':loading?'—':String(value);
- return <AdminLayout><div className="erp-page"><div className="erp-page-heading"><div><small>DAILY OVERVIEW</small><h1>오늘</h1><p>{today.replaceAll('-','.')} · 니트커피 운영 현황</p></div><Link href="/admin/orders/new">주문 등록</Link></div>
+ const dateLabel = new Date(today + 'T00:00:00+09:00').toLocaleDateString('ko-KR', {
+   timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long',
+ });
+ return <AdminLayout><div className="erp-page admin-today">
+ <div className="erp-page-heading">
+   <div><h1>오늘</h1><time dateTime={today}>{dateLabel}</time></div>
+   <Link href="/admin/orders/new"><Plus size={17} aria-hidden="true" /> 주문 등록</Link>
+ </div>
+ <div className="erp-stats">
+ <a href={todayHref}><small>오늘 접수 주문</small><strong>{count(oq.isError,oq.isPending,orders.filter(o=>kstOrderDate(o.createdAt)===today&&o.status!=='cancelled').length)}</strong><em>취소 제외 · 한국 시간</em></a>
+ <a href={pendingHref} data-attention={!oq.isError && pending.length > 0}><small>접수 확정 대기</small><strong>{count(oq.isError,oq.isPending,pending.length)}</strong><em>전체 기간</em></a>
+ <button type="button" onClick={scrollToSupply}><small>입고 대기</small><strong>{count(ops.isError,ops.isPending,receipts.length)}</strong><em>직원 발주 · 일부 입고 포함</em></button>
+ <Link href="/admin/staff/schedule"><small>오늘 근무</small><strong>{count(ops.isError,ops.isPending||data?.today!==today,new Set(team.map(t=>t.staffId)).size)}</strong><em>근무표 기준 · 명</em></Link>
+ </div>
  <section aria-label="운영 작업함" className="admin-operations-inbox">
  {user&&<TodayTasks key={user.id} userId={user.id} owner={user.adminRole==='owner'}/>}
  <nav className="admin-operations-jumps" aria-label="출고 빠른 확인"><a href="#/admin/roastery-shipping/review">송장 검토 대기 <span aria-hidden="true">↗</span></a><a href="#/admin/roastery-shipping/notice">출고 알림 확인 <span aria-hidden="true">↗</span></a></nav>
  </section>
- <div className="erp-stats">
- <a href={todayHref}><small>오늘 접수 주문</small><strong>{count(oq.isError,oq.isPending,orders.filter(o=>kstOrderDate(o.createdAt)===today&&o.status!=='cancelled').length)}</strong><em>취소 제외 · 한국 시간</em></a>
- <a href={pendingHref}><small>접수 확정 대기</small><strong>{count(oq.isError,oq.isPending,pending.length)}</strong><em>전체 기간</em></a>
- <button type="button" onClick={scrollToSupply}><small>입고 대기</small><strong>{count(ops.isError,ops.isPending,receipts.length)}</strong><em>직원 발주 · 일부 입고 포함</em></button>
- <Link href="/admin/staff/schedule"><small>오늘 근무</small><strong>{count(ops.isError,ops.isPending||data?.today!==today,new Set(team.map(t=>t.staffId)).size)}</strong><em>근무표 기준 · 명</em></Link>
- </div>
  <div className="erp-columns"><div>
  <Panel title="최근 주문" href="/admin/orders"><QueryState query={oq}>{orders.length?<div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>거래처 / 주문</th><th className="erp-optional">접수일</th><th>상태</th><th>금액</th></tr></thead><tbody>{orders.slice(0,6).map(o=><tr key={o.id}><td><button onClick={()=>setSelected(o)}>{orderShop(o)||'거래처 정보 없음'}</button><small>{o.orderNo}</small></td><td className="erp-optional">{fmtDate(o.createdAt)}</td><td><span className={'erp-pill '+(o.status==='pending'?'warning':'')}>{adminOrderState(o)}</span></td><td>{won(o.totalAmount)}</td></tr>)}</tbody></table></div>:<p className="erp-empty">등록된 주문이 없습니다.</p>}</QueryState></Panel>
  <section id="operations-supply" tabIndex={-1}><Panel title="직원 발주 진행 현황" href="/admin/staff/supply"><QueryState query={ops}>{data?.supply.length?data.supply.map(s=><div className="erp-task" key={s.id}><div><strong>{s.vendor||'구매처 미입력'} · {s.body}</strong><p>{s.orderDate} 기록{s.expectedDate?` · 입고 예정 ${s.expectedDate}`:''}</p></div><span className="erp-pill">{statusName[s.status]||s.status}</span></div>):<p className="erp-empty">진행 중인 발주가 없습니다.</p>}</QueryState></Panel></section>
@@ -64,7 +72,7 @@ export default function OperationsHome(){
    </div>
   )) : <p className="erp-empty">오늘 등록된 근무가 없습니다.</p>}</QueryState>
  </Panel>
- <div className="erp-integration"><strong>처리할 일은 위 목록에서 바로 확인해 주세요.</strong><br/>주문·발주 상태를 바꾸거나 정산·승인을 마치면 목록이 갱신됩니다.</div>
+
  </aside></div></div>
  <Sheet open={!!selected} onOpenChange={open=>{if(!open)setSelected(null);}}><SheetContent className="erp-admin erp-drawer" aria-describedby={undefined}><SheetTitle>주문 상세</SheetTitle>{selected&&<><h2>{orderShop(selected)||'거래처 정보 없음'}</h2><p>{selected.orderNo}</p><div className="erp-detail-row"><span>상태</span>{adminOrderState(selected)}</div><div className="erp-detail-row"><span>희망 납품일</span>{selected.desiredDate||'미지정'}</div>{orderItems(selected).map((i,index)=><div className="erp-detail-row" key={index}><strong>{i.name} × {i.qty}</strong>{won(i.amount)}</div>)}<div className="erp-detail-row"><span>합계 · 부가세 포함</span><strong>{won(selected.totalAmount)}</strong></div>{selected.note&&<p className="erp-detail-note">{selected.note}</p>}<Link href={`/admin/orders/${selected.id}`} className="erp-detail-action">주문 관리 화면에서 열기 →</Link></>}</SheetContent></Sheet>
  </AdminLayout>;
