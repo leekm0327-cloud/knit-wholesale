@@ -2,11 +2,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Search } from "lucide-react";
 import { AppHeader } from "./AppHeader";
+import { isPartnerPage, partnerLinks } from "@/lib/partner-navigation";
 import "../pages/partner-support.css";
 
-const links = [
-  ["/sample", "샘플 신청", "샘플"], ["/visit-setup", "방문 세팅", "세팅"], ["/chat", "1:1 문의"],
-  ["/board", "게시판"], ["/news", "소식"], ["/help", "도움말"],
+const links: { href: string; label: string; short?: string }[] = [
+  partnerLinks.sample, partnerLinks.visit, partnerLinks.chat, partnerLinks.board,
+  { href: partnerLinks.news.href, label: partnerLinks.news.short }, partnerLinks.help,
 ];
 
 export function PartnerSupport({ title, description, page, children }: {
@@ -28,8 +29,8 @@ export function PartnerSupport({ title, description, page, children }: {
       <AppHeader />
       <main>
         <nav ref={nav} className="support-nav" aria-label="파트너 지원 메뉴">
-          {links.map(([href, label, compact]) => (
-            <Link key={href} href={href} aria-label={label} aria-current={path === href || path.startsWith(href + "/") ? "page" : undefined}>
+          {links.map(({ href, label, short: compact }) => (
+            <Link key={href} href={href} aria-label={label} aria-current={isPartnerPage(path, href) ? "page" : undefined}>
               {compact ? <><span>{label}</span><span className="support-short">{compact}</span></> : label}
             </Link>
           ))}

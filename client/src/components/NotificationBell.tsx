@@ -55,9 +55,10 @@ function relTime(ts: number, now: number): string {
 export function NotificationBell() {
   const [, navigate] = useLocation();
   const [open, setOpen] = useState(false);
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const nowMs = Date.now();
 
-  const { data } = useQuery<NotiResult>({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery<NotiResult>({
     queryKey: ["/api/admin/notifications"],
     queryFn: async () => (await apiRequest("GET", "/api/admin/notifications")).json(),
     refetchInterval: 60 * 1000, // 1분마다 갱신
@@ -67,6 +68,8 @@ export function NotificationBell() {
   const items = data?.items ?? [];
   const { formatShiftText } = useShiftTypes(true, [], open && items.some(isShiftChange));
   const unread = data?.unread ?? 0;
+  const unreadItems = items.filter(n => !n.readAt);
+  const visible = unreadOnly ? unreadItems : items;
 
   const readAllMut = useMutation({
     mutationFn: async () => {
@@ -87,72 +90,74 @@ export function NotificationBell() {
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={next => {
+      setOpen(next);
+      if (next) {
+        setUnreadOnly(false);
+        readAllMut.reset();
+      }
+    }}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="알림"
+          aria-label={unread > 0 ? `알림, 안 읽은 알림 ${unread}건` : "알림"}
           data-testid="button-notifications"
-          className="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
         >
-          <Bell className="h-5 w-5" />
+          <Bell size={19} aria-hidden="true" />
           {unread > 0 && (
-            <span
-              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#6b6a45] px-1 font-ui text-[10px] font-bold text-white"
-              data-testid="badge-notification-count"
-            >
+            <span aria-hidden="true" className="partner-count" data-testid="badge-notification-count">
               {unread > 99 ? "99+" : unread}
             </span>
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0" data-testid="popover-notifications">
-        <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-          <span className="text-sm font-semibold text-foreground">
-            알림{unread > 0 ? ` (${unread})` : ""}
-          </span>
+      <PopoverContent align="end" collisionPadding={{ top: 12, bottom: 12 }} className="knit-alert-list" data-testid="popover-notifications"
+        aria-label="관리자 알림">
+        <div className="knit-alert-tools">
+          <div role="group" aria-label="알림 보기">
+            <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>전체</button>
+            <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>
+              안 읽음{data && <span> {unread}</span>}
+            </button>
+          </div>
           {unread > 0 && (
-            <button
-              type="button"
-              onClick={() => readAllMut.mutate()}
-              disabled={readAllMut.isPending}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-              data-testid="button-read-all"
-            >
-              <Check className="h-3 w-3" /> 모두 읽음
+            <button type="button" onClick={() => readAllMut.mutate()} disabled={readAllMut.isPending}
+              data-testid="button-read-all">
+              <Check size={14} aria-hidden="true" /> {readAllMut.isPending ? "처리 중" : "모두 읽음"}
             </button>
           )}
         </div>
-        <div className="max-h-[360px] overflow-y-auto">
-          {items.length === 0 ? (
-            <div className="px-4 py-10 text-center text-xs text-muted-foreground">알림이 없습니다.</div>
+        <div className="knit-alert-items">
+          {isError && (
+            <div role="alert">
+              {data ? "알림을 갱신하지 못했습니다." : "알림을 불러오지 못했습니다."}
+              <button type="button" disabled={isFetching} onClick={() => refetch()}>다시 시도</button>
+            </div>
+          )}
+          {readAllMut.isError && <p role="alert">읽음으로 표시하지 못했습니다. 다시 시도해 주세요.</p>}
+          {unreadOnly && unread > unreadItems.length && (
+            <p role="status">안 읽은 알림 {unread}건 중 최근 목록에 포함된 {unreadItems.length}건을 표시합니다.</p>
+          )}
+          {isLoading ? (
+            <p role="status">알림을 불러오고 있습니다.</p>
+          ) : !visible.length ? (
+            data && (!unreadOnly || !unread) && <p role="status">{unreadOnly ? "안 읽은 알림이 없습니다." : "알림이 없습니다."}</p>
           ) : (
-            items.map((n) => {
+            visible.map(n => {
               const Icon = ICON_BY_TYPE[n.type] ?? Bell;
-              const isUnread = !n.readAt;
               return (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => openItem(n)}
-                  data-testid={`notification-${n.id}`}
-                  className={`flex w-full gap-3 border-b border-border px-4 py-3 text-left transition-colors hover:bg-muted/50 ${isUnread ? "bg-[#f6f5ef]" : ""}`}
-                >
-                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border text-[#6b6a45]">
-                    <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className={`text-xs ${isUnread ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
-                        {n.title}
-                      </span>
-                      <span className="shrink-0 text-[10px] text-muted-foreground/70">{relTime(n.createdAt, nowMs)}</span>
-                    </div>
-                  {n.body && (isShiftChange(n)
-                    ? <div className="mt-0.5 text-[11px] text-muted-foreground [overflow-wrap:anywhere]">{formatShiftText(n.body)}</div>
-                    : <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{n.body}</div>)}
-                  </div>
-                  {isUnread && <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#6b6a45]" />}
+                <button key={n.id} type="button" onClick={() => openItem(n)}
+                  data-unread={!n.readAt} data-testid={`notification-${n.id}`}>
+                  <Icon size={17} strokeWidth={1.7} aria-hidden="true" />
+                  <span>
+                    <span className="knit-alert-meta">
+                      {!n.readAt && <strong>안 읽음</strong>}
+                      <time>{relTime(n.createdAt, nowMs)}</time>
+                    </span>
+                    <span className="knit-alert-title">{n.title}</span>
+                    {n.body && <span className="knit-alert-text">{isShiftChange(n) ? formatShiftText(n.body) : n.body}</span>}
+                  </span>
                 </button>
               );
             })

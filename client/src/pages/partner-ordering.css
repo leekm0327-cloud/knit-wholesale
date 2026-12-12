@@ -14,8 +14,7 @@
     border-color: currentColor;
   }
   .partner-top .partner-identity { font-size: 13px; overflow-wrap: anywhere; }
-  .partner-top [data-testid=badge-cart-count] { background: var(--knit-action); color: #fff; }
-  .partner-top [data-testid=badge-chat-unread] { background: var(--knit-alert); color: #fff; }
+
   .partner-editorial:is(.partner-profile,.partner-product) main {
     padding-block: 36px calc(100px + env(safe-area-inset-bottom, 0px));
     overflow-wrap: anywhere;
@@ -279,8 +278,10 @@
     border-radius: 0;
     box-shadow: none;
     padding: 4px 12px;
-    min-width: 160px;
-    border-color: var(--knit-rule);
+    min-width: 216px;
+    border:0;
+    border-block:1px solid var(--knit-ink);
+    background:white;
   }
   body[data-knit-surface=partner] .partner-support-menu a {
     min-height: 44px;
@@ -289,11 +290,20 @@
     padding-inline: 0;
     background: none;
   }
-  .partner-support-menu a + a { border-top: 1px solid var(--knit-rule); }
+  .partner-support-menu a { justify-content:space-between; }
+  .partner-support-menu small { font-size:13px; color:var(--knit-alert); }
+  .partner-support-menu a:nth-child(4) { border-top:1px solid var(--knit-rule); }
   .partner-support-menu a[data-highlighted] { text-decoration: underline; text-underline-offset: 4px; }
-  .partner-top .partner-identity { min-width: 0; padding-block: 1px; }
+  .partner-editorial > .partner-top .partner-identity {
+    min-width:0; padding-block:0; flex-wrap:nowrap; background:white;
+  }
+  .partner-signed-in { display:flex; align-items:baseline; gap:8px; }
+  .partner-signed-in strong, .partner-signed-in > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .partner-signed-in strong { font-weight:620; color:var(--knit-ink); }
+  .partner-signed-in > span { flex-shrink:0; max-width:min(180px,28vw); }
   .partner-top .partner-identity [data-testid=button-account-switcher] {
-    min-height: 40px;
+    min-height:44px;
+    flex:none;
     border: 0;
     border-radius: 0;
     font-size: 12px;
@@ -360,4 +370,43 @@
     max-height: 24dvh;
   }
   .partner-editorial.catalog-compact .desk-work :is(button,input,select) { scroll-margin-block: 18px 130px; }
+}
+
+/* Account switching is a separate action from forgetting a saved login. */
+@media screen {
+  .partner-account-menu[role=dialog] {
+    width:min(360px,calc(100vw - 24px));
+    max-height:var(--radix-popover-content-available-height);
+    overflow:auto;
+    overscroll-behavior:contain;
+    background:white;
+    color:var(--knit-ink);
+    border:0;
+    border-block:1px solid currentColor;
+    box-shadow:none;
+    border-radius:0;
+    padding:16px 18px 8px;
+    overflow-wrap:anywhere;
+    word-break:keep-all;
+    line-height:1.5;
+  }
+  .partner-account-menu :is(h2,h3) { color:var(--knit-muted); font-size:13px; font-weight:530; }
+  .partner-account-menu h2 { outline:none; }
+  .partner-account-menu h3 { margin-block:16px 6px; border-top:1px solid var(--knit-rule); padding-top:14px; }
+  .partner-account-name { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; text-align:left; min-width:0; }
+  .partner-account-name strong { font-weight:600; font-size:15px; }
+  .partner-account-name span { font-size:13px; color:var(--knit-muted); }
+  .partner-account-menu > p strong { font-size:17px; }
+  .partner-account-menu li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-block:4px; }
+  .partner-account-menu button { min-height:44px; font-size:14px; color:var(--knit-action); }
+  .partner-account-menu button:disabled { opacity:.55; }
+  .partner-account-menu button.partner-account-name { flex:1; align-content:center; padding-block:6px; }
+  .partner-account-menu button.partner-forget { flex:none; color:var(--knit-muted); font-size:13px; }
+  .partner-account-menu button:hover, .partner-remove-confirm button { text-decoration:underline; text-underline-offset:4px; }
+  .partner-account-menu .partner-switch-note { color:var(--knit-alert); font-size:13px; margin-bottom:6px; }
+  .partner-remove-confirm { padding-top:6px; width:100%; }
+  .partner-remove-confirm > div { display:flex; gap:20px; justify-content:flex-end; }
+  .partner-remove-confirm [data-testid=confirm-forget] { color:var(--knit-alert); }
+  .partner-account-menu .partner-account-add { display:flex; align-items:center; gap:8px; margin-top:8px; width:100%; border-top:1px solid var(--knit-rule); }
+  .partner-account-menu button:focus-visible { outline-offset:-2px; }
 }

@@ -1,7 +1,7 @@
 // #3 멀티 계정 빠른 전환
 // 한 사장님이 여러 지점(상호명 계정)을 운영할 때, 로그아웃/로그인 없이
 // 저장된 계정 사이를 바로 전환할 수 있는 드롭다운.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
@@ -9,24 +9,19 @@ import { apiRequest } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
 import { getSavedAccounts, removeAccount, saveAccount } from "@/lib/savedAccounts";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
-import { ChevronsUpDown, Check, Plus, Trash2, Loader2 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ChevronsUpDown, Plus, Loader2 } from "lucide-react";
 
 export function AccountSwitcher() {
   const { user } = useAuth();
-  const { clear: clearCart } = useCart();
+  const { clear: clearCart, count } = useCart();
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const [switching, setSwitching] = useState(false);
-  // 드롭다운을 열 때마다 최신 저장 계정 목록을 읽기 위한 상태
-  const [accounts, setAccounts] = useState(getSavedAccounts());
+  const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [accounts, setAccounts] = useState(getSavedAccounts);
 
   function refresh() {
     setAccounts(getSavedAccounts());
@@ -38,7 +33,8 @@ export function AccountSwitcher() {
     return null;
   }
 
-  const multiple = accounts.length > 1;
+  const others = accounts.filter(acc => acc.businessName !== user.businessName);
+  const label = others.length ? "계정 전환" : "계정 추가";
 
   async function switchTo(businessName: string, password: string) {
     if (businessName === user?.businessName) return;
@@ -74,89 +70,80 @@ export function AccountSwitcher() {
   }
 
   return (
-    <DropdownMenu onOpenChange={(open) => open && refresh()}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          data-testid="button-account-switcher"
-          className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 font-ui text-[11px] tracking-wide text-foreground transition-colors hover:bg-muted/60"
-          aria-label="계정 전환"
-        >
-          {switching ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : (
-            <ChevronsUpDown className="h-3 w-3 text-muted-foreground" />
-          )}
-          <span className="max-w-[140px] truncate">{multiple ? "계정 전환" : "계정 추가"}</span>
+    <Popover open={open} onOpenChange={(next) => {
+      if (next) refresh();
+      setRemoving(null);
+      setOpen(next);
+    }}>
+      <PopoverTrigger asChild>
+        <button type="button" data-testid="button-account-switcher" disabled={switching}
+          className="inline-flex items-center gap-1" aria-label={label}>
+          {switching ? <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+            : <ChevronsUpDown size={15} aria-hidden="true" />}
+          {switching ? "전환 중" : label}
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="center" className="w-60">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">
-          {multiple
-            ? `저장된 계정 (${accounts.length})`
-            : "여러 지점을 운영하시나요?"}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {accounts.map((acc) => {
-          const isCurrent = acc.businessName === user.businessName;
-          return (
-            <DropdownMenuItem
-              key={acc.businessName}
-              disabled={switching}
-              onSelect={(e) => {
-                e.preventDefault();
-                if (!isCurrent) switchTo(acc.businessName, acc.password);
-              }}
-              data-testid={`account-item-${acc.businessName}`}
-              className="flex items-center justify-between gap-2"
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                {isCurrent ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-teal-600" />
-                ) : (
-                  <span className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <span className="min-w-0 truncate">
-                  <span className="font-medium text-foreground">{acc.businessName}</span>
-                  {acc.managerName && (
-                    <span className="text-muted-foreground"> · {acc.managerName}</span>
+      </PopoverTrigger>
+      <PopoverContent className="partner-account-menu" collisionPadding={{ top: 12, bottom: 12 }} align="center"
+        aria-labelledby="account-menu-heading" data-testid="account-menu"
+        onOpenAutoFocus={e => { e.preventDefault(); heading.current?.focus(); }}>
+        <h2 id="account-menu-heading" tabIndex={-1} ref={heading}>현재 계정</h2>
+        <p className="partner-account-name">
+          <strong>{user.businessName}</strong>{user.managerName && <span>{user.managerName}</span>}
+        </p>
+        {others.length > 0 && (
+          <>
+            <h3>이 기기에 저장된 다른 계정</h3>
+            {count > 0 && (
+              <p className="partner-switch-note">계정을 전환하면 장바구니에 담은 상품 {count}개가 비워집니다.</p>
+            )}
+            <ul>
+              {others.map(acc => (
+                <li key={acc.businessName}>
+                  {removing === acc.businessName ? (
+                    <div className="partner-remove-confirm">
+                      <p>이 기기에서 <strong>{acc.businessName}</strong>의 저장된 로그인 정보를 지울까요?</p>
+                      <div>
+                        <button type="button" autoFocus onClick={() => {
+                          setRemoving(null);
+                          heading.current?.focus();
+                        }}>취소</button>
+                        <button type="button" data-testid="confirm-forget" onClick={() => {
+                          removeAccount(acc.businessName);
+                          refresh();
+                          setRemoving(null);
+                          heading.current?.focus();
+                        }}>저장 해제</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <button type="button" disabled={switching} className="partner-account-name"
+                        data-testid={`account-item-${acc.businessName}`}
+                        aria-label={`${acc.businessName} 계정으로 전환`}
+                        onClick={() => switchTo(acc.businessName, acc.password)}>
+                        <strong>{acc.businessName}</strong>
+                        {acc.managerName && <span>{acc.managerName}</span>}
+                      </button>
+                      <button type="button" disabled={switching} className="partner-forget"
+                        data-testid={`account-remove-${acc.businessName}`}
+                        aria-label={`${acc.businessName} 로그인 정보 저장 해제`}
+                        onClick={() => setRemoving(acc.businessName)}>저장 해제</button>
+                    </>
                   )}
-                </span>
-              </span>
-              {!isCurrent && (
-                <button
-                  type="button"
-                  aria-label="계정 삭제"
-                  data-testid={`account-remove-${acc.businessName}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    removeAccount(acc.businessName);
-                    refresh();
-                  }}
-                  className="shrink-0 rounded p-0.5 text-muted-foreground/60 hover:text-destructive"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </DropdownMenuItem>
-          );
-        })}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={(e) => {
-            e.preventDefault();
-            // 로그인된 상태로 일부러 로그인 화면에 가는 경우다.
-            // 이 표시가 없으면 로그인 화면이 "이미 로그인됨"으로 보고 되돌려 보낸다.
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <button type="button" disabled={switching} className="partner-account-add" data-testid="account-add-new"
+          onClick={() => {
             try { sessionStorage.setItem("knit.addAccount", "1"); } catch { /* 무시 */ }
+            setOpen(false);
             navigate("/login");
-          }}
-          data-testid="account-add-new"
-          className="text-muted-foreground"
-        >
-          <Plus className="mr-1.5 h-3.5 w-3.5" /> 다른 계정 추가 로그인
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          }}>
+          <Plus size={16} aria-hidden="true" /> 다른 계정 추가 로그인
+        </button>
+      </PopoverContent>
+    </Popover>
   );
 }

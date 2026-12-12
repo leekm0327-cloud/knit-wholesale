@@ -1,24 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import {
-  BookOpen, ChevronRight, ClipboardList, Coffee, FileText, HelpCircle, LogOut,
-  MessagesSquare, MoreHorizontal, Newspaper, Package, ShoppingBag, User, Wrench,
-} from "lucide-react";
+import { BookOpen, LogOut, MoreHorizontal, Package, ShoppingBag, User } from "lucide-react";
+import { isPartnerPage, supportGroups } from "@/lib/partner-navigation";
 import { useAuth } from "@/lib/auth";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
 
 const MORE_GROUPS = [
-  { title: "거래와 문의", items: [
-    { href: "/chat", label: "1:1 채팅", icon: MessagesSquare },
-    { href: "/statement", label: "거래내역서", icon: FileText },
-    { href: "/sample", label: "샘플 신청", icon: Coffee },
-    { href: "/visit-setup", label: "커피 세팅", icon: Wrench },
-  ] },
-  { title: "소식과 안내", items: [
-    { href: "/board", label: "게시판", icon: ClipboardList },
-    { href: "/news", label: "니트커피 소식", icon: Newspaper },
-    { href: "/help", label: "도움말", icon: HelpCircle },
-  ] },
+  { title: "거래와 문의", items: [{ href: "/statement", label: "거래내역서" }, ...supportGroups[0].items] },
+  supportGroups[1],
 ];
 
 export function MobileTabBar({ count = 0, unread = 0 }: { count?: number; unread?: number }) {
@@ -33,11 +22,11 @@ export function MobileTabBar({ count = 0, unread = 0 }: { count?: number; unread
     media.addEventListener("change", close);
     return () => media.removeEventListener("change", close);
   }, []);
-  const current = (href: string) => loc === href || loc.startsWith(href + "/");
+  const current = (href: string) => isPartnerPage(loc, href);
   const tabs = [
-    { href: "/catalog", label: "발주", icon: BookOpen, active: current("/catalog") || loc.startsWith("/products/") },
+    { href: "/catalog", label: "발주", icon: BookOpen, active: current("/catalog") || current("/products") },
     { href: "/cart", label: "장바구니", icon: ShoppingBag, active: current("/cart") },
-    { href: "/orders", label: "주문 내역", icon: Package, active: current("/orders") || loc.startsWith("/invoice/") },
+    { href: "/orders", label: "주문 내역", icon: Package, active: current("/orders") || current("/invoice") },
     { href: "/account", label: "내 정보", icon: User, active: current("/account") },
   ];
   const moreActive = MORE_GROUPS.some(group => group.items.some(m => current(m.href)));
@@ -48,13 +37,20 @@ export function MobileTabBar({ count = 0, unread = 0 }: { count?: number; unread
         <Link key={t.href} href={t.href} data-testid={`tab-${t.href.slice(1)}`}
           aria-label={t.href === "/cart" && count > 0 ? `장바구니, ${count}개` : undefined}
           aria-current={t.active ? "page" : undefined}>
-          <t.icon size={18} aria-hidden="true" />
-          {t.href === "/cart" && count > 0 && <b aria-hidden="true">{count > 99 ? "99+" : count}</b>}
+          <span className="partner-tab-icon">
+            <t.icon size={18} aria-hidden="true" />
+            {t.href === "/cart" && count > 0 && <b aria-hidden="true">{count > 99 ? "99+" : count}</b>}
+          </span>
           {t.label}
         </Link>
       ))}
-      <SheetTrigger data-active={moreActive || moreOpen} data-testid="tab-more">
-        <MoreHorizontal size={18} aria-hidden="true" />더보기
+      <SheetTrigger data-active={moreActive || moreOpen} data-testid="tab-more"
+        aria-label={unread > 0 ? `더보기, 새 메시지 ${unread}건` : "더보기"}>
+        <span className="partner-tab-icon">
+          <MoreHorizontal size={18} aria-hidden="true" />
+          {unread > 0 && <b aria-hidden="true">{unread > 99 ? "99+" : unread}</b>}
+        </span>
+        더보기
       </SheetTrigger>
     </nav>
     <SheetContent side="bottom" aria-describedby={undefined} data-testid="sheet-more"
@@ -69,9 +65,8 @@ export function MobileTabBar({ count = 0, unread = 0 }: { count?: number; unread
               {group.items.map(m => (
                 <Link key={m.href} href={m.href} data-testid={`more-${m.href.slice(1)}`} onClick={() => setMoreOpen(false)}
                   aria-current={current(m.href) ? "page" : undefined}>
-                  <m.icon size={17} aria-hidden="true" />
-                  <span>{m.label}{m.href === "/chat" && unread > 0 && <small className="knit-attention">새 메시지 {unread}건</small>}</span>
-                  <ChevronRight size={14} aria-hidden="true" />
+                  <span>{m.label}</span>
+                  {m.href === "/chat" && unread > 0 && <small>새 메시지 {unread}건</small>}
                 </Link>
               ))}
             </div>

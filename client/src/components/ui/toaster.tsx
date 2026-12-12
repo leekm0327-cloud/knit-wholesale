@@ -15,19 +15,19 @@ export function Toaster() {
     <ToastProvider>
       {toasts.map(function ({ id, title, description, action, ...props }) {
         return (
-          <Toast key={id} {...props}>
-            <div className="grid gap-1">
+          <Toast key={id} {...props} data-knit-feedback="">
+            <div className="grid min-w-0 gap-1">
               {title && <ToastTitle>{title}</ToastTitle>}
               {description && (
                 <ToastDescription>{description}</ToastDescription>
               )}
             </div>
             {action}
-            <ToastClose />
+            <ToastClose aria-label="알림 닫기" />
           </Toast>
         )
       })}
-      <ToastViewport />
+      <ToastViewport data-knit-feedback-list="" />
     </ToastProvider>
   )
 }

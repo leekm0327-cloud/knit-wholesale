@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 // Only notify; never discard an open form by automatically reloading.
 export function AppUpdateNotice(){
  const [available,setAvailable]=useState(false);
+ const [dismissed,setDismissed]=useState(false);
  useEffect(()=>{
   const current=Array.from(document.querySelectorAll<HTMLScriptElement>('script[src]')).map(s=>s.src).find(s=>s.includes('/assets/index-'));
   if(!current)return;
@@ -17,6 +18,14 @@ export function AppUpdateNotice(){
   window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);
   return()=>{stopped=true;clearInterval(timer);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};
  },[]);
- if(!available)return null;
- return <div role="status" className="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] w-[min(92vw,520px)] rounded border bg-background p-4 shadow-lg text-sm">새 기능이 업데이트되었습니다. 작성 중인 내용을 저장한 뒤 새로고침해 주세요.<button className="ml-3 underline font-semibold" onClick={()=>window.location.reload()}>새로고침</button></div>;
+ if(!available || dismissed)return null;
+ return (
+  <div role="status" className="no-print knit-update" data-testid="update-notice">
+   <p>새 버전이 있습니다. 작성 중인 내용을 저장한 뒤 새로고침해 주세요.</p>
+   <div>
+    <button type="button" onClick={() => setDismissed(true)}>나중에</button>
+    <button type="button" onClick={() => window.location.reload()}>새로고침</button>
+   </div>
+  </div>
+ );
 }

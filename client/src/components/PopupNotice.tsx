@@ -1,11 +1,11 @@
 // 거래처가 로그인했을 때 화면 가운데 띄우는 안내.
 // '오늘 하루 보지 않기'를 누르면 그날은 다시 뜨지 않고, 그냥 닫으면 다음 로그인 때 또 뜬다.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
 import type { PopupNotice } from "@shared/schema";
-import { X, CalendarX2, CalendarCheck2, Truck } from "lucide-react";
+import { X } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 
 const KEY = "knit.popupNotice.hidden.v1";
@@ -62,6 +62,8 @@ export function PopupNoticeLayer() {
 
   return (
     <PopupNoticeCard
+      key={notice.id}
+      remaining={list.length - 1}
       notice={notice}
       onClose={() => setClosed((c) => [...c, notice.id])}
       onHideToday={() => {
@@ -77,82 +79,64 @@ export function PopupNoticeCard({
   notice,
   onClose,
   onHideToday,
+  remaining = 0,
 }: {
+  remaining?: number;
   notice: Pick<PopupNotice, "id" | "title" | "body" | "orderUntil" | "orderResume" | "deliveryNote"> & { imageUrl?: string };
   onClose: () => void;
   onHideToday?: () => void;
 }) {
-  const rows: { icon: typeof CalendarX2; label: string; value: string }[] = [
-    { icon: CalendarX2, label: "주문 마감", value: notice.orderUntil },
-    { icon: CalendarCheck2, label: "주문 재개", value: notice.orderResume },
-    { icon: Truck, label: "배송 안내", value: notice.deliveryNote },
+  const heading = useRef<HTMLHeadingElement>(null);
+  const rows = [
+    { label: "주문 마감", value: notice.orderUntil },
+    { label: "주문 재개", value: notice.orderResume },
+    { label: "배송 안내", value: notice.deliveryNote },
   ].filter((r) => r.value.trim().length > 0);
 
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
-      <Dialog.Overlay className="fixed inset-0 z-[60]" style={{ background: "rgba(20,20,18,.55)" }} />
-      <Dialog.Content
-        className={`fixed left-1/2 top-1/2 z-[61] flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden bg-background ${notice.imageUrl ? "max-w-2xl" : "max-w-sm"}`}
-        style={{ borderRadius: 2, boxShadow: "0 18px 50px rgba(0,0,0,.28)" }}
-        data-testid="popup-notice"
-        onPointerDownOutside={(event) => event.preventDefault()}
-      >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b px-5 pb-3 pt-5">
-          <Dialog.Title className="font-display text-base font-semibold leading-snug text-foreground">{notice.title}</Dialog.Title>
-          <button
-            onClick={onClose}
-            className="-mr-1 -mt-1 shrink-0 p-1 text-muted-foreground hover:text-foreground"
-            aria-label="닫기"
-            data-testid="button-close-popup"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <Dialog.Description className="sr-only">공지 내용을 확인해 주세요. 긴 내용은 아래로 내려 볼 수 있습니다.</Dialog.Description>
-
-        <div className="min-h-0 overflow-y-auto overscroll-contain" data-testid="popup-notice-content">
-        {notice.imageUrl && (
-          <img src={notice.imageUrl} alt={notice.title} className="block h-auto w-full" data-testid="popup-notice-image" />
-        )}
-
-        {rows.length > 0 && (
-          <div className="divide-y border-b bg-muted/30">
-            {rows.map((r) => {
-              const Icon = r.icon;
-              return (
-                <div key={r.label} className="flex items-center gap-3 px-5 py-3">
-                  <Icon className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />
-                  <span className="w-16 shrink-0 text-[11px] text-muted-foreground">{r.label}</span>
-                  <span className="font-display text-sm font-semibold text-foreground">{r.value}</span>
-                </div>
-              );
-            })}
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/40" />
+        <Dialog.Content
+          className={`knit-notice fixed left-1/2 top-1/2 z-[61] flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden bg-background ${notice.imageUrl ? "max-w-2xl" : "max-w-md"}`}
+          data-testid="popup-notice"
+          onOpenAutoFocus={event => {
+            event.preventDefault();
+            heading.current?.focus({ preventScroll: true });
+          }}
+          onPointerDownOutside={event => event.preventDefault()}
+        >
+          <div className="knit-notice-heading">
+            <span>공지사항</span>
+            <button type="button" onClick={onClose} aria-label="닫기" data-testid="button-close-popup">
+              <X size={18} aria-hidden="true" />
+            </button>
           </div>
-        )}
-
-        {notice.body.trim() && (
-          <p className="whitespace-pre-wrap px-5 py-4 text-[13px] leading-relaxed text-foreground">{notice.body}</p>
-        )}
-        </div>
-
-        <div className="flex shrink-0 border-t">
-          <button
-            onClick={onHideToday ?? onClose}
-            className="flex-1 border-r py-3 text-[12px] text-muted-foreground hover:text-foreground"
-            data-testid="button-hide-today"
-          >
-            오늘 하루 보지 않기
-          </button>
-          <button
-            onClick={onClose}
-            className="flex-1 bg-foreground py-3 text-[12px] font-medium text-background"
-            data-testid="button-confirm-popup"
-          >
-            확인
-          </button>
-        </div>
-      </Dialog.Content>
+          <Dialog.Description className="sr-only">긴 공지 내용은 아래로 내려 볼 수 있습니다.</Dialog.Description>
+          <div className="knit-notice-body" tabIndex={0} data-testid="popup-notice-content">
+            <Dialog.Title ref={heading} tabIndex={-1}>{notice.title}</Dialog.Title>
+            {notice.imageUrl && <img src={notice.imageUrl} alt={notice.title} data-testid="popup-notice-image" />}
+            {rows.length > 0 && (
+              <dl>
+                {rows.map(row => (
+                  <div key={row.label}>
+                    <dt>{row.label}</dt>
+                    <dd>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {notice.body.trim() && <p>{notice.body}</p>}
+          </div>
+          <div className="knit-notice-actions">
+            <button type="button" onClick={onHideToday ?? onClose} data-testid="button-hide-today">
+              오늘 하루 보지 않기
+            </button>
+            <button type="button" onClick={onClose} data-testid="button-confirm-popup">
+              {remaining ? `다음 공지 (${remaining})` : "확인"}
+            </button>
+          </div>
+        </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   );
