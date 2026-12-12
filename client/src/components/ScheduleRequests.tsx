@@ -103,7 +103,7 @@ export function ScheduleRequests({admin=false,shifts=[],staff=[]}:{admin?:boolea
       const report=swap&&after.partnerBefore
         ? <><p>{r.staff_name}: {savedShift(before)} → {savedShift(after.partnerBefore)}</p><p>{after.partnerName}: {savedShift(after.partnerBefore)} → {savedShift(before)}</p></>
         : <p>{savedShift(before)} → {savedShift({work_date:after.workDate,position:after.position,start_time:after.startTime,end_time:after.endTime})}</p>;
-      return <div key={r.id} id={`schedule-task-${r.id}`} tabIndex={-1} className={`border-t pt-3 space-y-2 ${todayTarget?.id===r.id?'today-target':''}`}>
+      return <div key={r.id} id={`schedule-task-${r.id}`} tabIndex={-1} className={`border-t pt-3 space-y-2 [overflow-wrap:anywhere] ${todayTarget?.id===r.id?'today-target':''}`}>
         <b>{swap?`맞교대 · ${r.staff_name} ↔ ${after.partnerName}`:r.staff_name}</b>{report}
         {r.reason&&<p className="whitespace-pre-wrap">{r.reason}</p>}
         {swap&&<p className="text-sm text-muted-foreground">{r.swap_confirmed_at?'소유자 승인 대기':'상대 직원 동의 대기'}</p>}

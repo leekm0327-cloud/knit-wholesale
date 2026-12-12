@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { AdminLayout } from '@/components/AdminLayout';
+import { useShiftTypes } from '@/components/ShiftTypesEditor';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useAuth } from '@/lib/auth';
 import { useToast } from '@/hooks/use-toast';
@@ -31,6 +32,7 @@ export default function OperationsHome(){
  const data=ops.data;
  const receipts=data?.supply.filter(s=>s.status==='ordered'||s.status==='partial')||[];
  const team=data?.today===today?data.team:[];
+ const {label: shiftLabel}=useShiftTypes(true, [], enabled && team.length > 0);
  const todayHref=orderViewHref({...emptyOrderView,range:"received",from:today});
  const pendingHref=orderViewHref({...emptyOrderView,status:"pending"});
  const count=(error:boolean,loading:boolean,value:number)=>error?'확인 필요':loading?'—':String(value);
@@ -51,7 +53,17 @@ export default function OperationsHome(){
  <Link className="erp-text-link" href="/admin/order-summary">도매 매출 · 거래처별 주문 요약 보기 →</Link>
  </div><aside className="erp-right">
  <Panel title="원두 재고"><QueryState query={ops}>{data?.stock.length?data.stock.map(s=><div className="erp-stock" key={s.productId}><div><strong>{s.name}</strong><p>{s.updatedAt?`${fmtDate(s.updatedAt)} · ${s.updatedBy}`:'아직 입력하지 않음'}</p>{s.grams!==null&&s.minimumGrams!==null&&s.grams<=s.minimumGrams&&<span className="erp-pill warning">기준 재고 이하</span>}</div><strong>{s.grams===null?'미입력':`${s.grams/1000} kg`}</strong></div>):<p className="erp-empty">직원 화면에서 관리할 원두를 추가하면 표시됩니다.</p>}</QueryState></Panel>
- <Panel title="오늘 함께 일하는 사람" href="/admin/staff/schedule"><QueryState query={ops}>{team.length?team.map(t=><div className="erp-worker" key={t.id}><div><strong>{t.name}</strong><p>{t.position||'담당 미지정'}</p></div><span>{t.startTime}–{t.endTime}</span></div>):<p className="erp-empty">오늘 등록된 근무가 없습니다.</p>}</QueryState></Panel>
+ <Panel title="오늘 함께 일하는 사람" href="/admin/staff/schedule">
+  <QueryState query={ops}>{team.length ? team.map(t=>(
+   <div className="erp-worker" key={t.id}>
+    <div className="min-w-0">
+     <strong>{t.name}</strong>
+     <p className="[overflow-wrap:anywhere]">{t.position ? shiftLabel(t.position) : '담당 미지정'}</p>
+    </div>
+    <span>{t.startTime}–{t.endTime}</span>
+   </div>
+  )) : <p className="erp-empty">오늘 등록된 근무가 없습니다.</p>}</QueryState>
+ </Panel>
  <div className="erp-integration"><strong>처리할 일은 위 목록에서 바로 확인해 주세요.</strong><br/>주문·발주 상태를 바꾸거나 정산·승인을 마치면 목록이 갱신됩니다.</div>
  </aside></div></div>
  <Sheet open={!!selected} onOpenChange={open=>{if(!open)setSelected(null);}}><SheetContent className="erp-admin erp-drawer" aria-describedby={undefined}><SheetTitle>주문 상세</SheetTitle>{selected&&<><h2>{orderShop(selected)||'거래처 정보 없음'}</h2><p>{selected.orderNo}</p><div className="erp-detail-row"><span>상태</span>{adminOrderState(selected)}</div><div className="erp-detail-row"><span>희망 납품일</span>{selected.desiredDate||'미지정'}</div>{orderItems(selected).map((i,index)=><div className="erp-detail-row" key={index}><strong>{i.name} × {i.qty}</strong>{won(i.amount)}</div>)}<div className="erp-detail-row"><span>합계 · 부가세 포함</span><strong>{won(selected.totalAmount)}</strong></div>{selected.note&&<p className="erp-detail-note">{selected.note}</p>}<Link href={`/admin/orders/${selected.id}`} className="erp-detail-action">주문 관리 화면에서 열기 →</Link></>}</SheetContent></Sheet>

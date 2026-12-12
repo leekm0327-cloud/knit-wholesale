@@ -154,16 +154,16 @@ export default function AdminStaffSchedule() {
           칸을 눌러 직원을 넣으세요. 오른쪽에 주별 근무일이 집계되고, 주 {WEEKLY_TARGET_DAYS}일이 안 되면 표시됩니다.
         </p></AdminFold>
 
-        <div className="mb-4 flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => moveMonth(-1)} data-testid="button-prev-month">
+        <div className="mb-4 flex flex-wrap items-center gap-1 sm:gap-2">
+          <Button variant="outline" size="sm" onClick={() => moveMonth(-1)} data-testid="button-prev-month" aria-label="이전 달">
             <ChevronLeft className="h-4 w-4" />
-            이전 달
+            <span className="hidden sm:inline">이전 달</span>
           </Button>
-          <span className="font-display text-base font-semibold text-foreground">
+          <span className="px-1 font-display text-base font-semibold text-foreground">
             {cursor.y}년 {cursor.m + 1}월
           </span>
-          <Button variant="outline" size="sm" onClick={() => moveMonth(1)} data-testid="button-next-month">
-            다음 달
+          <Button variant="outline" size="sm" onClick={() => moveMonth(1)} data-testid="button-next-month" aria-label="다음 달">
+            <span className="hidden sm:inline">다음 달</span>
             <ChevronRight className="h-4 w-4" />
           </Button>
           <Button
@@ -248,7 +248,7 @@ export default function AdminStaffSchedule() {
                     )}
 
                     {copied && !isCopied && (
-                      <div className="ml-auto flex items-center gap-1.5">
+                      <div className="ml-auto flex flex-wrap items-center gap-1.5">
                         <span className="text-[11px] text-muted-foreground">여기에 붙여넣기</span>
                         <Button
                           variant="outline"
@@ -276,11 +276,11 @@ export default function AdminStaffSchedule() {
                   <div className="table-scroll overflow-x-auto">
                     <div className="flex min-w-[900px]">
                       {/* 달력 */}
-                      <div className="flex-1">
+                      <div className="min-w-0 flex-1">
                         <table className="w-full table-fixed border-collapse text-sm">
                           <thead>
                             <tr>
-                              <th className="w-16 border-b border-r bg-muted/40 px-2 py-2"></th>
+                              <th scope="col" className="sticky-col w-24 border-b border-r bg-muted/40 px-2 py-2 text-xs">근무</th>
                               {week.map((d, i) => {
                                 const inMonth = d.getMonth() === cursor.m;
                                 const isToday = ymd(d) === todayStr;
@@ -313,9 +313,9 @@ export default function AdminStaffSchedule() {
                           <tbody>
                             {SHIFT_SLOTS.map((slot) => (
                               <tr key={slot}>
-                                <td className="border-b border-r bg-muted/20 px-2 py-1 font-ui text-[11px] font-medium text-muted-foreground">
+                                <th scope="row" className="sticky-col border-b border-r bg-muted/20 px-2 py-1 text-left font-ui text-[11px] font-medium leading-snug text-muted-foreground [overflow-wrap:anywhere]">
                                   {slotLabel(slot)}
-                                </td>
+                                </th>
                                 {week.map((d) => {
                                   const ds = ymd(d);
                                   const cell = cellMap.get(`${ds}|${slot}`);
@@ -326,6 +326,7 @@ export default function AdminStaffSchedule() {
                                       {isEditing ? (
                                         <select
                                           autoFocus
+                                          aria-label={`${ds} ${slotLabel(slot)} 근무자 선택`}
                                           defaultValue={cell ? String(cell.staffId) : ""}
                                           onChange={(e) => assign(ds, slot, Number(e.target.value))}
                                           onBlur={() => setEditing(null)}
@@ -342,7 +343,8 @@ export default function AdminStaffSchedule() {
                                       ) : (
                                         <button
                                           onClick={() => setEditing({ date: ds, slot })}
-                                          className="h-9 w-full text-center text-xs transition-opacity hover:opacity-75"
+                                          className="min-h-9 w-full px-1 py-1 text-center text-xs transition-opacity hover:opacity-75 [overflow-wrap:anywhere]"
+                                          aria-label={`${ds} ${slotLabel(slot)} · ${cell ? nameOf.get(cell.staffId) ?? "직원" : "미배정"}`}
                                           style={color ? { backgroundColor: color.bg, color: color.fg } : undefined}
                                           data-testid={`cell-shift-${ds}-${slot}`}
                                         >

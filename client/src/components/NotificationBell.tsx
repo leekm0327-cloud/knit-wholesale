@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useShiftTypes } from "./ShiftTypesEditor";
 import { Bell, UserPlus, ShoppingBag, PlusCircle, MessageSquare, MessagesSquare, CalendarClock, Check, AlertTriangle, Gift, XCircle, CalendarDays } from "lucide-react";
 
 interface NotiItem {
@@ -33,6 +34,11 @@ const ICON_BY_TYPE: Record<string, any> = {
   inactive_customers: UserPlus,
 };
 
+function isShiftChange(item: NotiItem) {
+  return item.type === "staff_leave" && item.link === "/admin/staff/schedule"
+    && item.title.startsWith("스케줄 변경 신청");
+}
+
 function relTime(ts: number, now: number): string {
   const diff = Math.max(0, now - ts);
   const m = Math.floor(diff / 60000);
@@ -59,6 +65,7 @@ export function NotificationBell() {
   });
 
   const items = data?.items ?? [];
+  const { formatShiftText } = useShiftTypes(true, [], open && items.some(isShiftChange));
   const unread = data?.unread ?? 0;
 
   const readAllMut = useMutation({
@@ -141,7 +148,9 @@ export function NotificationBell() {
                       </span>
                       <span className="shrink-0 text-[10px] text-muted-foreground/70">{relTime(n.createdAt, nowMs)}</span>
                     </div>
-                    {n.body ? <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{n.body}</div> : null}
+                  {n.body && (isShiftChange(n)
+                    ? <div className="mt-0.5 text-[11px] text-muted-foreground [overflow-wrap:anywhere]">{formatShiftText(n.body)}</div>
+                    : <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{n.body}</div>)}
                   </div>
                   {isUnread && <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#6b6a45]" />}
                 </button>
