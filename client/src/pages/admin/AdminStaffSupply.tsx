@@ -1,14 +1,13 @@
 import { useTodayTarget, useTodayScroll } from '@/lib/today-target';
 import { SupplyOrderEdit } from '@/components/SupplyOrderEdit';
-import type { SupplyRecord } from '@shared/supply-workflow';
+import { supplyLabels, supplyStates, type SupplyRecord } from '@shared/supply-workflow';
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
-import { Card } from "@/components/ui/card";
+import "./admin-store-ops.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -43,13 +42,17 @@ export default function AdminStaffSupply() {
   const [from, setFrom] = useState(todayTarget?.date || monthStart());
   const [to, setTo] = useState(todayTarget?.date || today());
   const [vName, setVName] = useState("");
+  const [manage, setManage] = useState(false);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const valid = !!from && !!to && from <= to;
 
   const key = `/api/admin/staff/supply-orders?from=${from}&to=${to}`;
-  const { data, isLoading } = useQuery<{ rows: SupplyOrder[]; summary: SupplyOrderSummary }>({ queryKey: [key] });
-  const { data: vendors } = useQuery<SupplyVendor[]>({ queryKey: ["/api/admin/staff/supply-vendors"] });
+  const totals = useQuery<{ rows: SupplyOrder[]; summary: SupplyOrderSummary }>({ queryKey: [key], enabled: valid });
+  const { data: vendors, isError: vendorError, refetch: reloadVendors } = useQuery<SupplyVendor[]>({ queryKey: ["/api/admin/staff/supply-vendors"] });
 
   const boardKey = `/api/admin/staff/supply-board?from=${from}&to=${to}${pendingOnly?'&pending=1':''}`;
-  const board = useQuery<SupplyRecord[]>({queryKey:[boardKey],staleTime:0});
+  const board = useQuery<SupplyRecord[]>({ queryKey: [boardKey], staleTime: 0, enabled: valid });
   useTodayScroll(`supply-task-${todayTarget?.id}`,!!todayTarget?.id&&!!board.data);
   const invalidate = () => {
     queryClient.invalidateQueries({queryKey:[boardKey]});
@@ -100,182 +103,151 @@ export default function AdminStaffSupply() {
     }
   }
 
-  const summary = data?.summary;
+  const summary = totals.data?.summary;
+  const previousEnd = new Date(Date.parse(monthStart()) - 86400000).toISOString().slice(0, 10);
+  const ranges = [
+    { label: "오늘", start: today(), end: today() },
+    { label: "이번 달", start: monthStart(), end: today() },
+    { label: "지난달", start: previousEnd.slice(0, 7) + "-01", end: previousEnd },
+  ];
+  const term = search.trim().toLowerCase();
+  const matches = (board.data ?? []).filter(r =>
+    (!status || r.status === status) &&
+    (!term || [r.vendor, r.body, r.staffName].some(value => value?.toLowerCase().includes(term)))
+  );
+
+  const visibleIds = new Set(matches.map(r => r.id));
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="eyebrow">Supply</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">발주 기록</h1>
-        <AdminFold id="AdminStaffSupply.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
-          직원들이 매장 소모품·식자재를 발주하고 남긴 기록입니다. 결제와 주문은 기존 방식대로 하고, 여기에는 기록만
-          쌓입니다. 원두 발주(클라리멘토)는 매입·공장 메뉴에서 따로 관리합니다.
-        </p></AdminFold>
-
-        <Card className="mb-5 p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <Label className="text-xs text-muted-foreground">시작일</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
-            </div>
-            <div>
-              <Label className="text-xs text-muted-foreground">종료일</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
-            </div>
+      <div className="erp-page store-ops">
+        <div className="ops-heading">
+          <div><div className="eyebrow">Supply</div><h1>발주 기록</h1></div>
+          <Button variant="outline" aria-expanded={manage} aria-controls="ops-vendors" onClick={() => setManage(v => !v)}>
+            {manage ? "관리 닫기" : "구입처 관리"}
+          </Button>
+        </div>
+        <AdminFold id="AdminStaffSupply.tsx-intro-0">
+          <p>직원이 남긴 매장 소모품과 식자재 발주 기록입니다. 주문과 결제는 기존 방식으로 진행합니다. 원두 발주는 매입·공장 메뉴에서 관리합니다.</p>
+        </AdminFold>
+        <section id="ops-vendors" className="ops-vendors" hidden={!manage}>
+          <h2>구입처 목록 {vendors && <span>{vendors.length}곳</span>}</h2>
+          <p className="ops-meta">등록한 순서대로 직원 앱에 표시됩니다. 화살표로 순서를 바꿀 수 있습니다.</p>
+          <div className="ops-form ops-vendor-form">
+            <label>구입처 이름<Input value={vName} onChange={e => setVName(e.target.value)}
+              placeholder="우유 대리점, 식자재 마트 등" data-testid="input-vendor-name" /></label>
+            <Button onClick={addVendor} data-testid="button-add-vendor"><Plus />추가</Button>
           </div>
-        </Card>
-
-        {/* 합계 */}
-        <div className="mb-5 grid gap-4 sm:grid-cols-3">
-          <Card className="p-5">
-            <div className="text-xs text-muted-foreground">기간 합계 <span className="text-[11px]">(발주 필요·취소·환불 완료 제외)</span></div>
-            <div className="font-display tabular mt-1 text-2xl font-semibold text-foreground">
-              {won(summary?.total ?? 0)}원
+          {vendorError && <p role="alert" className="ops-empty">구입처를 불러오지 못했습니다. <button onClick={() => reloadVendors()}>다시 시도</button></p>}
+          {(vendors ?? []).map((v, i, arr) => (
+            <div key={v.id} className="ops-reorder" data-testid={`vendor-row-${v.id}`}>
+              <strong>{v.name}</strong>
+              <div className="ops-tools">
+                <Button size="icon" variant="ghost" onClick={() => moveVendor(v.id, -1)} disabled={i === 0} aria-label="위로"><ArrowUp /></Button>
+                <Button size="icon" variant="ghost" onClick={() => moveVendor(v.id, 1)} disabled={i === arr.length - 1} aria-label="아래로"><ArrowDown /></Button>
+                <Button size="icon" variant="ghost" onClick={() => delVendor(v)} aria-label="삭제"><Trash2 /></Button>
+              </div>
             </div>
-            <div className="mt-1 text-[11px] text-muted-foreground">{summary?.count ?? 0}건</div>
-          </Card>
-          <Card className="overflow-hidden">
-            <div className="border-b px-4 py-2.5 text-xs font-semibold text-foreground">구입처별</div>
-            <div className="divide-y">
-              {(summary?.byVendor ?? []).slice(0, 6).map((v) => (
-                <div key={v.vendor} className="flex items-center justify-between px-4 py-2 text-xs">
-                  <span className="text-muted-foreground">
-                    {v.vendor} <span className="text-[10px]">({v.count})</span>
-                  </span>
-                  <span className="font-display tabular font-semibold text-foreground">{won(v.amount)}</span>
-                </div>
-              ))}
-              {(summary?.byVendor ?? []).length === 0 && (
-                <p className="px-4 py-6 text-center text-xs text-muted-foreground">기록 없음</p>
-              )}
-            </div>
-          </Card>
-          <Card className="overflow-hidden">
-            <div className="border-b px-4 py-2.5 text-xs font-semibold text-foreground">담당자별</div>
-            <div className="divide-y">
-              {(summary?.byStaff ?? []).slice(0, 6).map((v) => (
-                <div key={v.staffName} className="flex items-center justify-between px-4 py-2 text-xs">
-                  <span className="text-muted-foreground">
-                    {v.staffName} <span className="text-[10px]">({v.count})</span>
-                  </span>
-                  <span className="font-display tabular font-semibold text-foreground">{won(v.amount)}</span>
-                </div>
-              ))}
-              {(summary?.byStaff ?? []).length === 0 && (
-                <p className="px-4 py-6 text-center text-xs text-muted-foreground">기록 없음</p>
-              )}
-            </div>
-          </Card>
+          ))}
+        </section>
+        <div className="ops-range">
+          <div className="ops-dates">
+            <label>시작일<Input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+            <label>종료일<Input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+          </div>
+          <div className="ops-options" role="group" aria-label="조회 기간">
+            {ranges.map(range => (
+              <button key={range.label} aria-pressed={range.start === from && range.end === to}
+                onClick={() => { setFrom(range.start); setTo(range.end); }}>{range.label}</button>
+            ))}
+          </div>
         </div>
 
-        {/* 구입처 목록 */}
-        <Card className="mb-5 p-5">
-          <h2 className="mb-1 text-sm font-semibold text-foreground">구입처 목록</h2>
-          <p className="mb-3 text-[11px] text-muted-foreground">
-            여기에 저장해 두면 직원 앱에서 탭 한 번으로 고를 수 있습니다. 위에 있는 것부터 보입니다.
-          </p>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[200px] flex-1">
-              <Label className="text-xs text-muted-foreground">이름</Label>
-              <Input
-                value={vName}
-                onChange={(e) => setVName(e.target.value)}
-                placeholder="예: 우유 대리점, 식자재마트, 쿠팡"
-                data-testid="input-vendor-name"
-              />
+        {!valid ? (
+          <p className="ops-empty" role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
+        ) : totals.isError ? (
+          <p className="ops-empty" role="alert">합계를 불러오지 못했습니다. <button onClick={() => totals.refetch()}>다시 시도</button></p>
+        ) : !summary ? (
+          <Skeleton className="h-32 w-full" />
+        ) : (
+          <section className="ops-totals" aria-label="발주 합계">
+            <div className="ops-heading">
+              <h2>기간 합계 <span>{summary.count}건</span></h2>
+              <strong>{won(summary.total)}원</strong>
             </div>
-            <Button onClick={addVendor} data-testid="button-add-vendor">
-              <Plus className="h-4 w-4" />
-              추가
-            </Button>
-          </div>
-
-          {(vendors ?? []).length > 0 && (
-            <div className="mt-4 divide-y rounded-md border">
-              {(vendors ?? []).map((v, i, arr) => (
-                <div key={v.id} className="flex items-center gap-2 px-3 py-2" data-testid={`vendor-row-${v.id}`}>
-                  <span className="text-sm text-foreground">{v.name}</span>
-                  <div className="ml-auto flex items-center gap-0.5">
-                    <Button size="sm" variant="ghost" onClick={() => moveVendor(v.id, -1)} disabled={i === 0} aria-label="위로">
-                      <ArrowUp className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => moveVendor(v.id, 1)}
-                      disabled={i === arr.length - 1}
-                      aria-label="아래로"
-                    >
-                      <ArrowDown className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => delVendor(v)}
-                      className="text-muted-foreground hover:text-destructive"
-                      aria-label="삭제"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+            <p className="ops-meta">선택한 기간 기준 · 발주 필요, 취소, 환불 완료 제외</p>
+            <div className="ops-breakdown">
+              <details className="ops-fold">
+                <summary>구입처별 합계 <span>{summary.byVendor.length}곳</span></summary>
+                {!summary.byVendor.length && <p className="ops-empty">기록이 없습니다.</p>}
+                {summary.byVendor.map((v, i) => (
+                  <div key={i} className="ops-total-row">
+                    <span>{v.vendor || "구입처 미입력"} · {v.count}건</span><strong>{won(v.amount)}원</strong>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        {/* 기록 */}
-        <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">기록</h2>
-            <label className="flex gap-2 items-center mt-3 text-sm"><input type="checkbox" checked={pendingOnly} onChange={e=>setPendingOnly(e.target.checked)}/>진행 중인 발주만 보기 · 전체 기간</label>
-          </div>
-          {isLoading || board.isLoading ? (
-            <div className="space-y-2 p-5">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-16 w-full" />
-              ))}
-            </div>
-          ) : board.isError ? (<p role="alert" className="p-5">발주 기록을 불러오지 못했습니다. <Button onClick={()=>board.refetch()}>다시 불러오기</Button></p>) : (board.data ?? []).length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">{pendingOnly?'진행 중인 발주가 없습니다.':'이 기간에 남겨진 기록이 없습니다.'}</p>
-          ) : (
-            <div className="divide-y">
-              {board.data!.map((r) => (
-                <div key={r.id} id={`supply-task-${r.id}`} tabIndex={-1} className={`p-4 ${todayTarget?.id===r.id?'today-target':''}`} data-testid={`admin-supply-${r.id}`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-semibold text-foreground">{fmtDay(r.orderDate)}</span>
-                        {r.vendor && <span className="text-xs text-muted-foreground">· {r.vendor}</span>}
-                        <span className="text-xs text-muted-foreground">· {r.staffName}</span>
-                      </div>
-                      <p className="mt-1.5 whitespace-pre-wrap text-sm text-foreground">{r.body}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {r.amount > 0 && (
-                        <span className="font-display tabular text-sm font-semibold text-foreground">
-                          {won(r.amount)}원
-                        </span>
-                      )}
-                      {isOwner && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => delOrder(r)}
-                          className="text-muted-foreground hover:text-destructive"
-                          aria-label="삭제"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </div>
+                ))}
+              </details>
+              <details className="ops-fold">
+                <summary>담당자별 합계 <span>{summary.byStaff.length}명</span></summary>
+                {!summary.byStaff.length && <p className="ops-empty">기록이 없습니다.</p>}
+                {summary.byStaff.map((v, i) => (
+                  <div key={i} className="ops-total-row">
+                    <span>{v.staffName || "담당자 미입력"} · {v.count}건</span><strong>{won(v.amount)}원</strong>
                   </div>
-                  <SupplyOrderEdit row={r} onSaved={invalidate}/>
-                </div>
-              ))}
+                ))}
+              </details>
             </div>
-          )}
-        </Card>
+          </section>
+        )}
+
+        {valid && (
+          <section className="ops-supply" aria-label="발주 내역">
+            <div className="ops-heading">
+              <h2>발주 내역 {board.isSuccess && <span aria-live="polite">{matches.length}건</span>}</h2>
+              <label>
+                <input type="checkbox" checked={pendingOnly} onChange={e => { setPendingOnly(e.target.checked); setStatus(""); }} />
+                진행 중만 보기 · 전체 기간
+              </label>
+            </div>
+            {pendingOnly && <p className="ops-meta" data-accent="true">목록에 전체 기간의 진행 중인 발주를 표시합니다. 위 합계는 선택한 기간 기준입니다.</p>}
+            <div className="ops-search">
+              <Input type="search" aria-label="발주 검색" placeholder="구입처, 품목, 담당자 검색"
+                value={search} onChange={e => setSearch(e.target.value)} />
+              <select aria-label="발주 상태" value={status} onChange={e => setStatus(e.target.value)}>
+                <option value="">전체 상태</option>
+                {supplyStates.filter(state => state === status || board.data?.some(r => r.status === state)).map(state =>
+                  <option key={state} value={state}>{supplyLabels[state]}</option>
+                )}
+              </select>
+            </div>
+            {board.isLoading ? (
+              <Skeleton className="h-32 w-full" />
+            ) : board.isError ? (
+              <p role="alert" className="ops-empty">발주 기록을 불러오지 못했습니다. <button onClick={() => board.refetch()}>다시 시도</button></p>
+            ) : !matches.length ? (
+              <p className="ops-empty" role="status">{search || status ? (
+                <>조건에 맞는 발주가 없습니다. <button onClick={() => { setSearch(""); setStatus(""); }}>검색 초기화</button></>
+              ) : pendingOnly ? "진행 중인 발주가 없습니다." : "이 기간에 남겨진 기록이 없습니다."}</p>
+            ) : null}
+            {!board.isError && board.data?.map(r => (
+              <article key={r.id} id={`supply-task-${r.id}`} tabIndex={-1} hidden={!visibleIds.has(r.id)}
+                className={`ops-order ${todayTarget?.id === r.id ? 'today-target' : ''}`} data-testid={`admin-supply-${r.id}`}>
+                <div className="ops-heading">
+                  <h3>{r.vendor || "구입처 미입력"}</h3>
+                  {r.amount > 0 && <strong>{won(r.amount)}원</strong>}
+                </div>
+                <p className="ops-meta">{fmtDay(r.orderDate)} · {r.staffName}</p>
+                <p className="ops-copy">{r.body}</p>
+                {r.expectedDate && ["ordered", "partial"].includes(r.status) && (
+                  <p className="ops-meta" data-alert={r.expectedDate < today()}>입고 예정 {r.expectedDate}</p>
+                )}
+                <div className="ops-order-actions" data-state={r.status}>
+                  <SupplyOrderEdit row={r} onSaved={invalidate} />
+                  {isOwner && <Button size="icon" variant="ghost" onClick={() => delOrder(r)} aria-label="삭제"><Trash2 /></Button>}
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
       </div>
     </AdminLayout>
   );

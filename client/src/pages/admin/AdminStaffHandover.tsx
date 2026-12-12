@@ -2,11 +2,9 @@ import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
-import { Card } from "@/components/ui/card";
+import "./admin-store-ops.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -14,7 +12,7 @@ import { errMsg } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import type { HandoverRow, PrepTask, PrepTaskPreset, StaffEvent } from "@shared/schema";
 import { STAFF_EVENT_KIND_LABEL, STAFF_EVENT_KINDS } from "@shared/schema";
-import { AlertCircle, ArrowDown, ArrowUp, Check, Loader2, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Loader2, Plus, Trash2 } from "lucide-react";
 
 function today(): string {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
@@ -42,6 +40,11 @@ export default function AdminStaffHandover() {
   const [from, setFrom] = useState(addDays(today(), -13));
   const [to, setTo] = useState(addDays(today(), 14));
 
+  const [section, setSection] = useState("인수인계");
+  const [importantOnly, setImportantOnly] = useState(false);
+  const [openOnly, setOpenOnly] = useState(false);
+  const valid = !!from && !!to && from <= to;
+
   // 준비 작업 추가 폼
   const [tDate, setTDate] = useState(today());
   const [tTitle, setTTitle] = useState("");
@@ -50,9 +53,9 @@ export default function AdminStaffHandover() {
 
   const hKey = `/api/admin/staff/handover?from=${from}&to=${to}`;
   const pKey = `/api/admin/staff/prep-tasks?from=${from}&to=${to}`;
-  const { data: hData, isLoading: hLoading } = useQuery<{ rows: HandoverRow[] }>({ queryKey: [hKey] });
-  const { data: pData, isLoading: pLoading } = useQuery<{ rows: PrepTask[] }>({ queryKey: [pKey] });
-  const { data: presets } = useQuery<PrepTaskPreset[]>({ queryKey: ["/api/admin/staff/prep-presets"] });
+  const notes = useQuery<{ rows: HandoverRow[] }>({ queryKey: [hKey], enabled: valid });
+  const tasks = useQuery<{ rows: PrepTask[] }>({ queryKey: [pKey], enabled: valid });
+  const { data: presets, isError: presetError, refetch: reloadPresets } = useQuery<PrepTaskPreset[]>({ queryKey: ["/api/admin/staff/prep-presets"] });
 
   // 자주 하는 일 등록 폼
   const [pTitle, setPTitle] = useState("");
@@ -60,7 +63,7 @@ export default function AdminStaffHandover() {
 
   // 일정 등록 폼
   const eKey = `/api/admin/staff/events?from=${from}&to=${to}`;
-  const { data: eData } = useQuery<{ rows: StaffEvent[] }>({ queryKey: [eKey] });
+  const events = useQuery<{ rows: StaffEvent[] }>({ queryKey: [eKey], enabled: valid });
   const [evTitle, setEvTitle] = useState("");
   const [evKind, setEvKind] = useState<string>("order");
   const [evStart, setEvStart] = useState(today());
@@ -183,356 +186,212 @@ export default function AdminStaffHandover() {
     }
   }
 
-  // 날짜별로 묶기
-  const tasksByDate = new Map<string, PrepTask[]>();
-  for (const t of pData?.rows ?? []) {
-    const arr = tasksByDate.get(t.workDate) ?? [];
-    arr.push(t);
-    tasksByDate.set(t.workDate, arr);
-  }
-  const handoversByDate = new Map<string, HandoverRow[]>();
-  for (const h of hData?.rows ?? []) {
-    const arr = handoversByDate.get(h.workDate) ?? [];
-    arr.push(h);
-    handoversByDate.set(h.workDate, arr);
-  }
+  const ranges = [
+    { label: "오늘", start: today(), end: today() },
+    { label: "앞으로 7일", start: today(), end: addDays(today(), 6) },
+    { label: "기본 4주", start: addDays(today(), -13), end: addDays(today(), 14) },
+  ];
+  const tabs = [
+    { label: "인수인계", query: notes },
+    { label: "준비 작업", query: tasks },
+    { label: "일정", query: events },
+  ];
+  const current = tabs.find(tab => tab.label === section)!.query;
+  const noteRows = notes.data?.rows ?? [];
+  const taskRows = tasks.data?.rows ?? [];
+  const important = noteRows.filter(h => h.important === 1);
+  const unfinished = taskRows.filter(t => t.done !== 1);
+  const noteGroups = groupByDate(importantOnly ? important : noteRows).reverse();
+  const taskGroups = groupByDate(openOnly ? unfinished : taskRows);
+  const activePresets = (presets ?? []).filter(p => p.active === 1);
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page store-ops">
         <div className="eyebrow">Handover</div>
-        <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">인수인계 · 일정</h1>
-        <AdminFold id="AdminStaffHandover.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
-          직원들이 남긴 인수인계를 보고, 준비 작업과 일정을 날짜에 걸어둘 수 있습니다. 여기에 등록한 일정은 직원 앱
-          첫 화면의 2주 달력에 바로 뜹니다.
-        </p></AdminFold>
-
-        <Card className="mb-5 p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <Label className="text-xs text-muted-foreground">시작일</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
-            </div>
-            <div>
-              <Label className="text-xs text-muted-foreground">종료일</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
-            </div>
+        <h1>인수인계 · 일정</h1>
+        <AdminFold id="AdminStaffHandover.tsx-intro-0">
+          <p>기본 기간은 오늘을 포함한 최근 2주와 앞으로 2주입니다. 준비 작업은 직원 앱의 생산일지에, 일정은 홈 달력에 표시됩니다.</p>
+        </AdminFold>
+        <div className="ops-range">
+          <div className="ops-dates">
+            <label>시작일<Input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+            <label>종료일<Input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
           </div>
-        </Card>
-
-        {/* 일정 등록 */}
-        <Card className="mb-5 p-5">
-          <h2 className="mb-1 text-sm font-semibold text-foreground">일정 등록</h2>
-          <p className="mb-3 text-[11px] text-muted-foreground">
-            디저트 단체 주문처럼 다 같이 알아야 하는 일을 날짜에 걸어둡니다. 직원 앱 첫 화면 달력에 색 막대로 표시됩니다.
-          </p>
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <Label className="text-xs text-muted-foreground">종류</Label>
-              <select
-                value={evKind}
-                onChange={(e) => setEvKind(e.target.value)}
-                className="h-9 w-28 rounded-md border border-input bg-transparent px-2 text-sm"
-                data-testid="select-event-kind"
-              >
-                {STAFF_EVENT_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {STAFF_EVENT_KIND_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="min-w-[200px] flex-1">
-              <Label className="text-xs text-muted-foreground">이름</Label>
-              <Input
-                value={evTitle}
-                onChange={(e) => setEvTitle(e.target.value)}
-                placeholder="예: 디저트 단체 주문 30개"
-                data-testid="input-admin-event-title"
-              />
-            </div>
-            <div>
-              <Label className="text-xs text-muted-foreground">시작일</Label>
-              <Input
-                type="date"
-                value={evStart}
-                onChange={(e) => {
-                  setEvStart(e.target.value);
-                  if (e.target.value > evEnd) setEvEnd(e.target.value);
-                }}
-                className="w-40"
-              />
-            </div>
-            <div>
-              <Label className="text-xs text-muted-foreground">종료일</Label>
-              <Input type="date" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="w-40" />
-            </div>
-            <div className="min-w-[160px] flex-1">
-              <Label className="text-xs text-muted-foreground">메모 (선택)</Label>
-              <Input value={evMemo} onChange={(e) => setEvMemo(e.target.value)} placeholder="수량, 픽업 시간 등" />
-            </div>
-            <Button onClick={addEvent} data-testid="button-admin-add-event">
-              <Plus className="h-4 w-4" />
-              등록
-            </Button>
+          <div className="ops-options" role="group" aria-label="조회 기간">
+            {ranges.map(range => (
+              <button key={range.label} aria-pressed={range.start === from && range.end === to}
+                onClick={() => { setFrom(range.start); setTo(range.end); }}>{range.label}</button>
+            ))}
           </div>
-
-          {(eData?.rows ?? []).length > 0 && (
-            <div className="mt-4 divide-y rounded-md border">
-              {(eData?.rows ?? []).map((e) => (
-                <div key={e.id} className="flex items-center gap-2 px-3 py-2" data-testid={`admin-event-${e.id}`}>
-                  <Badge variant="secondary" className="text-[10px]">
-                    {STAFF_EVENT_KIND_LABEL[e.kind] ?? "기타"}
-                  </Badge>
-                  <span className="text-sm text-foreground">{e.title}</span>
-                  <span className="text-[11px] text-muted-foreground">
-                    {e.startDate}
-                    {e.startDate !== e.endDate ? ` ~ ${e.endDate}` : ""}
-                    {e.memo ? ` · ${e.memo}` : ""}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => delEvent(e)}
-                    className="ml-auto text-muted-foreground hover:text-destructive"
-                    aria-label="삭제"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        {/* 준비 작업 등록 */}
-        <Card className="mb-5 p-5">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">준비 작업 등록</h2>
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <Label className="text-xs text-muted-foreground">날짜</Label>
-              <Input type="date" value={tDate} onChange={(e) => setTDate(e.target.value)} className="w-40" />
-            </div>
-            <div className="min-w-[180px] flex-1">
-              <Label className="text-xs text-muted-foreground">할 일</Label>
-              <Input
-                value={tTitle}
-                onChange={(e) => setTTitle(e.target.value)}
-                placeholder="예: 휘낭시에 반죽"
-                data-testid="input-admin-prep-title"
-              />
-            </div>
-            <div className="min-w-[160px] flex-1">
-              <Label className="text-xs text-muted-foreground">메모 (선택)</Label>
-              <Input value={tMemo} onChange={(e) => setTMemo(e.target.value)} placeholder="분량, 주의사항 등" />
-            </div>
-            <Button onClick={addTask} disabled={busy} data-testid="button-admin-add-prep">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-              등록
-            </Button>
-          </div>
-          {(presets ?? []).filter((p) => p.active === 1).length > 0 && (
-            <div className="mt-3">
-              <Label className="text-xs text-muted-foreground">자주 하는 일에서 고르기</Label>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {(presets ?? [])
-                  .filter((p) => p.active === 1)
-                  .map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => {
-                        setTTitle(p.title);
-                        setTMemo(p.memo);
-                      }}
-                      className="rounded-md border px-2.5 py-1 text-xs text-muted-foreground hover-elevate"
-                      data-testid={`admin-preset-pick-${p.id}`}
-                    >
-                      {p.title}
-                    </button>
-                  ))}
-              </div>
-            </div>
-          )}
-          <p className="mt-3 text-[11px] text-muted-foreground">
-            등록하면 그 날짜의 직원 앱 생산일지 화면에 뜨고, 담당자가 완료를 체크합니다.
-          </p>
-        </Card>
-
-        {/* 자주 하는 일 목록 */}
-        <Card className="mb-5 p-5">
-          <h2 className="mb-1 text-sm font-semibold text-foreground">자주 하는 일 목록</h2>
-          <p className="mb-3 text-[11px] text-muted-foreground">
-            여기에 저장해 두면 직원 앱에서 타이핑 없이 골라서 그날 할 일로 넣을 수 있습니다. 위에 있는 것부터 보입니다.
-          </p>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[180px] flex-1">
-              <Label className="text-xs text-muted-foreground">이름</Label>
-              <Input
-                value={pTitle}
-                onChange={(e) => setPTitle(e.target.value)}
-                placeholder="예: 에그타르트 필링"
-                data-testid="input-preset-title"
-              />
-            </div>
-            <div className="min-w-[160px] flex-1">
-              <Label className="text-xs text-muted-foreground">메모 (선택)</Label>
-              <Input value={pMemo} onChange={(e) => setPMemo(e.target.value)} placeholder="분량, 주의사항 등" />
-            </div>
-            <Button onClick={addPreset} data-testid="button-add-preset">
-              <Plus className="h-4 w-4" />
-              목록에 추가
-            </Button>
-          </div>
-
-          {(presets ?? []).length > 0 && (
-            <div className="mt-4 divide-y rounded-md border">
-              {(presets ?? []).map((p, i, arr) => (
-                <div key={p.id} className="flex items-center gap-2 px-3 py-2" data-testid={`preset-row-${p.id}`}>
-                  <span className="text-sm text-foreground">{p.title}</span>
-                  {p.memo && <span className="text-[11px] text-muted-foreground">{p.memo}</span>}
-                  <div className="ml-auto flex items-center gap-0.5">
-                    <Button size="sm" variant="ghost" onClick={() => movePreset(p.id, -1)} disabled={i === 0} aria-label="위로">
-                      <ArrowUp className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => movePreset(p.id, 1)}
-                      disabled={i === arr.length - 1}
-                      aria-label="아래로"
-                    >
-                      <ArrowDown className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => delPreset(p)}
-                      className="text-muted-foreground hover:text-destructive"
-                      aria-label="삭제"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        {/* 준비 작업 목록 */}
-        <Card className="mb-5 overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">준비 작업</h2>
-          </div>
-          {pLoading ? (
-            <div className="space-y-2 p-5">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full" />
-              ))}
-            </div>
-          ) : (pData?.rows ?? []).length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">이 기간에 등록된 준비 작업이 없습니다.</p>
-          ) : (
-            <div className="divide-y">
-              {Array.from(tasksByDate.keys()).sort().map((date) => (
-                <div key={date} className="p-4">
-                  <div className="mb-2 text-xs font-semibold text-muted-foreground">{fmtDay(date)}</div>
-                  <div className="space-y-1.5">
-                    {tasksByDate.get(date)!.map((t) => (
-                      <div key={t.id} className="flex items-center gap-2" data-testid={`admin-prep-${t.id}`}>
-                        <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded ${
-                            t.done === 1 ? "bg-foreground text-background" : "border"
-                          }`}
-                        >
-                          {t.done === 1 && <Check className="h-3 w-3" strokeWidth={3} />}
-                        </span>
-                        <span className={`text-sm ${t.done === 1 ? "text-muted-foreground line-through" : ""}`}>
-                          {t.title}
-                        </span>
-                        {t.memo && <span className="text-[11px] text-muted-foreground">{t.memo}</span>}
-                        <span className="ml-auto text-[11px] text-muted-foreground">
-                          {t.done === 1 ? `${t.doneByName} 완료` : t.createdByName ? `${t.createdByName} 등록` : ""}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => delTask(t)}
-                          className="text-muted-foreground hover:text-destructive"
-                          aria-label="삭제"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
+        </div>
+        <div className="ops-tabs" role="group" aria-label="기록 구분">
+          {tabs.map(({ label, query }) => (
+            <button key={label} aria-pressed={section === label} onClick={() => setSection(label)}>
+              {label} {valid && query.isSuccess && <span>{query.data.rows.length}</span>}
+            </button>
+          ))}
+        </div>
+        {section === "준비 작업" && (
+          <>
+            <details className="ops-fold">
+              <summary>준비 작업 등록</summary>
+              {activePresets.length > 0 && (
+                <div className="ops-presets">
+                  <p className="ops-meta">자주 하는 일에서 선택</p>
+                  <div className="ops-actions">
+                    {activePresets.map(p => (
+                      <button key={p.id} onClick={() => { setTTitle(p.title); setTMemo(p.memo); }}
+                        data-testid={`admin-preset-pick-${p.id}`}>{p.title}</button>
                     ))}
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        {/* 인수인계 */}
-        <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">인수인계</h2>
-          </div>
-          {hLoading ? (
-            <div className="space-y-2 p-5">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-16 w-full" />
-              ))}
-            </div>
-          ) : (hData?.rows ?? []).length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">이 기간에 남겨진 인수인계가 없습니다.</p>
-          ) : (
-            <div className="divide-y">
-              {Array.from(handoversByDate.keys())
-                .sort()
-                .reverse()
-                .map((date) => (
-                  <div key={date} className="p-4">
-                    <div className="mb-2 text-xs font-semibold text-muted-foreground">{fmtDay(date)}</div>
-                    <div className="space-y-3">
-                      {handoversByDate.get(date)!.map((h) => (
-                        <div key={h.id} className="rounded-md bg-muted/30 p-3" data-testid={`admin-handover-${h.id}`}>
-                          <div className="flex items-center gap-1.5">
-                            {h.important === 1 && <AlertCircle className="h-3.5 w-3.5 text-destructive" />}
-                            <span className="text-sm font-semibold text-foreground">{h.staffName}</span>
-                            <span className="text-[11px] text-muted-foreground">{hhmm(h.createdAt)}</span>
-                            {isOwner && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => delHandover(h)}
-                                className="ml-auto text-muted-foreground hover:text-destructive"
-                                aria-label="삭제"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                          </div>
-                          <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{h.body}</p>
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            {h.readers.length === 0 ? (
-                              <span className="text-[11px] text-muted-foreground">확인한 사람 없음</span>
-                            ) : (
-                              h.readers.map((r) => (
-                                <Badge key={r.staffId} variant="secondary" className="text-[10px]">
-                                  {r.staffName} 확인
-                                </Badge>
-                              ))
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+              )}
+              <div className="ops-form ops-prep">
+                <label>날짜<Input type="date" value={tDate} onChange={e => setTDate(e.target.value)} /></label>
+                <label>할 일<Input value={tTitle} onChange={e => setTTitle(e.target.value)} placeholder="휘낭시에 반죽" data-testid="input-admin-prep-title" /></label>
+                <label>메모 (선택)<Input value={tMemo} onChange={e => setTMemo(e.target.value)} placeholder="분량, 주의사항 등" /></label>
+                <Button onClick={addTask} disabled={busy} data-testid="button-admin-add-prep">
+                  {busy ? <Loader2 className="animate-spin" /> : <Plus />}등록
+                </Button>
+              </div>
+            </details>
+            <details className="ops-fold">
+              <summary>자주 하는 일 관리 {presets && <span>{presets.length}개</span>}</summary>
+              <p className="ops-meta">이 순서대로 직원 앱에 표시됩니다.</p>
+              <div className="ops-form">
+                <label>이름<Input value={pTitle} onChange={e => setPTitle(e.target.value)}
+                  placeholder="에그타르트 필링" data-testid="input-preset-title" /></label>
+                <label>메모 (선택)<Input value={pMemo} onChange={e => setPMemo(e.target.value)} placeholder="분량, 주의사항 등" /></label>
+                <Button onClick={addPreset} data-testid="button-add-preset"><Plus />목록에 추가</Button>
+              </div>
+              {presetError && <p role="alert" className="ops-empty">목록을 불러오지 못했습니다. <button onClick={() => reloadPresets()}>다시 시도</button></p>}
+              {(presets ?? []).map((p, i, arr) => (
+                <div key={p.id} className="ops-reorder" data-testid={`preset-row-${p.id}`}>
+                  <div><strong>{p.title}</strong>{p.memo && <p className="ops-meta">{p.memo}</p>}</div>
+                  <div className="ops-tools">
+                    <Button size="icon" variant="ghost" onClick={() => movePreset(p.id, -1)} disabled={i === 0} aria-label="위로"><ArrowUp /></Button>
+                    <Button size="icon" variant="ghost" onClick={() => movePreset(p.id, 1)} disabled={i === arr.length - 1} aria-label="아래로"><ArrowDown /></Button>
+                    <Button size="icon" variant="ghost" onClick={() => delPreset(p)} aria-label="삭제"><Trash2 /></Button>
                   </div>
-                ))}
+                </div>
+              ))}
+            </details>
+          </>
+        )}
+        {section === "일정" && (
+          <details className="ops-fold">
+            <summary>일정 등록</summary>
+            <p className="ops-meta">등록한 일정은 직원 앱 홈 달력에 표시됩니다.</p>
+            <div className="ops-form ops-event">
+              <label>종류
+                <select value={evKind} onChange={e => setEvKind(e.target.value)} data-testid="select-event-kind">
+                  {STAFF_EVENT_KINDS.map(k => <option key={k} value={k}>{STAFF_EVENT_KIND_LABEL[k]}</option>)}
+                </select>
+              </label>
+              <label>일정명<Input value={evTitle} onChange={e => setEvTitle(e.target.value)}
+                placeholder="디저트 단체 주문 30개" data-testid="input-admin-event-title" /></label>
+              <label>일정 시작일<Input type="date" value={evStart} onChange={e => {
+                setEvStart(e.target.value);
+                if (e.target.value > evEnd) setEvEnd(e.target.value);
+              }} /></label>
+              <label>일정 종료일<Input type="date" value={evEnd} onChange={e => setEvEnd(e.target.value)} /></label>
+              <label>메모 (선택)<Input value={evMemo} onChange={e => setEvMemo(e.target.value)} placeholder="수량, 픽업 시간 등" /></label>
+              <Button onClick={addEvent} data-testid="button-admin-add-event"><Plus />등록</Button>
             </div>
-          )}
-        </Card>
+          </details>
+        )}
+
+        {!valid ? (
+          <p className="ops-empty" role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
+        ) : current.isError ? (
+          <p className="ops-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => current.refetch()}>다시 시도</button></p>
+        ) : current.isLoading ? (
+          <Skeleton className="h-32 w-full" />
+        ) : section === "인수인계" ? (
+          <section aria-label="인수인계">
+            <div className="ops-switch">
+              <label><input type="checkbox" checked={importantOnly} onChange={e => setImportantOnly(e.target.checked)} />
+                중요만 보기 <strong data-alert={important.length > 0}>{important.length}건</strong>
+              </label>
+            </div>
+            {!noteGroups.length && <p className="ops-empty">이 기간에 {importantOnly && "중요한 "}인수인계가 없습니다.</p>}
+            {noteGroups.map(([date, rows]) => (
+              <div key={date} className="ops-group">
+                <h2>{fmtDay(date)}</h2>
+                {rows.map(h => (
+                  <article key={h.id} className="ops-record" data-testid={`admin-handover-${h.id}`}>
+                    <div>
+                      <div className="ops-line">
+                        {h.important === 1 && <strong data-alert="true">중요</strong>}
+                        <h3>{h.staffName}</h3><span className="ops-meta">{hhmm(h.createdAt)}</span>
+                      </div>
+                      <p className="ops-copy">{h.body}</p>
+                      <p className="ops-meta">{h.readers.length
+                        ? `확인 ${h.readers.length}명 · ${h.readers.map(r => r.staffName).join(", ")}`
+                        : "확인한 사람 없음"}</p>
+                      {!!h.pending?.length && <p className="ops-meta" data-alert="true">미확인 {h.pending.length}명</p>}
+                    </div>
+                    {isOwner && <Button size="icon" variant="ghost" onClick={() => delHandover(h)} aria-label="삭제"><Trash2 /></Button>}
+                  </article>
+                ))}
+              </div>
+            ))}
+          </section>
+        ) : section === "준비 작업" ? (
+          <section aria-label="준비 작업">
+            <div className="ops-switch">
+              <label><input type="checkbox" checked={openOnly} onChange={e => setOpenOnly(e.target.checked)} />
+                미완료만 보기 <strong data-alert={unfinished.length > 0}>{unfinished.length}건</strong>
+              </label>
+            </div>
+            {!taskGroups.length && <p className="ops-empty">이 기간에 {openOnly && "미완료 "}준비 작업이 없습니다.</p>}
+            {taskGroups.map(([date, rows]) => (
+              <div key={date} className="ops-group">
+                <h2>{fmtDay(date)}</h2>
+                {rows.map(t => (
+                  <article key={t.id} className="ops-record" data-testid={`admin-prep-${t.id}`}>
+                    <div>
+                      <div className="ops-line">
+                        {t.done === 1 ? <strong data-accent="true"><Check size={15} />완료</strong> : <strong data-alert="true">미완료</strong>}
+                        <h3>{t.title}</h3>
+                      </div>
+                      {t.memo && <p className="ops-copy">{t.memo}</p>}
+                      <p className="ops-meta">{t.done === 1 ? t.doneByName && `${t.doneByName} 완료` : t.createdByName && `${t.createdByName} 등록`}</p>
+                    </div>
+                    <Button size="icon" variant="ghost" onClick={() => delTask(t)} aria-label="삭제"><Trash2 /></Button>
+                  </article>
+                ))}
+              </div>
+            ))}
+          </section>
+        ) : (
+          <section aria-label="일정">
+            {!events.data?.rows.length && <p className="ops-empty">이 기간에 등록된 일정이 없습니다.</p>}
+            {events.data?.rows.map(e => (
+              <article key={e.id} className="ops-record" data-testid={`admin-event-${e.id}`}>
+                <div>
+                  <div className="ops-line"><strong data-accent="true">{STAFF_EVENT_KIND_LABEL[e.kind] ?? "기타"}</strong></div>
+                  <h3>{e.title}</h3>
+                  <p className="ops-meta">{fmtDay(e.startDate)}{e.startDate !== e.endDate && ` ~ ${fmtDay(e.endDate)}`}</p>
+                  {e.memo && <p className="ops-copy">{e.memo}</p>}
+                </div>
+                <Button size="icon" variant="ghost" onClick={() => delEvent(e)} aria-label="삭제"><Trash2 /></Button>
+              </article>
+            ))}
+          </section>
+        )}
       </div>
     </AdminLayout>
   );
+}
+
+function groupByDate<T extends { workDate: string }>(rows: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(row.workDate);
+    if (group) group.push(row);
+    else groups.set(row.workDate, [row]);
+  }
+  return Array.from(groups).sort(([a], [b]) => a.localeCompare(b));
 }
