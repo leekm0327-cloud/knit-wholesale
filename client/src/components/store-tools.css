@@ -1,0 +1,80 @@
+/* Two-week rota and the related staff and admin tools. */
+.fortnight,.supply-picker,.supply-correction,.brew-reference {
+  font-size:14px;line-height:1.55;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;min-width:0
+}
+.fortnight {margin:32px 0 10px}
+:is(.fortnight,.supply-picker) header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;border-bottom:1px solid var(--knit-ink);padding-bottom:6px}
+:is(.fortnight,.supply-picker) header :is(h2,h3) {font-size:16px;font-weight:620;letter-spacing:-.015em}
+:is(.fortnight,.supply-picker) header :is(a,button:not(.s-pill)) {
+  display:inline-flex;align-items:center;min-height:44px;font-size:13px;color:var(--knit-action);
+  text-decoration:underline;text-underline-offset:4px
+}
+.fortnight-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}
+.fortnight-days>span {font-size:13px;color:var(--knit-muted);padding:10px 0}
+.fortnight-days button {display:grid;justify-items:center;min-width:0;gap:2px;border:1px solid transparent;border-top-color:var(--knit-rule);padding:6px 0;font-size:15px}
+.fortnight-days small {min-height:18px;font-size:12px}
+.fortnight-days button[aria-current=date]>span:first-child {font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.fortnight-days button[aria-pressed=true] {border-color:var(--knit-action);color:var(--knit-action);font-weight:630;box-shadow:inset 0 -1px currentColor}
+.fortnight-signs {display:flex;justify-content:center;align-items:center;gap:5px;min-height:7px}
+p.fortnight-signs {margin:12px 0 20px;color:var(--knit-muted);font-size:13px}
+.fortnight-signs i {width:13px;height:3px;background:var(--knit-action)}
+.fortnight-signs b {width:6px;height:6px;border-radius:50%;background:var(--knit-ink)}
+p.fortnight-signs b {margin-left:12px}
+.fortnight article {display:grid;align-items:baseline;grid-template-columns:60px minmax(0,1fr) auto;gap:8px;padding:12px 0;border-bottom:1px solid var(--knit-rule)}
+.fortnight article>span {color:var(--knit-action);font-size:13px}
+.fortnight article small {display:block;white-space:pre-wrap;color:var(--knit-muted);font-size:13px;margin-top:3px}
+.fortnight article small svg {display:inline;margin-right:5px}
+.fortnight article button {width:44px;min-height:44px;display:grid;place-items:center;align-self:start}
+.fortnight fieldset {min-width:0;margin:16px 0;border-bottom:1px solid var(--knit-rule)}
+.fortnight-kinds,.fortnight-dates {display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+.fortnight-dates label {flex:1 1 150px}
+.fortnight .fortnight-kinds button {min-height:44px;flex:1;padding:6px}
+.fortnight label,.ingredient-qty label {display:block;min-width:0;font-size:13px}
+.fortnight label .s-input,.ingredient-qty label .s-input {display:block;min-height:44px;margin-top:4px;font-size:15px;max-width:100%;width:100%;min-width:0}
+.fortnight header+p {padding:16px 0;color:var(--knit-muted)}
+
+.store-ops .ops-order-actions .supply-correction>[data-knit-button] {min-height:44px}
+.ingredients-filter {display:grid;grid-template-columns:minmax(0,1fr) 117px;gap:6px;margin:12px 0}
+.staff-ui .ingredients-filter .s-input {padding-inline:7px;font-size:14px}
+.ingredients-list,.ingredient-qty {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.ingredients-list {max-height:246px;overflow-y:auto;scrollbar-gutter:stable;padding-right:4px}
+.ingredients-list button,.ingredient-qty button {display:flex;justify-content:space-between;align-items:center;text-align:left;gap:6px;min-height:46px;border-bottom:1px solid var(--knit-rule);padding:7px 0;font-size:14px}
+.ingredients-list button[aria-pressed=true] {font-weight:640;color:var(--knit-action);border-bottom-color:currentColor}
+.staff-ui .ingredients-list button:focus-visible {outline-offset:-2px}
+.ingredients-list button span {min-width:0}
+.ingredients-list button span:last-child {flex:none;color:var(--knit-action)}
+.ingredients-list p {grid-column:1/-1}
+.ingredients-list p button,.ingredient-qty button {color:var(--knit-action);text-decoration:underline;text-underline-offset:4px;border:0}
+.ingredient-qty {border-bottom:1px solid var(--knit-rule);align-items:center;padding-bottom:12px}
+.ingredient-qty strong {font-size:15px;grid-column:1/-1;grid-row:1;padding-right:56px}
+.ingredient-qty button {grid-column:2;grid-row:1;justify-self:end;justify-content:center;width:44px}
+.supply-picker>p {margin-top:16px;padding-top:12px;border-top:1px solid var(--knit-ink);color:var(--knit-muted);font-size:13px}
+.store-ops .supply-correction fieldset>*+* {margin-top:14px}
+.store-ops .supply-correction fieldset label {font-size:14px;min-width:0}
+.store-ops .supply-correction fieldset :is(input,textarea) {min-width:0;width:100%;border:1px solid #aaa;padding:8px;border-radius:0;font-size:15px;min-height:44px}
+.store-ops .supply-correction fieldset [data-knit-button] {min-height:44px;flex:1}
+.store-ops .supply-correction fieldset p[role=alert] {color:var(--knit-alert)}
+
+.brew-reference {color:var(--knit-ink);container-type:inline-size}
+.brew-reference .brew-selector,.brew-reference .brew-history {
+  display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap
+}
+.brew-reference .brew-history {margin-top:18px;font-weight:600}
+.brew-reference .brew-selector>span {font-size:14px;font-weight:570;color:var(--knit-ink)}
+.brew-reference select,.brew-reference button {min-height:44px;padding:6px 12px;border:1px solid #aaa;border-radius:0;font-size:15px;color:var(--knit-ink)}
+.brew-reference .brew-detail {padding-block:18px 0;border-top:1px solid var(--knit-ink)}
+.brew-reference .brew-detail h3 {font-size:17px;font-weight:620}
+.brew-reference :is(.text-xs,.text-\[11px\]) {font-size:13px;line-height:1.6}
+.brew-reference .brew-numbers {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--knit-rule);padding:14px 0;margin-top:14px}
+.brew-reference .brew-numbers>div+div {padding-left:clamp(8px,4cqi,28px);border-left:1px solid var(--knit-rule)}
+.brew-reference .brew-numbers .text-xl {font-size:clamp(19px,6.5cqi,26px);font-weight:610;letter-spacing:-.015em;line-height:1.32}
+.brew-reference .brew-notes {display:flex;gap:4px 12px;flex-wrap:wrap;margin-top:14px;color:var(--knit-action);font-weight:570}
+.brew-reference .brew-count {float:right;font-weight:450;color:var(--knit-muted)}
+.brew-reference .brew-detail [role=img] {border-radius:0;background:var(--knit-rule);height:5px}
+.brew-reference .brew-detail [role=img]>div {background:var(--knit-action);border-radius:0}
+.brew-reference .brew-environment {margin:8px 0;color:var(--knit-muted);font-size:13px;line-height:1.7}
+.brew-reference details {border:0;border-top:1px solid var(--knit-rule);padding:0}
+.brew-reference details summary {display:flex;gap:8px;justify-content:space-between;align-items:center;min-height:48px;list-style:none;cursor:pointer;font-size:15px;font-weight:570;color:var(--knit-ink)}
+.brew-reference details summary::-webkit-details-marker {display:none}
+.brew-reference details summary::after {content:"+";font-weight:430;font-size:20px;color:var(--knit-action)}
+.brew-reference details[open]>summary::after {content:"−"}

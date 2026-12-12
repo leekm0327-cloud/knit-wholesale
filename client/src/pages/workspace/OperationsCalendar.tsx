@@ -1,20 +1,134 @@
-import { useState } from 'react';
-import { Link } from 'wouter';
-import { useQuery } from '@tanstack/react-query';
-import { useShiftTypes } from '@/components/ShiftTypesEditor';
-import { apiRequest } from '@/lib/queryClient';
-import { useToast } from '@/hooks/use-toast';
-import { errMsg } from '@/lib/format';
-import { FeatureShell, LoadState, monthNow, monthRange } from './FeatureUI';
-import type { CalendarItem } from '@shared/workspace-features';
-export default function OperationsCalendar({staff=false}:{staff?:boolean}){
- const {formatShiftText}=useShiftTypes(!staff);
- const [month,setMonth]=useState(monthNow),[selected,setSelected]=useState(new Date(Date.now()+9*3600000).toISOString().slice(0,10)),[filter,setFilter]=useState('전체'),[form,setForm]=useState(false),[title,setTitle]=useState(''),[kind,setKind]=useState('event'),[end,setEnd]=useState(''),[memo,setMemo]=useState(''),[busy,setBusy]=useState(false);const {toast}=useToast();
- const {from,to}=monthRange(month);const prefix=staff?'/api/staff':'/api/admin';const q=useQuery<CalendarItem[]>({queryKey:[prefix+'/operations-calendar',month],staleTime:0,refetchInterval:60000,queryFn:async()=>(await apiRequest('GET',`${prefix}/operations-calendar?from=${from}&to=${to}`)).json()});
- const rows=(q.data||[]).filter(e=>filter==='전체'||e.kind===filter);const dates=Array.from({length:Number(to.slice(-2))},(_,i)=>month+'-'+String(i+1).padStart(2,'0'));const weekday=new Date(from+'T00:00:00Z').getUTCDay();const events=rows.filter(e=>e.date<=selected&&e.endDate>=selected);
- async function save(){if(busy)return;if(!title.trim()||(end&&end<selected)){toast({variant:'destructive',title:'제목과 일정 날짜를 확인해 주세요.'});return;}setBusy(true);try{await apiRequest('POST',prefix+(staff?'/events':'/staff/events'),{title,kind,startDate:selected,endDate:end||selected,memo});setForm(false);setTitle('');setMemo('');setEnd('');await q.refetch();toast({title:'일정을 등록했어요.'});}catch(e){toast({variant:'destructive',title:errMsg(e)});}finally{setBusy(false);}}
- return <FeatureShell staff={staff} title="매장 운영 캘린더"><div className="f-card"><label>조회 월<input type="month" value={month} onChange={e=>{if(e.target.value){setMonth(e.target.value);setSelected(e.target.value+'-01');setForm(false);}}}/></label><div className="f-actions">{['전체','근무','단체주문','행사','방문 세팅','기타·점검'].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{k}</button>)}</div><LoadState query={q}/><div className="f-calendar">{'일월화수목금토'.split('').map(d=><div className="f-calendar-header" key={d}>{d}</div>)}{Array.from({length:weekday},(_,i)=><div key={'blank'+i}/>)}{dates.map(d=>{const count=rows.filter(e=>e.date<=d&&e.endDate>=d).length;return <button key={d} aria-label={`${d} ${count}건`} aria-pressed={selected===d} onClick={()=>{setSelected(d);setForm(false);}}><span>{Number(d.slice(-2))}</span>{count>0&&<small>{count}건</small>}</button>;})}</div><p className="f-muted mt-3">등록된 근무표·단체주문·행사와 확정된 방문 세팅 일정입니다.</p></div>
- <section className="f-card"><h2>{selected.replaceAll('-','.')}</h2>{!q.isError&&!q.isPending&&!events.length&&<p className="f-muted">등록된 일정이 없습니다.</p>}{events.map(e=><div className="f-row" key={e.id}><p className="f-muted">{e.kind}</p><h3>{e.title}</h3><p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{e.kind==='근무' ? formatShiftText(e.detail) : e.detail}</p>{e.href&&<Link className="f-button mt-2" href={e.href}>원래 화면에서 보기 · 수정</Link>}</div>)}<div className="f-actions"><button onClick={()=>{setForm(!form);setEnd(selected);}}>일정 추가</button></div>{form&&<fieldset disabled={busy}><p className="f-muted mb-3">이 일정은 직원에게도 공유됩니다.</p><label>제목<input maxLength={60} value={title} onChange={e=>setTitle(e.target.value)}/></label><label>종류<select value={kind} onChange={e=>setKind(e.target.value)}><option value="order">단체주문</option><option value="event">행사</option><option value="etc">기타 · 장비 점검</option></select></label><label>종료일<input type="date" min={selected} value={end} onChange={e=>setEnd(e.target.value)}/></label><label>전달사항<textarea value={memo} maxLength={500} onChange={e=>setMemo(e.target.value)}/></label><button className="f-primary" onClick={save}>{busy?'저장 중…':'일정 저장'}</button></fieldset>}</section>
- </FeatureShell>;
+import { useState } from "react";
+import { Link } from "wouter";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShiftTypes } from "@/components/ShiftTypesEditor";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { staffFeedback } from "@/lib/staff-feedback";
+import { FeatureShell, LoadState, MonthPicker, koreaToday, monthRange } from "./FeatureUI";
+import type { CalendarItem } from "@shared/workspace-features";
+
+const filters = ["전체", "근무", "단체주문", "행사", "방문 세팅", "기타·점검"];
+const kinds = { order: "단체주문", event: "행사", etc: "기타·점검" };
+const weekdays = "일월화수목금토";
+const weekday = (d: string) => new Date(d + "T00:00:00Z").getUTCDay();
+
+export default function OperationsCalendar({ staff = false }: { staff?: boolean }) {
+  const { formatShiftText } = useShiftTypes(!staff);
+  const { toast } = useToast();
+  const client = useQueryClient();
+  const [selected, setSelected] = useState(koreaToday);
+  const [filter, setFilter] = useState("전체");
+  const [form, setForm] = useState(false);
+  const [title, setTitle] = useState("");
+  const [kind, setKind] = useState<keyof typeof kinds>("event");
+  const [end, setEnd] = useState("");
+  const [memo, setMemo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const month = selected.slice(0, 7);
+  const { from, to } = monthRange(month);
+  const prefix = staff ? "/api/staff" : "/api/admin";
+  const q = useQuery<CalendarItem[]>({
+    queryKey: [prefix + "/operations-calendar", month], staleTime: 0, refetchInterval: 60000,
+    queryFn: async () => (await apiRequest("GET", `${prefix}/operations-calendar?from=${from}&to=${to}`)).json()
+  });
+  const rows = (q.data || []).filter(e => filter === "전체" || e.kind === filter);
+  const dates = Array.from({ length: Number(to.slice(-2)) }, (_, i) => month + "-" + String(i + 1).padStart(2, "0"));
+  const onDate = (d: string) => rows.filter(e => e.date <= d && e.endDate >= d);
+  const events = onDate(selected);
+  const today = koreaToday();
+  const ready = !q.isPending && !q.isError;
+  function closeEditor() {
+    if (busy || (form && (title || memo || end !== selected) && !confirm("작성 중인 일정을 닫을까요?"))) return false;
+    setForm(false);
+    setTitle("");
+    setMemo("");
+    setEnd("");
+    return true;
+  }
+  function choose(day: string) {
+    if (day !== selected && closeEditor()) setSelected(day);
+  }
+  async function save() {
+    if (busy) return;
+    if (!title.trim() || (end && end < selected)) {
+      toast({ variant: "destructive", title: "제목과 일정 날짜를 확인해 주세요." });
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiRequest("POST", prefix + (staff ? "/events" : "/staff/events"), {
+        title, kind, startDate: selected, endDate: end || selected, memo
+      });
+      setForm(false);
+      setTitle("");
+      setMemo("");
+      setEnd("");
+      if (filter !== "전체" && filter !== kinds[kind]) setFilter("전체");
+      for (const key of ["/api/staff/calendar", "/api/staff/home", "/api/staff/operations-calendar", "/api/admin/operations-calendar"]) {
+        void client.invalidateQueries({ queryKey: [key] });
+      }
+      toast({ title: "일정을 등록했어요." });
+    } catch (e) {
+      toast({ variant: "destructive", title: staffFeedback(e) });
+    } finally { setBusy(false); }
+  }
+  return <FeatureShell staff={staff} title="매장 운영 캘린더">
+    <div className="store-view store-calendar">
+      <div>
+        <MonthPicker month={month} today disabled={busy} onChange={(m, current) => choose(current ? koreaToday() : m + "-01")}/>
+        <div className="ops-filters" role="group" aria-label="일정 종류">
+          {filters.map(k => <button key={k} disabled={busy} aria-pressed={filter === k} onClick={() => setFilter(k)}>{k}</button>)}
+        </div>
+        <LoadState query={q}/>
+        <div className="ops-days">
+          {weekdays.split("").map(d => <span key={d}>{d}</span>)}
+          {Array.from({ length: weekday(from) }, (_, i) => <span key={i}/>)}
+          {dates.map(d => {
+            const count = onDate(d).length;
+            return <button key={d} disabled={busy} aria-label={ready ? `${d} ${count}건` : d}
+              aria-current={today === d ? "date" : undefined} aria-pressed={d === selected} onClick={() => choose(d)}>
+              <span>{Number(d.slice(-2))}</span><small>{ready && count > 0 ? count + "건" : ""}</small>
+            </button>;
+          })}
+        </div>
+      </div>
+      <section className="ops-agenda">
+        <div className="workspace-line">
+          <h2>{Number(month.slice(-2))}월 {Number(selected.slice(-2))}일 {weekdays[weekday(selected)]}요일</h2>
+          {!form && <button className="f-primary" disabled={busy} onClick={() => {
+            setForm(true);
+            setEnd(selected);
+            setKind(filter === "단체주문" ? "order" : filter === "기타·점검" ? "etc" : "event");
+          }}>일정 추가</button>}
+        </div>
+        {form && <fieldset className="ops-event-form" disabled={busy}>
+          <p className="f-muted">{selected.replaceAll("-", ".")}부터 시작하며 직원에게도 공개됩니다.</p>
+          <label>제목<input maxLength={60} value={title} onChange={e => setTitle(e.target.value)}/></label>
+          <div className="ops-pair">
+            <label>종류<select value={kind} onChange={e => setKind(e.target.value as keyof typeof kinds)}>
+              {Object.entries(kinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select></label>
+            <label>종료일<input type="date" min={selected} value={end} onChange={e => setEnd(e.target.value)}/></label>
+          </div>
+          <label>전달사항<textarea rows={3} value={memo} maxLength={500} onChange={e => setMemo(e.target.value)}/></label>
+          <div className="ops-buttons">
+            <button className="f-primary" onClick={save}>{busy ? "저장 중…" : "일정 저장"}</button>
+            <button onClick={closeEditor}>취소</button>
+          </div>
+        </fieldset>}
+        {ready && !events.length && <p className="ops-empty-row">
+          {filter === "전체" ? "등록된 일정이 없습니다." : <>{filter} 일정이 없습니다. <button onClick={() => setFilter("전체")}>전체 보기</button></>}
+        </p>}
+        {ready && events.map(e => <article key={e.id}>
+          <span>{e.kind}</span><div><h3>{e.title}</h3>
+            {e.date !== e.endDate && <small>{e.date} – {e.endDate}</small>}
+            <p>{e.kind === "근무" ? formatShiftText(e.detail) : e.detail}</p>
+            {e.href && <Link className="f-button" href={e.href}>원래 화면에서 보기 · 수정</Link>}
+          </div>
+        </article>)}
+      </section>
+    </div>
+  </FeatureShell>;
 }
-export function StaffOperationsCalendar(){return <OperationsCalendar staff/>;}
+export function StaffOperationsCalendar() { return <OperationsCalendar staff/>; }

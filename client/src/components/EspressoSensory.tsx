@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BASIC_SENSES, DEFECTS, FLAVOR_GROUPS, QUALITY_LABELS, SENSE_LABELS, TEXTURES, canonicalNote, intensityLabels, matchingNotes, normalizeNotes, readSensory, type EspressoSensory } from "@shared/espresso-sensory";
+import { BASIC_SENSES, DEFECTS, FLAVOR_GROUPS, QUALITY_LABELS, SENSE_LABELS, TEXTURES, canonicalNote, noteKey, intensityLabels, matchingNotes, normalizeNotes, readSensory, type EspressoSensory } from "@shared/espresso-sensory";
 import "./espresso-sensory.css";
 
 type Props = {
@@ -19,9 +19,9 @@ export function EspressoSensoryEditor({ value, onChange, notes, onNotesChange, c
   const patch = (p: Partial<EspressoSensory>) => onChange({ ...value, ...p });
   function toggleNote(raw: string) {
     const note = canonicalNote(raw);
-    if (!note || note.length > 30) { setNotice("향미 이름을 1~30자로 입력해 주세요."); return; }
+    if (!noteKey(note) || note.length > 30) { setNotice("향미 이름을 1~30자로 입력해 주세요."); return; }
     const selected = normalizeNotes(notes);
-    if (selected.includes(note)) { onNotesChange(selected.filter(n => n !== note)); setNotice(""); return; }
+    if (selected.some(n => noteKey(n) === noteKey(note))) { onNotesChange(selected.filter(n => noteKey(n) !== noteKey(note))); setNotice(""); return; }
     if (selected.length >= 20) { setNotice("향미는 최대 20개까지 선택할 수 있어요."); return; }
     onNotesChange(normalizeNotes([...selected, note])); setNotice("");
   }
@@ -33,21 +33,22 @@ export function EspressoSensoryEditor({ value, onChange, notes, onNotesChange, c
     </div>;
   }
   return <div className="espresso-sensory">
+    <p className="sensory-disclosure">거래처에는 향미와 아래 네 항목의 강도만 공개됩니다. 품질과 상세 평가는 내부 기록입니다.</p>
     <div className="sensory-tags" aria-label="선택한 향미">
       {selectedNotes.map(n => <button type="button" key={n} className="selected" onClick={() => toggleNote(n)} aria-label={`${n} 선택 해제`}>{n} ×</button>)}
-      {!notes.length && <span className="sensory-muted">선택한 향미 없음</span>}
+      {!selectedNotes.length && <span className="sensory-muted">선택한 향미 없음</span>}
     </div>
     <details className="sensory-note-picker">
-      <summary>+ 향미 선택</summary>
-      <input aria-label="향미 검색" placeholder="향미 검색 · 없으면 직접 추가" value={query} maxLength={30} onChange={e => { setQuery(e.target.value); setNotice(""); }} />
+      <summary>향미 선택 <small>{selectedNotes.length} / 20</small></summary>
+      <input type="search" aria-label="향미 검색" placeholder="향미 검색 · 없으면 직접 추가" value={query} maxLength={30} onChange={e => { setQuery(e.target.value); setNotice(""); }} />
       <div className="sensory-category-nav" role="group" aria-label="향미 계열로 좁혀보기">
-        <div className="sensory-picker-label">계열로 좁혀보기</div>
+        <div className="sensory-picker-label">향미 계열</div>
         <div className="sensory-groups">
           {["전체", ...Object.keys(FLAVOR_GROUPS)].map(g => <button type="button" key={g} aria-pressed={!query && group === g} onClick={() => { setGroup(g); setQuery(""); }}>{g}</button>)}
         </div>
       </div>
-      <div className="sensory-picker-title"><strong>{query ? "향미 검색 결과" : "느껴지는 향미 선택"}</strong><span className="sensory-muted">여러 개 선택 · {selectedNotes.length}개 선택됨</span></div>
-      <div className="sensory-options" role="group" aria-label="선택할 향미">
+      <div className="sensory-picker-title"><strong>{query ? "향미 검색 결과" : "느껴지는 향미 선택"}</strong><span className="sensory-muted">{visibleNotes.size}개 · 여러 개 선택 가능</span></div>
+      <div key={group + ":" + query} className="sensory-options" role="group" aria-label="선택할 향미">
         {visibleGroups.map(({ category, options }) => <div className="sensory-note-group" key={category} role="group" aria-label={`${category} 계열 향미`}>
           <div className="sensory-note-category">{category}</div>
           <div className="sensory-tags">
@@ -58,15 +59,21 @@ export function EspressoSensoryEditor({ value, onChange, notes, onNotesChange, c
       </div>
       {query.trim() && <button type="button" className="sensory-add" onClick={() => {
         const name = canonicalNote(query);
-        if (normalizeNotes(notes).includes(name)) { setNotice(`‘${name}’은 이미 선택했어요.`); return; }
+        if (selectedNotes.some(n => noteKey(n) === noteKey(name))) { setNotice(`‘${name}’은 이미 선택했어요.`); return; }
         toggleNote(name);
       }}>‘{canonicalNote(query)}’ 추가</button>}
-      <p role="status" className="sensory-muted">{notice || "같은 향미는 한 번만 저장됩니다."}</p>
+      <div className="sensory-finish">
+        <p role="status" className="sensory-muted">{notice || `${selectedNotes.length}개 선택 · 최대 20개`}</p>
+        <button type="button" onClick={e => {
+          const picker = e.currentTarget.closest("details");
+          if (picker) { picker.open = false; picker.querySelector("summary")?.focus(); }
+        }}>선택 완료</button>
+      </div>
     </details>
-    <div className="sensory-row sensory-heading"><span>항목</span><span>강도</span><span>품질</span></div>
+    <div className="sensory-row sensory-heading"><span>항목</span><span>강도 · 공개</span><span>품질 · 내부</span></div>
     {BASIC_SENSES.map(scoreRow)}
     <details className="sensory-details">
-      <summary>상세 평가 · 메모</summary>
+      <summary>상세 평가 · 메모 <small>내부 기록</small></summary>
       <p className="sensory-muted">강도는 느껴지는 정도, 품질은 얼마나 좋은지를 뜻해요. 미평가는 집계에서 제외하고, ‘0 · 없음’은 포함해요.</p>
       {scoreRow("flavor")}
       <div className="sensory-muted">후미의 왼쪽 값은 여운의 길이예요.</div>
@@ -79,7 +86,7 @@ export function EspressoSensoryEditor({ value, onChange, notes, onNotesChange, c
       <ChoiceSet title="아쉬운 특성 · 내부 기록" options={DEFECTS} selected={value.defects} onChange={defects => patch({ defects })} />
       {children}
     </details>
-    <p className="sensory-muted sensory-disclosure">향미와 기본 4항목의 강도는 파트너에게 공개돼요. 품질·상세 평가·메모는 내부 기록이에요.</p>
+
   </div>;
 }
 
