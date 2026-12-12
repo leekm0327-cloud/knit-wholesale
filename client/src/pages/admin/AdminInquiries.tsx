@@ -1,3 +1,4 @@
+import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -40,11 +41,13 @@ function Row({ label, value }: { label: string; value?: string }) {
 
 export default function AdminInquiries() {
   const { toast } = useToast();
-  const { data: list, isLoading } = useQuery<Inquiry[]>({
+  const { data: list, isLoading, isError } = useQuery<Inquiry[]>({
     queryKey: ["/api/admin/inquiries"],
     refetchInterval: 60000,
   });
   const [memos, setMemos] = useState<Record<number, string>>({});
+  const [term, setTerm] = useState("");
+  const [status, setStatus] = useState("all");
   const [saving, setSaving] = useState<number | null>(null);
 
   async function patch(id: number, body: any, msg: string) {
@@ -62,8 +65,12 @@ export default function AdminInquiries() {
 
   const [typeFilter, setTypeFilter] = useState<"all" | InquiryType>("all");
   const all = list ?? [];
-  const items = typeFilter === "all" ? all : all.filter((i) => (i.inquiryType ?? "wholesale") === typeFilter);
-  const newCount = items.filter((i) => i.status === "new").length;
+  const group = typeFilter === "all" ? all : all.filter((i) => (i.inquiryType ?? "wholesale") === typeFilter);
+  const items = group.filter(it =>
+    (status === "all" || (status === "new" ? it.status === "new" : it.status !== "new")) &&
+    [it.businessName, it.contactName, it.phone, it.email, it.region, it.adminMemo, it.message]
+      .join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+  const newCount = group.filter((i) => i.status === "new").length;
   const TYPE_FILTERS: { value: "all" | InquiryType; label: string }[] = [
     { value: "all", label: "전체" },
     { value: "wholesale", label: "원두 납품" },
@@ -73,58 +80,72 @@ export default function AdminInquiries() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8">
-        <div className="mb-6">
+      <div className="erp-page sales-page sales-inquiries">
+        <div className="mb-2">
           <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">문의</h1>
           <AdminFold id="AdminInquiries.tsx-intro-0"><p className="mt-1 text-sm text-muted-foreground">
-            원두 납품 · 카페 컨설팅 문의 접수 내역입니다. 
+            원두 납품 · 카페 컨설팅 문의 접수 내역입니다.
           </p></AdminFold>
-          {newCount > 0 && <span className="font-semibold text-foreground">· 신규 {newCount}건</span>}
-          <div className="mt-4 flex flex-wrap gap-2">
+
+          <div className="sales-tabs">
             {TYPE_FILTERS.map((f) => {
               const n = f.value === "all" ? all.length : all.filter((i) => (i.inquiryType ?? "wholesale") === f.value).length;
               return (
                 <Button
-                  key={f.value}
+                  key={f.value} aria-pressed={typeFilter === f.value}
                   size="sm"
                   variant={typeFilter === f.value ? "default" : "outline"}
                   onClick={() => setTypeFilter(f.value)}
                   data-testid={`button-inq-filter-${f.value}`}
                 >
-                  {f.label} {n}
+                  {f.label} {list && n}
                 </Button>
               );
             })}
           </div>
         </div>
 
+        <div className="sales-tools">
+          <input type="search" aria-label="상호·담당자·연락처·문의 내용" placeholder="상호·담당자·연락처·문의 내용" value={term} onChange={e => setTerm(e.target.value)} />
+          <select aria-label="진행 상태 필터" value={status} onChange={e => setStatus(e.target.value)}>
+            <option value="all">모든 상태</option>
+            <option value="new">신규</option><option value="contacted">연락 완료</option>
+          </select>
+          {list && !isError && <>
+            <button type="button" aria-pressed={status === "new"} onClick={() => setStatus(status === "new" ? "all" : "new")}>신규 {newCount}건</button>
+            <small aria-live="polite">{items.length}건 표시</small>
+          </>}
+        </div>
+
         {isLoading ? (
           <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-40 w-full" />)}</div>
-        ) : items.length === 0 ? (
+        ) : isError ? <p role="alert">접수 내역을 불러오지 못했습니다.</p> : items.length === 0 ? (
           <Card className="flex flex-col items-center gap-3 py-16 text-center text-sm text-muted-foreground">
             <Inbox className="h-10 w-10 text-muted-foreground/40" />
-            아직 접수된 문의가 없습니다.
+            {all.length ? "조건에 맞는 문의가 없습니다." : "아직 접수된 문의가 없습니다."}
           </Card>
         ) : (
           <div className="space-y-4">
             {items.map((it) => {
               const isNew = it.status === "new";
               return (
-                <Card key={it.id} className={`p-5 ${isNew ? "border-foreground/40" : ""}`} data-testid={`card-inquiry-${it.id}`}>
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                <details key={it.id} className="sales-fold" data-testid={`card-inquiry-${it.id}`}>
+                  <summary>
+                    <span className="sales-who">
                       <span className="text-base font-semibold text-foreground">{it.businessName}</span>
                       <Badge variant="secondary" className="font-normal" data-testid={`badge-inq-type-${it.id}`}>
                         {INQUIRY_TYPE_LABELS[it.inquiryType ?? "wholesale"] ?? "원두 납품"}
                       </Badge>
                       {isNew ? (
-                        <Badge className="bg-teal-600 text-white hover:bg-teal-600">신규</Badge>
+                        <Badge className="sales-new">신규</Badge>
                       ) : (
                         <Badge variant="outline" className="text-muted-foreground">연락완료</Badge>
                       )}
-                    </div>
-                    <span className="text-xs text-muted-foreground">{fmtDate(it.createdAt)}</span>
-                  </div>
+                    </span>
+                    <span className="sales-preview">{[it.region, it.volume, it.message].filter(Boolean).join(" · ") || it.contactName}</span>
+                    <time>{fmtDate(it.createdAt)}</time>
+                  </summary>
+                  <div className="sales-body">
 
                   <div className="space-y-1.5">
                     <Row label="담당자" value={it.contactName} />
@@ -169,7 +190,8 @@ export default function AdminInquiries() {
                       </Button>
                     </div>
                   </div>
-                </Card>
+                  </div>
+                </details>
               );
             })}
           </div>

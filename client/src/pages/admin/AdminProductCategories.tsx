@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -27,7 +28,7 @@ export default function AdminProductCategories() {
   const { toast } = useToast();
   const isOwner = (user as any)?.adminRole === "owner";
 
-  const { data: cats, isLoading } = useQuery<ProductCategory[]>({
+  const { data: cats, isLoading, isError, refetch } = useQuery<ProductCategory[]>({
     queryKey: ["/api/product-categories"],
   });
 
@@ -44,7 +45,11 @@ export default function AdminProductCategories() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editLabel, setEditLabel] = useState("");
 
+  const [term,setTerm] = useState("");
   const sorted = (cats ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+
+  const visible = sorted.map((c,idx)=>({c,idx})).filter(({c})=>
+    [c.groupLabel,c.label,c.key].join(" ").toLowerCase().includes(term.trim().toLowerCase()));
 
   function invalidate() {
     queryClient.invalidateQueries({ queryKey: ["/api/product-categories"] });
@@ -146,7 +151,7 @@ export default function AdminProductCategories() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-categories">
         <div className="eyebrow">Product categories</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">상품 카테고리</h1>
         <AdminFold id="AdminProductCategories.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -154,8 +159,9 @@ export default function AdminProductCategories() {
         </p></AdminFold>
 
         {/* 추가 폼 */}
-        <Card className="mb-6 p-5">
-          <h2 className="mb-4 text-sm font-semibold text-foreground">카테고리 추가</h2>
+        <details className="fin-fold"><summary>카테고리 추가</summary>
+          <Card className="mb-6 p-5">
+
           <div className="mb-3 space-y-1.5">
             <Label htmlFor="new-category-group">대분류 (선택)</Label>
             <Input id="new-category-group" value={newGroup} maxLength={60} onChange={e => setNewGroup(e.target.value)} placeholder="예: 장비·소모품" list="category-groups" />
@@ -198,32 +204,35 @@ export default function AdminProductCategories() {
             </Button>
           </div>
         </Card>
+        </details>
 
         {/* 목록 */}
         <Card className="overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">카테고리 목록 (위에서부터 카탈로그 노출 순서)</h2>
+          <div className="fin-bar"><h2>카탈로그 순서 · {visible.length}개</h2>
+            <input type="search" aria-label="카테고리 검색" placeholder="대분류·표시명·코드 검색" value={term}
+              disabled={editingId!==null} onChange={e=>setTerm(e.target.value)}/>
           </div>
-          {isLoading ? (
+          {term.trim() && <p className="fin-help">순서를 변경하려면 검색어를 지워 주세요.</p>}
+          {isError ? <p role="alert">카테고리를 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 4 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : sorted.length === 0 ? (
+          ) : visible.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Tags className="h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm text-muted-foreground">등록된 카테고리가 없습니다.</p>
+              <p className="text-sm text-muted-foreground">{term ? "조건에 맞는 카테고리가 없습니다." : "등록된 카테고리가 없습니다."}</p>
             </div>
           ) : (
             <div className="divide-y">
-              {sorted.map((c, idx) => (
-                <div key={c.id} className="flex flex-wrap items-center gap-3 p-4" data-testid={`row-category-${c.id}`}>
+              {visible.map(({c, idx}) => (
+                <div key={c.id} className="fin-category-row flex flex-wrap items-center gap-3 p-4" data-testid={`row-category-${c.id}`}>
                   {/* 순서 이동 */}
                   <div className="flex flex-col">
                     <button
                       onClick={() => move(idx, -1)}
-                      disabled={idx === 0}
+                      disabled={!!term.trim() || idx === 0}
                       aria-label="위로"
                       className="text-muted-foreground disabled:opacity-30 hover:text-foreground"
                       data-testid={`button-up-${c.id}`}
@@ -232,7 +241,7 @@ export default function AdminProductCategories() {
                     </button>
                     <button
                       onClick={() => move(idx, 1)}
-                      disabled={idx === sorted.length - 1}
+                      disabled={!!term.trim() || idx === sorted.length - 1}
                       aria-label="아래로"
                       className="text-muted-foreground disabled:opacity-30 hover:text-foreground"
                       data-testid={`button-down-${c.id}`}

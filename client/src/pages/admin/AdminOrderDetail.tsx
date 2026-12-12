@@ -1,3 +1,4 @@
+import "./admin-sales.css";
 import { OrderPurchaseCheck } from "@/components/OrderPurchaseCheck";
 import {OrderProgressSummary} from '@/components/OrderProgressSummary';
 import { adminOrderReviewKey, adminOrderState, orderConfirmDescription, orderItems, orderShop, orderViewHref, readOrderView } from "@/lib/admin-order-view";
@@ -172,6 +173,12 @@ export default function AdminOrderDetail() {
         ) : (
           <>
             <OrderProgressSummary key={order.id} order={order}/>
+            {order.customerId > 0 && (
+              <nav className="sales-tabs no-print" aria-label="주문 거래처 바로가기">
+                <a href={`#/admin/customers/${order.customerId}/overview`}>거래처 정보·주문 이력</a>
+                <a href={`#/admin/chat/${order.customerId}`}>거래처 채팅</a>
+              </nav>
+            )}
             <AlertDialog open={!!confirmStatus} onOpenChange={open => { if (!open && !savingLock.current && !checkStatusLock.current) setConfirmStatus(null); }}>
               {confirmStatus&&<AlertDialogContent className="admin-order-confirm" onCloseAutoFocus={e=>{e.preventDefault();document.querySelector<HTMLButtonElement>('[data-testid="button-toggle-status"]')?.focus();}}>
                 <AlertDialogHeader><AlertDialogTitle>{confirmStatus.status === "pending" ? "이 주문의 접수를 확정할까요?" : "접수 확정을 되돌릴까요?"}</AlertDialogTitle><AlertDialogDescription>{orderConfirmDescription(confirmStatus,autoPurchase)}</AlertDialogDescription></AlertDialogHeader>

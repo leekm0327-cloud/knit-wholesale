@@ -1,3 +1,4 @@
+import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -48,12 +49,14 @@ function Row({ label, value }: { label: string; value?: string }) {
 
 export default function AdminVisitSetups() {
   const { toast } = useToast();
-  const { data: list, isLoading } = useQuery<VisitRequest[]>({
+  const { data: list, isLoading, isError } = useQuery<VisitRequest[]>({
     queryKey: ["/api/admin/visit-requests"],
     refetchInterval: 60000,
   });
   // 편집 중 로컬 상태 (id별)
   const [edits, setEdits] = useState<Record<number, { status?: string; confirmedDate?: string; adminMemo?: string }>>({});
+  const [term, setTerm] = useState("");
+  const [status, setStatus] = useState("all");
   const [saving, setSaving] = useState<number | null>(null);
 
   function patchLocal(id: number, key: string, value: string) {
@@ -79,26 +82,41 @@ export default function AdminVisitSetups() {
     }
   }
 
-  const items = list ?? [];
-  const newCount = items.filter((i) => i.status === "new").length;
+  const all = list ?? [];
+  const items = all.filter(it => (status === "all" || it.status === status) &&
+    [it.businessName, it.contactName, it.phone, it.preferredDate1, it.preferredDate2, it.confirmedDate, it.adminMemo, it.message]
+      .join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+  const newCount = all.filter((i) => i.status === "new").length;
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8">
-        <div className="mb-6">
+      <div className="erp-page sales-page sales-visits">
+        <div className="mb-2">
           <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">방문 세팅</h1>
           <AdminFold id="AdminVisitSetups.tsx-intro-0"><p className="mt-1 text-sm text-muted-foreground">
-            방문 커피 세팅 신청 내역입니다. 
+            방문 커피 세팅 신청 내역입니다.
           </p></AdminFold>
-          {newCount > 0 && <span className="font-semibold text-foreground">· 신규 {newCount}건</span>}
+
+        </div>
+
+        <div className="sales-tools">
+          <input type="search" aria-label="상호·담당자·연락처·방문일" placeholder="상호·담당자·연락처·방문일" value={term} onChange={e => setTerm(e.target.value)} />
+          <select aria-label="진행 상태 필터" value={status} onChange={e => setStatus(e.target.value)}>
+            <option value="all">모든 상태</option>
+            {VISIT_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+          </select>
+          {list && !isError && <>
+            <button type="button" aria-pressed={status === "new"} onClick={() => setStatus(status === "new" ? "all" : "new")}>신규 {newCount}건</button>
+            <small aria-live="polite">{items.length}건 표시</small>
+          </>}
         </div>
 
         {isLoading ? (
           <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-48 w-full" />)}</div>
-        ) : items.length === 0 ? (
+        ) : isError ? <p role="alert">접수 내역을 불러오지 못했습니다.</p> : items.length === 0 ? (
           <Card className="flex flex-col items-center gap-3 py-16 text-center text-sm text-muted-foreground">
             <CalendarCheck className="h-10 w-10 text-muted-foreground/40" />
-            아직 접수된 신청이 없습니다.
+            {all.length ? "조건에 맞는 신청이 없습니다." : "아직 접수된 신청이 없습니다."}
           </Card>
         ) : (
           <div className="space-y-4">
@@ -107,17 +125,19 @@ export default function AdminVisitSetups() {
               const curStatus = e.status ?? it.status;
               const isNew = it.status === "new";
               return (
-                <Card key={it.id} className={`p-5 ${isNew ? "border-foreground/40" : ""}`} data-testid={`card-visit-${it.id}`}>
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                <details key={it.id} className="sales-fold" data-testid={`card-visit-${it.id}`}>
+                  <summary>
+                    <span className="sales-who">
                       <span className="text-base font-semibold text-foreground">{it.businessName}</span>
-                      <Badge variant={isNew ? "default" : "outline"} className={isNew ? "bg-teal-600 text-white hover:bg-teal-600" : "text-muted-foreground"}>
+                      <Badge variant={isNew ? "default" : "outline"} className={isNew ? "sales-new" : "text-muted-foreground"}>
                         {STATUS_LABELS[it.status] ?? it.status}
                       </Badge>
-                    </div>
-                    <span className="text-xs text-muted-foreground">{fmtDate(it.createdAt)}</span>
-                  </div>
-
+                    </span>
+                    <span className="sales-preview">{it.confirmedDate ? "확정 " + it.confirmedDate : it.preferredDate1 ? "희망 " + it.preferredDate1 : "날짜 미정"} · {it.contactName}</span>
+                    <time>{fmtDate(it.createdAt)}</time>
+                  </summary>
+                  <div className="sales-body">
+                  {it.customerId > 0 && <a className="sales-link" href={`#/admin/customers/${it.customerId}/overview`}>거래처 정보</a>}
                   <div className="space-y-1.5">
                     <Row label="담당자" value={it.contactName} />
                     <Row label="연락처" value={it.phone} />
@@ -139,15 +159,11 @@ export default function AdminVisitSetups() {
                       <div className="flex flex-wrap gap-2">
                         {VISIT_STATUSES.map((s) => (
                           <button
-                            key={s}
+                            key={s} aria-pressed={curStatus === s}
                             type="button"
                             onClick={() => patchLocal(it.id, "status", s)}
                             data-testid={`visit-status-${it.id}-${s}`}
-                            className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
-                              curStatus === s
-                                ? "border-foreground bg-foreground text-background"
-                                : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"
-                            }`}
+                            className="sales-status"
                           >
                             {STATUS_LABELS[s]}
                           </button>
@@ -187,7 +203,8 @@ export default function AdminVisitSetups() {
                       </Button>
                     </div>
                   </div>
-                </Card>
+                  </div>
+                </details>
               );
             })}
           </div>

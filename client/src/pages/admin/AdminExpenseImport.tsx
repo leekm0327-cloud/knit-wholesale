@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 // 카드·은행 내역 불러오기 — 파일을 올리면 자동 분류하고, 애매한 것만 골라 확인한 뒤 저장한다.
 //
@@ -249,7 +250,7 @@ export default function AdminExpenseImport() {
 
   function RowEditor({ r, i }: { r: ClassifiedRow; i: number }) {
     return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3" data-testid={`import-row-${i}`}>
+      <div className="fin-import-line flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-testid={`import-row-${i}`}>
         <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <input type="checkbox" checked={!skip.has(i)} onChange={() => toggleSkip(i)} className="h-4 w-4 accent-[#6b6a45]" />
           저장
@@ -272,7 +273,7 @@ export default function AdminExpenseImport() {
             })
           }
           className="h-8 w-24 rounded-md border border-border bg-background px-2 text-xs"
-          data-testid={`kind-${i}`}
+          aria-label={r.merchant+" 구분"} data-testid={`kind-${i}`}
         >
           <option value="expense">사업 지출</option>
           <option value="personal">개인</option>
@@ -284,7 +285,7 @@ export default function AdminExpenseImport() {
           disabled={r.personal || r.excluded}
           onChange={(e) => patch(i, { category: e.target.value })}
           className="h-8 w-36 rounded-md border border-border bg-background px-2 text-xs disabled:opacity-40"
-          data-testid={`category-${i}`}
+          aria-label={r.merchant+" 항목"} data-testid={`category-${i}`}
         >
           <option value="">— 고르세요 —</option>
           {categories.map((c) => (
@@ -299,7 +300,7 @@ export default function AdminExpenseImport() {
           disabled={r.personal || r.excluded}
           onChange={(e) => patch(i, { sector: e.target.value })}
           className="h-8 w-24 rounded-md border border-border bg-background px-2 text-xs disabled:opacity-40"
-          data-testid={`sector-${i}`}
+          aria-label={r.merchant+" 부문"} data-testid={`sector-${i}`}
         >
           {SECTORS.map((s) => (
             <option key={s} value={s}>
@@ -308,7 +309,7 @@ export default function AdminExpenseImport() {
           ))}
         </select>
 
-        <Button size="sm" variant="ghost" onClick={() => applyToSame(i)} title="같은 가맹점에 함께 적용">
+        <Button size="sm" variant="ghost" onClick={() => applyToSame(i)} aria-label={r.merchant+" 같은 가맹점에 함께 적용"} title="같은 가맹점에 함께 적용">
           <Copy className="h-3.5 w-3.5" />
         </Button>
       </div>
@@ -317,7 +318,7 @@ export default function AdminExpenseImport() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-import">
         <div className="eyebrow">Import</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">카드·은행 내역 불러오기</h1>
         <AdminFold id="AdminExpenseImport.tsx-intro-0"><p className="mb-6 text-sm leading-relaxed text-muted-foreground">
@@ -325,6 +326,11 @@ export default function AdminExpenseImport() {
           처음 보는 곳만 따로 모아 보여드리니 그것만 골라주시면 됩니다. 확인 전에는 저장되지 않습니다.
         </p></AdminFold>
 
+        <ol className="fin-steps" aria-label="불러오기 순서">
+          <li aria-current={!rows.length&&!pending.length?"step":undefined}>파일 선택</li>
+          <li aria-current={pending.length||lowRows.length?"step":undefined}>금액·분류 확인</li>
+          <li aria-current={!lowRows.length&&rows.length&&!pending.length?"step":undefined}>저장 전 검토</li>
+        </ol>
         <Card className="mb-5 p-5">
           <div className="flex flex-wrap items-center gap-3">
             <input
@@ -361,7 +367,7 @@ export default function AdminExpenseImport() {
         )}
 
         {summary && (
-          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="fin-figures mb-5">
             <Card className="p-4">
               <div className="text-[11px] text-muted-foreground">저장할 금액</div>
               <div className="font-display tabular mt-1 text-lg font-semibold text-foreground">
@@ -441,7 +447,7 @@ export default function AdminExpenseImport() {
         )}
 
         {rows.length > 0 && (
-          <div className="sticky bottom-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-background/95 p-4 shadow-lg backdrop-blur">
+          <div className="fin-save sticky bottom-0 flex flex-wrap items-center gap-3">
             <div className="text-sm text-foreground">
               <span className="font-semibold">{toSave.length}건</span> 저장 예정
               {toSave.some((r) => r.personal) && (

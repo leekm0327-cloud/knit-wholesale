@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -50,7 +51,7 @@ function Chip({
   testid?: string;
 }) {
   return (
-    <button
+    <button aria-pressed={active}
       type="button"
       data-testid={testid}
       onClick={onClick}
@@ -71,6 +72,8 @@ export default function AdminMoneyEntry() {
   const isOwner = (user as any)?.adminRole === "owner";
 
   // 사업 지출 / 개인 가계부 (개인 가계부는 owner 전용)
+  const panel = useRef<HTMLDetailsElement>(null);
+  const [term,setTerm] = useState("");
   const [mode, setMode] = useState<Mode>("expense");
 
   // 공통 입력
@@ -102,36 +105,46 @@ export default function AdminMoneyEntry() {
   const [newCatType, setNewCatType] = useState<LedgerType>("expense");
   const [catBusy, setCatBusy] = useState(false);
 
-  const { data: expenses, isLoading: expLoading } = useQuery<Expense[]>({
-    queryKey: ["/api/admin/expenses"],
+  const valid = !!from && !!to && from <= to;
+  const { data: expenses, isError: expenseFailed, refetch: retryExpenses, isLoading: expLoading } = useQuery<Expense[]>({
+    queryKey: ["/api/admin/expenses"], enabled: isOwner,
   });
   const { data: items } = useQuery<FixedCostItem[]>({
-    queryKey: ["/api/admin/fixed-cost-items"],
+    queryKey: ["/api/admin/fixed-cost-items"], enabled: isOwner,
   });
   const { data: categories } = useQuery<PersonalCategory[]>({
     queryKey: ["/api/personal-categories"],
     enabled: isOwner,
   });
-  const { data: entries, isLoading: pLoading } = useQuery<PersonalLedgerEntry[]>({
+  const { data: entries, isError: ledgerFailed, refetch: retryLedger, isLoading: pLoading } = useQuery<PersonalLedgerEntry[]>({
     queryKey: ["/api/personal-ledger", { from, to }],
     queryFn: async () => {
       const res = await apiRequest("GET", `/api/personal-ledger?from=${from}&to=${to}`);
       return res.json();
     },
-    enabled: isOwner,
+    enabled: isOwner && valid,
   });
-  const { data: summary } = useQuery<PersonalSummary>({
+  const { data: summary, isError: summaryFailed, refetch: retrySummary } = useQuery<PersonalSummary>({
     queryKey: ["/api/personal-ledger/summary", { from, to }],
     queryFn: async () => {
       const res = await apiRequest("GET", `/api/personal-ledger/summary?from=${from}&to=${to}`);
       return res.json();
     },
-    enabled: isOwner,
+    enabled: isOwner && valid,
   });
 
   // 고정비 항목명 + '기타'. 고정비 항목에 이미 '기타'가 있으면 중복되므로 이름 기준으로 중복 제거.
   const expenseCategories = Array.from(new Set([...(items ?? []).map((i) => i.name), ETC_CATEGORY]));
-  const catMap = new Map((categories ?? []).map((c) => [c.id, c]));
+  const catMap = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
+  const searchText = term.trim().toLowerCase().replace(/,/g,"");
+  const matches = useMemo(() => (...fields: unknown[]) =>
+    fields.join(" ").toLowerCase().replace(/,/g,"").includes(searchText), [searchText]);
+  const business = useMemo(() => !searchText ? expenses ?? [] : (expenses ?? []).filter(x =>
+    matches(x.expenseDate, x.category, SECTOR_LABEL[x.sector as Sector], x.memo, x.amount+"원")
+  ), [expenses, searchText, matches]);
+  const personal = useMemo(() => !searchText ? entries ?? [] : (entries ?? []).filter(x =>
+    matches(x.date, catMap.get(x.categoryId)?.name, x.memo, x.amount+"원", x.type==="income" ? "수입" : "지출")
+  ), [entries, catMap, searchText, matches]);
   const typeCategories = (categories ?? []).filter((c) => c.type === pType);
 
   // 지출 항목 기본 선택값 보정 — 항목(items)이 로드된 뒤에만 기본값을 정한다.
@@ -153,6 +166,7 @@ export default function AdminMoneyEntry() {
   // 지출 내역 수정 시작 — 폼에 값 채우기
   function startEditExpense(x: Expense) {
     setMode("expense");
+    if (panel.current) panel.current.open = true;
     setEditingId(x.id);
     setCategory(x.category);
     setSector(((x as any).sector as Sector) ?? "common");
@@ -165,6 +179,7 @@ export default function AdminMoneyEntry() {
   // 가계부 내역 수정 시작
   function startEditPersonal(x: PersonalLedgerEntry) {
     setMode("personal");
+    if (panel.current) panel.current.open = true;
     setEditingId(x.id);
     setPType(x.type as LedgerType);
     setCategoryId(x.categoryId);
@@ -312,11 +327,11 @@ export default function AdminMoneyEntry() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-money">
         <div className="eyebrow">Money</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">지출 · 가계부</h1>
         <AdminFold id="AdminMoneyEntry.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
-          사업 지출과 개인 가계부를 한 곳에서 입력합니다. 탭 → 탭 → 금액 → 저장.
+          사업 지출과 개인 가계부를 구분해 기록합니다. 아래에서 날짜, 항목, 금액, 메모로 내역을 찾을 수 있습니다.
         </p></AdminFold>
 
         {/* 사업 지출 / 개인 가계부 토글 (개인 가계부는 사장님 전용) */}
@@ -324,8 +339,8 @@ export default function AdminMoneyEntry() {
           <div className="mb-5 inline-flex rounded-lg border bg-muted/40 p-1" data-testid="toggle-money-mode">
             <button
               type="button"
-              onClick={() => { setMode("expense"); resetForm(); }}
-              data-testid="toggle-expense"
+              onClick={() => { setMode("expense"); setTerm(""); resetForm(); }}
+              aria-pressed={mode==="expense"} data-testid="toggle-expense"
               className={`flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium transition ${
                 mode === "expense" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground"
               }`}
@@ -335,8 +350,8 @@ export default function AdminMoneyEntry() {
             </button>
             <button
               type="button"
-              onClick={() => { setMode("personal"); resetForm(); }}
-              data-testid="toggle-personal"
+              onClick={() => { setMode("personal"); setTerm(""); resetForm(); }}
+              aria-pressed={mode==="personal"} data-testid="toggle-personal"
               className={`flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium transition ${
                 mode === "personal" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground"
               }`}
@@ -347,7 +362,8 @@ export default function AdminMoneyEntry() {
           </div>
         )}
 
-        {/* 입력 카드 */}
+        <details ref={panel} className="fin-fold mb-5">
+          <summary>{mode === "expense" ? "사업 지출" : "개인 가계부"} {editingId !== null ? "수정" : "입력"}</summary>
         <Card className="mb-6 p-5">
           {mode === "expense" ? (
             <>
@@ -478,6 +494,7 @@ export default function AdminMoneyEntry() {
             </Button>
           </div>
         </Card>
+        </details>
 
         {/* 개인 가계부: 기간 요약 */}
         {mode === "personal" && (
@@ -492,7 +509,9 @@ export default function AdminMoneyEntry() {
                 <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" data-testid="input-ledger-to" />
               </div>
             </div>
-            {summary && (
+            {!valid ? <p role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
+            : summaryFailed ? <p role="alert">가계부 합계를 불러오지 못했습니다. <button onClick={()=>void retrySummary()}>다시 조회</button></p>
+            : summary && (
               <div className="mt-4 grid grid-cols-3 gap-3 border-t pt-4">
                 <div>
                   <p className="text-xs text-muted-foreground">수입</p>
@@ -508,7 +527,7 @@ export default function AdminMoneyEntry() {
                 </div>
               </div>
             )}
-            {summary && summary.byCategory.length > 0 && (
+            {valid && !summaryFailed && summary && summary.byCategory.length > 0 && (
               <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
                 {summary.byCategory.map((b) => (
                   <Badge key={b.categoryId} variant="outline" className="text-[11px]">
@@ -522,26 +541,25 @@ export default function AdminMoneyEntry() {
 
         {/* 목록 */}
         <Card className="mb-6 overflow-hidden">
-          <div className="border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">
-              {mode === "expense" ? "지출 목록" : "가계부 내역"}
-            </h2>
+          <div className="fin-bar">
+            <h2>{mode==="expense" ? "지출 목록" : "가계부 내역"}</h2>
+            <input type="search" aria-label="내역 검색" placeholder="날짜·항목·금액·메모 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
           </div>
           {mode === "expense" ? (
-            expLoading ? (
+            expenseFailed ? <p role="alert">지출 목록을 불러오지 못했습니다. <button onClick={()=>void retryExpenses()}>다시 조회</button></p> : expLoading ? (
               <div className="space-y-2 p-5">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <Skeleton key={i} className="h-14 w-full" />
                 ))}
               </div>
-            ) : !expenses || expenses.length === 0 ? (
+            ) : !business.length ? (
               <div className="flex flex-col items-center gap-3 py-16 text-center">
                 <Receipt className="h-10 w-10 text-muted-foreground/50" />
-                <p className="text-sm text-muted-foreground">등록된 지출이 없습니다.</p>
+                <p className="text-sm text-muted-foreground">{term.trim() ? "일치하는 지출이 없습니다." : "등록된 지출이 없습니다."}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[480px] text-sm">
+                <table className="fin-stack w-full min-w-[480px] text-sm">
                   <thead className="bg-muted/40 text-xs text-muted-foreground">
                     <tr>
                       <th className="px-4 py-2 text-left font-medium">지출일</th>
@@ -553,14 +571,14 @@ export default function AdminMoneyEntry() {
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {expenses.map((x) => (
+                    {business.map((x) => (
                       <tr key={x.id} data-testid={`row-expense-${x.id}`}>
-                        <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{x.expenseDate}</td>
-                        <td className="px-4 py-3 text-xs text-foreground whitespace-nowrap">{x.category}</td>
-                        <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{SECTOR_LABEL[(x as any).sector as Sector] ?? "-"}</td>
-                        <td className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[220px]">{x.memo || "-"}</td>
-                        <td className="px-4 py-3 text-right font-display tabular font-semibold text-foreground">{won(x.amount)}</td>
-                        <td className="px-4 py-3 text-right">
+                        <td data-label="지출일" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{x.expenseDate}</td>
+                        <td data-label="항목" className="px-4 py-3 text-xs text-foreground whitespace-nowrap">{x.category}</td>
+                        <td data-label="부문" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{SECTOR_LABEL[(x as any).sector as Sector] ?? "-"}</td>
+                        <td data-label="메모" className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[220px]">{x.memo || "-"}</td>
+                        <td data-label="지출액" className="px-4 py-3 text-right font-display tabular font-semibold text-foreground">{won(x.amount)}</td>
+                        <td data-label="관리" className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-0.5">
                             <Button variant="ghost" size="icon" onClick={() => startEditExpense(x)} aria-label="수정" data-testid={`button-edit-expense-${x.id}`}>
                               <Pencil className="h-4 w-4 text-muted-foreground" />
@@ -576,20 +594,20 @@ export default function AdminMoneyEntry() {
                 </table>
               </div>
             )
-          ) : pLoading ? (
+          ) : !valid ? null : ledgerFailed ? <p role="alert">가계부를 불러오지 못했습니다. <button onClick={()=>void retryLedger()}>다시 조회</button></p> : pLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : !entries || entries.length === 0 ? (
+          ) : !personal.length ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <BookUser className="h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm text-muted-foreground">기록이 없습니다.</p>
+              <p className="text-sm text-muted-foreground">{term.trim() ? "일치하는 기록이 없습니다." : "기록이 없습니다."}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-sm">
+              <table className="fin-stack w-full min-w-[560px] text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
                     <th className="px-4 py-2 text-left font-medium">날짜</th>
@@ -601,20 +619,20 @@ export default function AdminMoneyEntry() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {entries.map((x) => (
+                  {personal.map((x) => (
                     <tr key={x.id} data-testid={`row-ledger-${x.id}`}>
-                      <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{x.date}</td>
-                      <td className="px-4 py-3 text-xs whitespace-nowrap">
+                      <td data-label="날짜" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{x.date}</td>
+                      <td data-label="구분" className="px-4 py-3 text-xs whitespace-nowrap">
                         {x.type === "income" ? (
                           <span className="text-foreground">수입</span>
                         ) : (
                           <span className="text-muted-foreground">지출</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-xs text-foreground whitespace-nowrap">{catMap.get(x.categoryId)?.name ?? "(삭제됨)"}</td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[220px]">{x.memo || "-"}</td>
-                      <td className={`px-4 py-3 text-right font-display tabular font-semibold ${x.type === "income" ? "text-foreground" : "text-destructive"}`}>{won(x.amount)}</td>
-                      <td className="px-4 py-3 text-right">
+                      <td data-label="카테고리" className="px-4 py-3 text-xs text-foreground whitespace-nowrap">{catMap.get(x.categoryId)?.name ?? "(삭제됨)"}</td>
+                      <td data-label="메모" className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[220px]">{x.memo || "-"}</td>
+                      <td data-label="금액" className={`px-4 py-3 text-right font-display tabular font-semibold ${x.type === "income" ? "text-foreground" : "text-destructive"}`}>{won(x.amount)}</td>
+                      <td data-label="관리" className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-0.5">
                           <Button variant="ghost" size="icon" onClick={() => startEditPersonal(x)} aria-label="수정" data-testid={`button-edit-ledger-${x.id}`}>
                             <Pencil className="h-4 w-4 text-muted-foreground" />

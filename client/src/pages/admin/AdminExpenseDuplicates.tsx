@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -49,7 +50,9 @@ export default function AdminExpenseDuplicates() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
 
-  const { data, isLoading, isFetching } = useQuery<DupResult>({
+  const valid = !!from && !!to && from <= to;
+  const changed = query.from !== from || query.to !== to || query.loose !== loose || query.ledger !== withLedger;
+  const { data, isLoading, isFetching, isError, refetch } = useQuery<DupResult>({
     queryKey: ["/api/admin/expense-duplicates", query],
     queryFn: async () =>
       (
@@ -134,7 +137,7 @@ export default function AdminExpenseDuplicates() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-duplicates">
         <div className="eyebrow">Duplicates</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">지출 중복 정리</h1>
         <AdminFold id="AdminExpenseDuplicates.tsx-intro-0"><p className="mb-6 break-keep text-sm leading-relaxed text-muted-foreground">
@@ -144,7 +147,7 @@ export default function AdminExpenseDuplicates() {
         </p></AdminFold>
 
         <Card className="mb-5 p-5">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="fin-dates">
             <div className="space-y-1.5">
               <Label className="text-xs">시작일</Label>
               <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} data-testid="input-dup-from" />
@@ -178,13 +181,16 @@ export default function AdminExpenseDuplicates() {
               setPicked(new Set());
               setQuery({ from, to, loose, ledger: withLedger });
             }}
-            data-testid="button-dup-search"
+            disabled={!valid || busy} data-testid="button-dup-search"
           >
             찾기
           </Button>
         </Card>
 
-        {isLoading || isFetching ? (
+        {!valid ? <p role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
+        : changed ? <p className="fin-empty" role="status">조건을 바꿨습니다. 찾기를 눌러 새 결과를 확인해 주세요.</p>
+        : isError ? <p role="alert">중복 내역을 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p>
+        : isLoading || isFetching ? (
           <div className="space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-20 w-full" />
@@ -244,12 +250,14 @@ export default function AdminExpenseDuplicates() {
               ))}
             </div>
 
-            <div className="sticky bottom-0 mt-5 border-t border-border bg-background/95 py-4 backdrop-blur">
+            <div className="fin-save sticky bottom-0 mt-5">
+              {wipedGroups.length>0 && <p className="fin-warning" role="alert">{wipedGroups.length}개 묶음에서 모든 내역을 선택했습니다.</p>}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-sm text-foreground">
                   고른 것 <strong className="tabular">{pickedRows.length}</strong>건 ·{" "}
                   <strong className="tabular">{won(pickedAmount)}</strong>
                 </div>
+                {pickedRows.length>0 && <button className="fin-link" type="button" disabled={busy} onClick={()=>setPicked(new Set())}>선택 해제</button>}
                 <Button
                   variant="destructive"
                   disabled={busy || pickedRows.length === 0}

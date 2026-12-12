@@ -1,3 +1,4 @@
+import "./admin-sales.css";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -79,7 +80,7 @@ export default function AdminOfferList() {
   }
 
   const disabled = busy || isFetching || !data?.count || !!error;
-  return <AdminLayout><link rel="stylesheet" href="/offer-list.css"/><div className="offer-page">
+  return <AdminLayout><link rel="stylesheet" href="/offer-list.css"/><div className="offer-page sales-offers">
     <div className="offer-heading"><div><h1>오퍼리스트</h1><p>현재 주문 가능한 상품으로 자동 구성합니다.</p></div>
       <Button variant="outline" onClick={() => refetch()} disabled={busy || isFetching} data-testid="offer-refresh"><RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />최신 상품 반영</Button>
     </div>
@@ -88,6 +89,11 @@ export default function AdminOfferList() {
       <p>상품 관리의 기본 도매가를 사용하며, 부가세 별도입니다. 거래처별 약정 가격은 적용하지 않습니다. 상품 정보 수정은 <Link href="/admin/products" className="underline">상품 관리</Link>에서 할 수 있습니다.</p>
       <p>PDF 저장은 인쇄 화면에서 ‘PDF로 저장’을 선택하세요. 저장·복사 직전에 판매 상태와 가격을 다시 확인합니다. 저장한 파일은 이후 상품 변경에 따라 바뀌지 않으므로 다시 생성해 주세요.</p>
     </AdminFold>
+    {data && !error && <div className="sales-metrics" aria-label="상품 구성">
+      <div>공유 상품<strong>{data.count}종</strong></div>
+      <div>품절 제외<strong>{data.excluded.soldOut}종</strong></div>
+      <div>숨김·미분류 제외<strong>{data.excluded.hidden}종</strong></div>
+    </div>}
     <div className="offer-share-panel">
       <label htmlFor="offer-share-url">거래처 공유 링크</label>
       <div className="offer-share-row">
@@ -97,7 +103,7 @@ export default function AdminOfferList() {
       </div>
       <p>로그인 없이 최신 판매 상품과 기본 도매가를 볼 수 있습니다. 아래 가격 표시 선택은 PDF·글 복사에만 적용됩니다.</p>
     </div>
-    <div className="offer-controls"><label><input type="checkbox" checked={showPrice} onChange={e => { setShowPrice(e.target.checked); setCopyFallback(""); }} disabled={busy} />도매가 표시</label>
+    <div className="offer-controls"><label><input type="checkbox" checked={showPrice} onChange={e => { setShowPrice(e.target.checked); setCopyFallback(""); }} disabled={busy} />인쇄·글 복사에 도매가 표시</label>
       <div className="offer-actions">
         <Button variant="outline" onClick={() => exportList("copy")} disabled={disabled} data-testid="offer-copy"><Copy className="mr-2 h-4 w-4"/>글 복사</Button>
         <Button onClick={() => exportList("print")} disabled={disabled} data-testid="offer-print"><Printer className="mr-2 h-4 w-4"/>인쇄 / PDF 저장</Button>
@@ -105,7 +111,7 @@ export default function AdminOfferList() {
     </div>
     {busy && <p className="offer-state" role="status">최신 상품 정보를 확인하고 있어요…</p>}
     {error ? <div className="offer-error" role="alert">상품을 불러오지 못했습니다. 최신 상품 반영을 눌러 다시 시도해 주세요.</div> : isPending ? <p className="offer-state" role="status"><Loader2 className="mr-2 inline h-4 w-4 animate-spin"/>상품을 불러오고 있어요…</p> : data && <>
-      <p className="offer-state">현재 {data.count}종 · 품절 {data.excluded.soldOut}종, 숨김·미분류 {data.excluded.hidden}종 제외{data.excluded.unnamed ? ` · 상품명 없는 ${data.excluded.unnamed}종 제외` : ""}</p>
+      <p className="offer-state">{showPrice ? "기본 도매가 표시 · 부가세 별도" : "가격 없이 상품만 표시"}{data.excluded.unnamed ? ` · 상품명 없는 ${data.excluded.unnamed}종 제외` : ""}</p>
       {data.count ? <OfferListDocument list={data} showPrice={showPrice}/> : <div className="offer-error"><FileText className="mb-2 h-5 w-5"/>현재 오퍼리스트에 담을 상품이 없습니다. <Link href="/admin/products" className="underline">상품 관리에서 판매 상태 확인</Link></div>}
     </>}
     {copyFallback && <div className="offer-copy-box"><label htmlFor="offer-copy-text">복사할 오퍼리스트</label><textarea id="offer-copy-text" readOnly value={copyFallback} onFocus={e => e.currentTarget.select()}/></div>}

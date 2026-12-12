@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import StaffAlertSettings from "@/components/StaffAlertSettings";
 import { AdminFold } from "@/components/AdminFold";
 // 카카오 알림톡 — 설정, 테스트 발송, 미수금 안내 수동 발송, 발송 기록.
@@ -74,9 +75,10 @@ function fmtWhen(ms: number): string {
 }
 
 export default function AdminAlimtalk() {
+  const [failOnly,setFailOnly] = useState(false);
   const { toast } = useToast();
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery<Res>({ queryKey: [API] });
+  const { data, isLoading, isError, refetch } = useQuery<Res>({ queryKey: [API] });
 
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [loadingTpl, setLoadingTpl] = useState(false);
@@ -94,7 +96,7 @@ export default function AdminAlimtalk() {
     onError: (e) => toast({ title: "저장 실패", description: errMsg(e), variant: "destructive" }),
   });
 
-  const { data: targetData } = useQuery<{ rows: Target[] }>({
+  const { data: targetData, isLoading: targetLoading, isError: targetError, refetch: retryTargets } = useQuery<{ rows: Target[] }>({
     queryKey: [`${API}/balance-targets`],
     enabled: !!data,
   });
@@ -232,16 +234,17 @@ export default function AdminAlimtalk() {
     );
   }
 
+  const logRows = (data?.logs ?? []).filter(log=>!failOnly || log.status === "fail");
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-alim">
         <div className="eyebrow">Alimtalk</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">카카오 알림톡</h1>
         <AdminFold id="AdminAlimtalk.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
           주문 접수와 첫 부분출고는 자동으로 안내하고, 미수금 안내는 선택한 거래처에 직접 보냅니다.
         </p></AdminFold>
 
-        {isLoading ? (
+        {isError ? <p role="alert">알림톡 설정을 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p> : isLoading ? (
           <Skeleton className="h-64 w-full" />
         ) : (
           <div className="space-y-5">
@@ -262,10 +265,11 @@ export default function AdminAlimtalk() {
               </Card>
             )}
 
-            <StaffAlertSettings />
+            <details className="fin-fold"><summary>직원 알림 설정</summary><StaffAlertSettings /></details>
 
             {/* 설정 */}
-            <Card className="p-5">
+            <details className="fin-fold"><summary>기본 설정과 발송 템플릿</summary>
+          <Card className="p-5">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-foreground">기본 설정</h2>
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -342,7 +346,7 @@ export default function AdminAlimtalk() {
                   <Input
                     defaultValue={s?.testPhone}
                     onBlur={(e) => saveMut.mutate({ testPhone: e.target.value })}
-                    placeholder="01012345678"
+                    placeholder="휴대폰 번호"
                     className="mt-1 w-40"
                     data-testid="input-test-phone"
                   />
@@ -382,7 +386,7 @@ export default function AdminAlimtalk() {
                 <Input
                   defaultValue={s?.alertPhone}
                   onBlur={(e) => saveMut.mutate({ alertPhone: e.target.value })}
-                  placeholder="01012345678"
+                  placeholder="휴대폰 번호"
                   className="mt-1 w-full sm:w-72"
                   data-testid="input-alert-phone"
                 />
@@ -395,9 +399,11 @@ export default function AdminAlimtalk() {
                 </p>
               )}
             </Card>
+        </details>
 
             {/* 미수금 안내 */}
-            <Card className="overflow-hidden">
+            <details className="fin-fold"><summary>미수금 안내 {picked.size>0 && " · "+picked.size+"곳 선택"}</summary>
+          <Card className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b p-5">
                 <div>
                   <h2 className="text-sm font-semibold text-foreground">미수금 안내 보내기</h2>
@@ -411,7 +417,8 @@ export default function AdminAlimtalk() {
                 </Button>
               </div>
 
-              {(targetData?.rows ?? []).length === 0 ? (
+              {targetError ? <p role="alert">거래처를 불러오지 못했습니다. <button onClick={()=>void retryTargets()}>다시 조회</button></p>
+              : targetLoading ? <p role="status">거래처 조회 중…</p> : (targetData?.rows ?? []).length === 0 ? (
                 <p className="py-10 text-center text-sm text-muted-foreground">미수금이 있는 거래처가 없습니다.</p>
               ) : (
                 <div className="divide-y">
@@ -458,18 +465,22 @@ export default function AdminAlimtalk() {
                 </div>
               )}
             </Card>
+        </details>
 
             {/* 발송 기록 */}
             <Card className="overflow-hidden">
               <div className="border-b p-5">
-                <h2 className="text-sm font-semibold text-foreground">최근 발송 기록</h2>
+                <div className="fin-bar"><h2>최근 발송 기록</h2>
+                <label><input type="checkbox" checked={failOnly} onChange={e=>setFailOnly(e.target.checked)}/> 실패만 보기</label>
               </div>
-              {(data?.logs ?? []).length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">아직 발송 기록이 없습니다.</p>
+              </div>
+              {logRows.length === 0 ? (
+                <p className="py-10 text-center text-sm text-muted-foreground">{failOnly ? "최근 기록에 실패한 건이 없습니다." : "아직 발송 기록이 없습니다."}</p>
               ) : (
                 <div className="divide-y">
-                  {(data?.logs ?? []).map((l) => (
-                    <div key={l.id} className="flex items-start gap-2.5 px-5 py-2.5 text-xs">
+                  {logRows.map((l) => (
+                    <div key={l.id} className="fin-log flex items-start gap-2.5 py-2.5 text-xs">
+                      <span className="sr-only">{l.status==="ok"?"성공":l.status==="fail"?"실패":"기타"}</span>
                       {l.status === "ok" ? (
                         <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       ) : l.status === "fail" ? (

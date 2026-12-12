@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import {useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {AdminLayout} from '@/components/AdminLayout';
@@ -21,7 +22,7 @@ export default function AdminSettlementReview(){
  useEffect(()=>{if(!supplier&&suppliers.data?.length){const s=suppliers.data.find(s=>/클라리멘토/.test(s.name));if(s)setSupplier(String(s.id));}},[suppliers.data,supplier]);
  const result=useQuery<any>({queryKey:['/api/admin/settlements',run],enabled:!!run,queryFn:async()=>{const r=await apiRequest('GET',`/api/admin/settlements/${run}`);return r.json();}});
  const view=result.data;
- useEffect(()=>{if(view){setMonth(view.month);setSupplier(String(view.supplierId));}},[view?.id]);
+ useEffect(()=>{if(view){setSearch("");setMonth(view.month);setSupplier(String(view.supplierId));}},[view?.id]);
  async function upload(){setBusy(true);setError('');try{
   const f=new FormData();f.append('month',month);f.append('supplierId',supplier);f.append('confirmUnit',String(confirm));if(excel)f.append('excel',excel);if(chat)f.append('chat',chat);
   const r=await fetch('/api/admin/settlements',{method:'POST',body:f,credentials:'include'});const data=await r.json();if(!r.ok)throw new Error(data.message);
@@ -35,8 +36,11 @@ export default function AdminSettlementReview(){
   setEditor(undefined);await result.refetch();
  }catch(e){setError(errMsg(e));}finally{setBusy(false);}}
  const differences = view?.rows.filter((row:any) => row.status === '수량 차이') ?? [];
- const rows = showAll ? view?.rows ?? [] : differences;
- return <AdminLayout><div className="settlement-review mx-auto max-w-6xl space-y-5 p-4 md:p-8">
+ const [search,setSearch]=useState("");
+ const rows = (showAll ? view?.rows ?? [] : differences).filter((r:any)=>
+   [r.customer,r.product].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+
+ return <AdminLayout><div className="settlement-review erp-page fin-page fin-settle space-y-5">
   <header><span className="eyebrow">Settlement</span><h1 className="text-2xl font-semibold">정산 대조</h1><p className="mt-2 text-sm text-muted-foreground">공장 엑셀과 카카오톡을 사이트 발주와 비교합니다. 검토 결과는 이 화면에만 저장되며 주문·발주·장부에는 영향을 주지 않습니다.</p></header>
   <details className="settlement-upload" open={!view}><summary className="cursor-pointer font-medium">새 정산표 대조하기</summary><section className="mt-4" aria-label="정산 파일 가져오기">
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -71,13 +75,14 @@ export default function AdminSettlementReview(){
    </section>
    <details className="settlement-bill"><summary className="cursor-pointer">공장 정산서 청구 금액</summary><p className="mt-2">공급가 {num(view.excelSummary.supplyAmount)}원 · 부가세 {num(view.excelSummary.vat)}원</p><p className="text-muted-foreground">정산서에 기재된 전체 청구액입니다. 기간 밖 청구나 별도 조정이 있으면 위 기간 내 수량 합계와 다를 수 있습니다.</p></details>
 
-   <div className="settlement-controls">
+   <div className="settlement-controls fin-bar">
     <h2>거래처·원두별 수량 차이 <span data-attention={differences.length>0}>{num(differences.length)}건</span></h2>
+    <input type="search" aria-label="거래처·원두 검색" placeholder="거래처·원두 검색" value={search} onChange={e=>setSearch(e.target.value)}/>
     <label><input type="checkbox" checked={showAll} onChange={e=>setShowAll(e.target.checked)}/> 전체 항목 보기</label>
    </div>
    <table className="settlement-items" aria-label="거래처와 원두별 수량 비교" role="table">
     <thead role="rowgroup"><tr role="row">{['거래처 / 원두','카톡','엑셀','사이트','확인'].map(h=><th scope="col" role="columnheader" key={h}>{h}</th>)}</tr></thead>
-    <tbody role="rowgroup">{rows.map((r:any)=><Row key={r.key} row={r} edit={edit}/>)}{!rows.length&&<tr role="row"><td role="cell" colSpan={5} className="p-5">표시할 수량 차이가 없습니다. 추가·수정 요청과 기간 밖 내역도 확인해 주세요.</td></tr>}</tbody>
+    <tbody role="rowgroup">{rows.map((r:any)=><Row key={r.key} row={r} edit={edit}/>)}{!rows.length&&<tr role="row"><td role="cell" colSpan={5} className="p-5">{search.trim() ? "검색 조건에 맞는 항목이 없습니다." : "표시할 수량 차이가 없습니다. 추가·수정 요청과 기간 밖 내역도 확인해 주세요."}</td></tr>}</tbody>
    </table>
    <section className="settlement-issues"><h2>추가·수정 요청과 연결 발주 확인 <span data-attention={view.unresolvedIssues>0}>{view.unresolvedIssues}건</span></h2><p className="mt-1 text-xs text-muted-foreground">기본 발주 형식으로 읽히지 않은 대화입니다. 추가 수량이면 거래처·품목을 지정해 대조에 포함할 수 있습니다.</p><details className="mt-3"><summary className="cursor-pointer text-sm">원문 펼치기 ({view.issues.length}건)</summary><div className="max-h-96 space-y-3 overflow-y-auto pt-3">{view.issues.map((i:any)=><div key={i.id} className="border-b pb-3 text-sm"><div className="flex items-center justify-between gap-3"><b>{i.reference}</b><Button size="sm" variant="outline" onClick={()=>edit(i,true)}>{i.reviewed?'확인 내용 수정':'확인하기'}</Button></div><p className="whitespace-pre-wrap break-words py-2">{i.text}</p>{i.note&&<p className="text-muted-foreground">확인: {i.note}</p>}</div>)}</div></details></section>
    <p className="text-xs text-muted-foreground">수량이 같아도 원문이 맞다는 뜻은 아닙니다. 다른 날짜·단위·단가 및 삭제된 대화의 영향을 확인한 후 공장과 정산을 확정해 주세요.</p>

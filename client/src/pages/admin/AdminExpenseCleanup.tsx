@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -35,10 +36,11 @@ export default function AdminExpenseCleanup() {
   const [busy, setBusy] = useState(false);
 
   const { data: items } = useQuery<FixedCostItem[]>({ queryKey: ["/api/admin/fixed-cost-items"], enabled: isOwner });
-  const { data: expenses, isLoading } = useQuery<Expense[]>({
+  const valid = !!from && !!to && from <= to;
+  const { data: expenses, isLoading, isError, refetch } = useQuery<Expense[]>({
     queryKey: ["/api/admin/expenses", { from, to }],
     queryFn: async () => (await apiRequest("GET", `/api/admin/expenses?from=${from}&to=${to}`)).json(),
-    enabled: isOwner,
+    enabled: isOwner && valid,
   });
 
   // 메모 기준으로 묶기
@@ -57,7 +59,7 @@ export default function AdminExpenseCleanup() {
       cur.n += 1; cur.amount += e.amount; cur.ids.push(e.id);
       m.set(key, cur);
     }
-    return [...m.values()].sort((a, b) => b.amount - a.amount);
+    return Array.from(m.values()).sort((a, b) => b.amount - a.amount);
   }, [expenses, onlyEtc]);
 
   const selectedGroups = groups.filter((g) => selected.has(g.key));
@@ -112,7 +114,7 @@ export default function AdminExpenseCleanup() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-cleanup">
         <div className="eyebrow">Expense cleanup</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">지출 재분류</h1>
         <AdminFold id="AdminExpenseCleanup.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -121,14 +123,14 @@ export default function AdminExpenseCleanup() {
 
         {/* 필터 */}
         <Card className="mb-6 p-4">
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="fin-dates">
             <div className="space-y-1.5">
               <Label className="text-xs">시작일</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+              <Input type="date" aria-label="시작일" value={from} onChange={(e) => { setFrom(e.target.value); setSelected(new Set()); }} className="w-40" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">종료일</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
+              <Input type="date" aria-label="종료일" value={to} onChange={(e) => { setTo(e.target.value); setSelected(new Set()); }} className="w-40" />
             </div>
             <label className="flex items-center gap-2 pb-2 text-sm">
               <input type="checkbox" checked={onlyEtc} onChange={(e) => { setOnlyEtc(e.target.checked); setSelected(new Set()); }} />
@@ -137,6 +139,9 @@ export default function AdminExpenseCleanup() {
           </div>
         </Card>
 
+        {!valid ? <p role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
+        : isError ? <p role="alert">지출을 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p>
+        : <>
         {/* 일괄 변경 바 */}
         <Card className="mb-6 p-4">
           <div className="flex flex-wrap items-end gap-3">
@@ -204,7 +209,7 @@ export default function AdminExpenseCleanup() {
             </div>
           ) : (
             <div className="table-scroll">
-              <table className="w-full min-w-[620px] text-sm">
+              <table aria-label="지출 묶음" className="fin-stack w-full min-w-[620px] text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
                     <th className="w-10 px-3 py-2"></th>
@@ -219,18 +224,18 @@ export default function AdminExpenseCleanup() {
                   {groups.map((g) => (
                     <tr
                       key={g.key}
-                      className={`cursor-pointer ${selected.has(g.key) ? "bg-muted/40" : ""}`}
+                      className="cursor-pointer" data-selected={selected.has(g.key)}
                       onClick={() => toggle(g.key)}
                       data-testid={`group-${g.key}`}
                     >
-                      <td className="px-3 py-2.5 text-center">
-                        <input type="checkbox" checked={selected.has(g.key)} onChange={() => toggle(g.key)} onClick={(e) => e.stopPropagation()} />
+                      <td data-label="선택" className="px-3 py-2.5 text-center">
+                        <input type="checkbox" aria-label={g.memo+" 선택"} checked={selected.has(g.key)} onChange={() => toggle(g.key)} onClick={(e) => e.stopPropagation()} />
                       </td>
-                      <td className="max-w-[280px] truncate px-3 py-2.5 font-medium text-foreground">{g.memo}</td>
-                      <td className="px-3 py-2.5 text-xs text-muted-foreground">{g.category}</td>
-                      <td className="px-3 py-2.5 text-xs text-muted-foreground">{SECTOR_LABEL[g.sector as Sector] ?? g.sector}</td>
-                      <td className="px-3 py-2.5 text-right tabular text-muted-foreground">{g.n}</td>
-                      <td className="px-3 py-2.5 text-right tabular text-foreground">{won(g.amount)}</td>
+                      <td data-label="메모" className="max-w-[280px] truncate px-3 py-2.5 font-medium text-foreground">{g.memo}</td>
+                      <td data-label="현재 항목" className="px-3 py-2.5 text-xs text-muted-foreground">{g.category}</td>
+                      <td data-label="현재 부문" className="px-3 py-2.5 text-xs text-muted-foreground">{SECTOR_LABEL[g.sector as Sector] ?? g.sector}</td>
+                      <td data-label="건수" className="px-3 py-2.5 text-right tabular text-muted-foreground">{g.n}</td>
+                      <td data-label="금액" className="px-3 py-2.5 text-right tabular text-foreground">{won(g.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -238,6 +243,7 @@ export default function AdminExpenseCleanup() {
             </div>
           )}
         </Card>
+        </>}
       </div>
     </AdminLayout>
   );

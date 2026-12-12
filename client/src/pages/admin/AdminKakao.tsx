@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -25,6 +26,7 @@ type KakaoStatus = {
 type KakaoLog = { action: string; summary: string; createdAt: number };
 
 export default function AdminKakao() {
+  const [failOnly,setFailOnly] = useState(false);
   const { user } = useAuth();
   const { toast } = useToast();
   const isOwner = (user as any)?.adminRole === "owner";
@@ -32,13 +34,13 @@ export default function AdminKakao() {
 
   // 콜백 복귀 시 화면이 마운트되며 아래 쿼리로 최신 연동 상태를 다시 조회한다.
   // (서버 콜백은 쿼리 없이 `/#/admin/kakao` 로만 리다이렉트하므로 별도 파라미터 파싱 불필요)
-  const { data: status, isLoading } = useQuery<KakaoStatus>({
+  const { data: status, isLoading, isError, refetch } = useQuery<KakaoStatus>({
     queryKey: ["/api/admin/kakao/status"],
     enabled: isOwner,
   });
 
   // 발송 시도 기록 — 왜 안 왔는지는 여기에 남는다
-  const { data: logData, refetch: refetchLogs } = useQuery<{ logs: KakaoLog[] }>({
+  const { data: logData, isError: logsError, isLoading: logsLoading, refetch: refetchLogs } = useQuery<{ logs: KakaoLog[] }>({
     queryKey: ["/api/admin/kakao/logs"],
     enabled: isOwner,
   });
@@ -75,16 +77,17 @@ export default function AdminKakao() {
     }
   }
 
+  const logRows = (logData?.logs ?? []).filter(log=>!failOnly || log.action !== "kakao.ok");
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-kakao">
         <div className="eyebrow">Kakao</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">카카오톡 알림 연동</h1>
         <AdminFold id="AdminKakao.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
           샘플/승인, 새 도매 주문 등 주요 이벤트를 사장님 본인 카카오톡("나에게 보내기")으로 받습니다.
         </p></AdminFold>
 
-        {isLoading || !status ? (
+        {isError ? <p role="alert">연동 정보를 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p> : isLoading || !status ? (
           <Skeleton className="h-48 w-full" />
         ) : (
           <Card className="p-5">
@@ -111,9 +114,9 @@ export default function AdminKakao() {
               <div className="mb-4 space-y-1.5 text-sm text-muted-foreground">
                 {status.linked && (
                   <>
-                    <p>access token 만료: <span className="text-foreground">{status.accessTokenExpiresAt ? fmtDateTime(status.accessTokenExpiresAt) : "-"}</span></p>
-                    <p>refresh token 만료: <span className="text-foreground">{status.refreshTokenExpiresAt ? fmtDateTime(status.refreshTokenExpiresAt) : "-"}</span></p>
-                    <p>마지막 갱신: <span className="text-foreground">{status.updatedAt ? fmtDateTime(status.updatedAt) : "-"}</span></p>
+                    <p>접속 권한 만료일  <span className="text-foreground">{status.accessTokenExpiresAt ? fmtDateTime(status.accessTokenExpiresAt) : "-"}</span></p>
+                    <p>갱신 권한 만료일  <span className="text-foreground">{status.refreshTokenExpiresAt ? fmtDateTime(status.refreshTokenExpiresAt) : "-"}</span></p>
+                    <p>마지막 갱신일  <span className="text-foreground">{status.updatedAt ? fmtDateTime(status.updatedAt) : "-"}</span></p>
                     {status.note && (
                       <p className={status.healthy ? "text-foreground" : "font-semibold text-destructive"} data-testid="text-kakao-note">
                         {status.note}
@@ -153,23 +156,26 @@ export default function AdminKakao() {
         {isOwner && (
           <Card className="mt-5 overflow-hidden">
             <div className="border-b p-5">
-              <h2 className="text-sm font-semibold text-foreground">최근 발송 시도</h2>
+              <div className="fin-bar"><h2>최근 발송 시도</h2>
+                <label><input type="checkbox" checked={failOnly} onChange={e=>setFailOnly(e.target.checked)}/> 실패만 보기</label>
+              </div>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
                 성공(초록)이면 카카오까지 정상 전달된 것입니다. 그런데도 못 받으셨다면 카카오톡의
                 <span className="font-semibold text-foreground"> '나와의 채팅' </span>
                 방을 확인해 주세요. 연동한 계정이 평소 쓰시는 계정이 맞는지도 함께 보시면 좋습니다.
               </p>
             </div>
-            {(logData?.logs ?? []).length === 0 ? (
+            {logsError ? <p role="alert">발송 기록을 불러오지 못했습니다. <button onClick={()=>void refetchLogs()}>다시 조회</button></p>
+            : logsLoading ? <p role="status">발송 기록 조회 중…</p> : logRows.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted-foreground">
-                아직 발송 시도 기록이 없습니다.
+                {failOnly ? "최근 기록에 실패한 건이 없습니다." : "아직 발송 시도 기록이 없습니다."}
               </p>
             ) : (
               <div className="divide-y">
-                {(logData?.logs ?? []).map((l, i) => (
+                {logRows.map((l, i) => (
                   <div key={i} className="px-5 py-2.5 text-xs" data-testid={`kakao-log-${i}`}>
                     <span className="font-display mr-2 text-muted-foreground">{fmtDateTime(l.createdAt)}</span>
-                    <span className={l.action === "kakao.ok" ? "text-emerald-700" : "text-destructive"}>{l.summary}</span>
+                    <span className={l.action === "kakao.ok" ? "text-emerald-700" : "text-destructive"}>{l.action==="kakao.ok"?"성공":"실패"} · {l.summary}</span>
                   </div>
                 ))}
               </div>

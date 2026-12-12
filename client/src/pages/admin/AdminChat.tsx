@@ -1,3 +1,4 @@
+import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -38,12 +39,16 @@ export default function AdminChat() {
 
   useEffect(() => { ensureChatNotifyPermission(); }, []);
 
-  const { data: threadsData, isLoading: threadsLoading } = useQuery<ThreadsResponse>({
+  const { data: threadsData, isLoading: threadsLoading, isError: threadsError } = useQuery<ThreadsResponse>({
     queryKey: ["/api/admin/chat/threads"],
     queryFn: async () => (await apiRequest("GET", "/api/admin/chat/threads")).json(),
     refetchInterval: 15000,
   });
+  const [term, setTerm] = useState("");
+  const [unread, setUnread] = useState(false);
   const threads = threadsData?.threads ?? [];
+  const visible = threads.filter(t => (!unread || t.unread > 0) &&
+    [t.businessName, t.lastBody].join(" ").toLowerCase().includes(term.trim().toLowerCase()));
   const { toast } = useToast();
 
   async function removeThread(customerId: number, name: string) {
@@ -61,22 +66,27 @@ export default function AdminChat() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page sales-page sales-chat">
         <div className="eyebrow">Chat</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">거래처 채팅</h1>
         <AdminFold id="AdminChat.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">거래처와 1:1로 메시지를 주고받습니다. 거래처가 보낸 메시지는 알림센터에도 표시됩니다.</p></AdminFold>
 
-        <div className="grid gap-4 sm:grid-cols-[300px_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
           {/* 스레드 목록 — 모바일에선 대화 선택 시 숨김 */}
-          <Card className={`overflow-hidden ${selectedId ? "hidden sm:block" : ""}`}>
+          <Card className={`overflow-hidden ${selectedId ? "hidden lg:block" : ""}`}>
             <div className="border-b p-4">
               <h2 className="text-sm font-semibold text-foreground">대화 목록</h2>
+              <div className="sales-tools">
+                <input type="search" aria-label="상호·마지막 메시지" placeholder="상호·마지막 메시지" value={term} onChange={e => setTerm(e.target.value)} />
+                <button type="button" aria-pressed={unread} onClick={() => setUnread(!unread)}>안 읽음 {threadsData && threads.filter(t => t.unread > 0).length}</button>
+                {threadsData && <small aria-live="polite">{visible.length}개 대화</small>}
+              </div>
             </div>
             {threadsLoading ? (
               <div className="space-y-2 p-4">
                 {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}
               </div>
-            ) : threads.length === 0 ? (
+            ) : threadsError ? <p role="alert">대화 목록을 불러오지 못했습니다.</p> : threads.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-12 text-center">
                 <MessageSquare className="h-8 w-8 text-muted-foreground/40" />
                 <p className="text-sm text-muted-foreground">아직 대화가 없습니다.</p>
@@ -84,9 +94,10 @@ export default function AdminChat() {
               </div>
             ) : (
               <div className="max-h-[70vh] divide-y overflow-y-auto">
-                {threads.map((t) => (
+                {!visible.length && <p className="sales-empty">조건에 맞는 대화가 없습니다.</p>}
+                {visible.map((t) => (
                   <div
-                    key={t.customerId}
+                    key={t.customerId} data-selected={t.customerId === selectedId}
                     className={`flex items-center ${selectedId === t.customerId ? "bg-muted/50" : ""}`}
                   >
                     <button
@@ -94,11 +105,11 @@ export default function AdminChat() {
                       data-testid={`thread-${t.customerId}`}
                       className="flex min-w-0 flex-1 flex-col gap-0.5 p-3.5 text-left hover-elevate"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex w-full items-center justify-between gap-2">
                         <span className="truncate text-sm font-semibold text-foreground">{t.businessName}</span>
                         <span className="shrink-0 text-[10px] text-muted-foreground">{fmtTime(t.lastAt)}</span>
                       </div>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex w-full items-center justify-between gap-2">
                         <span className="truncate text-xs text-muted-foreground">
                           {t.lastSender === "admin" ? "나: " : ""}{t.lastBody}
                         </span>
@@ -125,7 +136,7 @@ export default function AdminChat() {
           </Card>
 
           {/* 대화창 */}
-          <div className={selectedId ? "" : "hidden sm:block"}>
+          <div className={selectedId ? "" : "hidden lg:block"}>
             {selectedId ? (
               <Conversation customerId={selectedId} onBack={() => navigate("/admin/chat")} />
             ) : (
@@ -147,7 +158,7 @@ function Conversation({ customerId, onBack }: { customerId: number; onBack: () =
   const scrollRef = useRef<HTMLDivElement>(null);
   const sendingRef = useRef(false); // 중복 전송(한글 IME Enter 이중 발생 등) 방지
 
-  const { data, isLoading } = useQuery<MessagesResponse>({
+  const { data, isLoading, isError } = useQuery<MessagesResponse>({
     queryKey: ["/api/admin/chat", customerId],
     queryFn: async () => (await apiRequest("GET", `/api/admin/chat/${customerId}`)).json(),
     refetchInterval: 10000,
@@ -211,13 +222,14 @@ function Conversation({ customerId, onBack }: { customerId: number; onBack: () =
     <Card className="flex h-[70vh] flex-col overflow-hidden">
       {/* 헤더 */}
       <div className="flex items-center gap-2 border-b p-4">
-        <button onClick={onBack} className="text-muted-foreground hover:text-foreground sm:hidden" aria-label="뒤로">
+        <button onClick={onBack} className="text-muted-foreground hover:text-foreground lg:hidden" aria-label="뒤로">
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-foreground">{data?.customer.businessName ?? "…"}</div>
           <div className="truncate text-xs text-muted-foreground">{data?.customer.managerName}</div>
         </div>
+        {data && <a href={`#/admin/customers/${customerId}/overview`} className="sales-link shrink-0">거래처 정보</a>}
         <button
           onClick={removeThread}
           title="대화 전체 삭제"
@@ -235,7 +247,7 @@ function Conversation({ customerId, onBack }: { customerId: number; onBack: () =
             <Skeleton className="h-10 w-2/3" />
             <Skeleton className="ml-auto h-10 w-1/2" />
           </div>
-        ) : messages.length === 0 ? (
+        ) : isError ? <p role="alert">메시지를 불러오지 못했습니다.</p> : messages.length === 0 ? (
           <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
             첫 메시지를 보내보세요.
           </div>

@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -70,7 +71,9 @@ export default function AdminActivityLogs() {
   if (fromFilter) params.set("from", fromFilter);
   if (toFilter) params.set("to", toFilter);
 
-  const { data, isLoading } = useQuery<LogsResponse>({
+  const valid = !fromFilter || !toFilter || fromFilter <= toFilter;
+  const { data, isLoading, isError, refetch } = useQuery<LogsResponse>({
+    enabled: valid,
     queryKey: [`/api/admin/activity-logs?${params.toString()}`],
   });
 
@@ -88,13 +91,11 @@ export default function AdminActivityLogs() {
     setToFilter("");
   }
 
-  function applyFilter() {
-    setPage(1);
-  }
+
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-10">
+      <div className="erp-page fin-page fin-audit">
         <div className="mb-6 border-b border-border pb-5">
           <p className="eyebrow mb-1">Audit trail</p>
           <h1 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
@@ -106,12 +107,12 @@ export default function AdminActivityLogs() {
         </div>
 
         {/* 필터 */}
-        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="fin-audit-controls mb-5">
           <select
             value={actionFilter}
             onChange={(e) => { setActionFilter(e.target.value); setPage(1); }}
             className="h-9 rounded-none border border-border bg-background px-2 font-ui text-xs text-foreground"
-            data-testid="filter-action"
+            aria-label="작업 종류" data-testid="filter-action"
           >
             {ACTION_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
@@ -121,37 +122,41 @@ export default function AdminActivityLogs() {
           <Input
             value={actorFilter}
             onChange={(e) => { setActorFilter(e.target.value); setPage(1); }}
-            placeholder="액터 이메일"
+            placeholder="작업자 이메일"
             className="h-9 rounded-none text-xs"
-            data-testid="filter-actor"
+            aria-label="작업자 이메일" data-testid="filter-actor"
           />
 
           <select
             value={targetTypeFilter}
             onChange={(e) => { setTargetTypeFilter(e.target.value); setPage(1); }}
             className="h-9 rounded-none border border-border bg-background px-2 font-ui text-xs text-foreground"
-            data-testid="filter-targetType"
+            aria-label="대상 유형" data-testid="filter-targetType"
           >
             {TARGET_TYPE_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
 
-          <Input
+          <label>시작일
+            <Input
             type="date"
             value={fromFilter}
             onChange={(e) => { setFromFilter(e.target.value); setPage(1); }}
             className="h-9 rounded-none text-xs"
-            data-testid="filter-from"
+            aria-label="시작일" data-testid="filter-from"
           />
+          </label>
 
-          <Input
+          <label>종료일
+            <Input
             type="date"
             value={toFilter}
             onChange={(e) => { setToFilter(e.target.value); setPage(1); }}
             className="h-9 rounded-none text-xs"
-            data-testid="filter-to"
+            aria-label="종료일" data-testid="filter-to"
           />
+          </label>
         </div>
 
         {(actionFilter || actorFilter || targetTypeFilter || fromFilter || toFilter) && (
@@ -162,17 +167,18 @@ export default function AdminActivityLogs() {
           </div>
         )}
 
+        {valid&&!isLoading&&!isError&&<div className="fin-bar"><h2>활동 기록 · {total.toLocaleString()}건</h2></div>}
         {/* 테이블 */}
-        <div className="rounded-none border border-border">
+        <div className="fin-audit-results">
           <div className="hidden border-b border-border bg-muted/30 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:grid lg:grid-cols-[160px_1fr_100px_100px_140px]">
             <div>시간</div>
             <div>요약</div>
-            <div>액터</div>
+            <div>작업자</div>
             <div>대상 유형</div>
             <div>액션</div>
           </div>
 
-          {isLoading ? (
+          {!valid ? <p role="alert">종료일이 시작일보다 빠릅니다.</p> : isError ? <p role="alert">활동 기록을 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="divide-y divide-border">
               {Array.from({ length: 10 }).map((_, i) => (
                 <Skeleton key={i} className="h-12 w-full rounded-none" />
@@ -192,7 +198,7 @@ export default function AdminActivityLogs() {
                 >
                   <div className="flex flex-col gap-1 lg:grid lg:grid-cols-[160px_1fr_100px_100px_140px] lg:items-center">
                     <div className="font-mono text-[11px] text-muted-foreground">
-                      {fmtDateTime(log.createdAt)}
+                      {fmtDateTime(new Date(log.createdAt).getTime())}
                     </div>
                     <div className="text-sm text-foreground">
                       {log.summary ?? log.action}
@@ -205,7 +211,7 @@ export default function AdminActivityLogs() {
                     <div className="text-xs text-muted-foreground truncate">
                       <span title={log.actorEmail}>{log.actorEmail.split("@")[0]}</span>
                       <span className="ml-1 text-[10px] uppercase tracking-wide opacity-60">
-                        {log.actorRole === "owner" ? "Owner" : "Mgr"}
+                        {log.actorRole === "owner" ? "대표" : "매니저"}
                       </span>
                     </div>
                     <div className="text-xs text-muted-foreground">

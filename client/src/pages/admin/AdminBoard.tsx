@@ -1,3 +1,4 @@
+import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -26,18 +27,22 @@ export default function AdminBoard() {
   const { user } = useAuth();
   const [tab, setTab] = useState<TabKey>("notice");
   const [writeOpen, setWriteOpen] = useState(false);
+  const [term, setTerm] = useState("");
   const [activePostId, setActivePostId] = useState<number | null>(null);
 
-  const { data: posts, isLoading } = useQuery<PostWithMeta[]>({
+  const { data: posts, isLoading, isError } = useQuery<PostWithMeta[]>({
     queryKey: [`/api/posts?category=${tab}`],
   });
 
   // 관리자는 모든 탭에 글쓰기 가능
   const canWrite = true;
+  const [pinned, setPinned] = useState(false);
+  const visible = (posts ?? []).filter(p => (!pinned || p.pinned === 1) &&
+    p.title.toLowerCase().includes(term.trim().toLowerCase()));
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-[1100px] px-5 py-8 sm:px-8 sm:py-10">
+      <div className="erp-page sales-page sales-board">
         <div className="mb-6 flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="eyebrow mb-1">Admin board</p>
@@ -51,12 +56,12 @@ export default function AdminBoard() {
         </div>
 
         {/* 탭 */}
-        <div className="mb-5 flex items-center justify-between border-b border-border">
+        <div className="flex items-center justify-between border-b border-border">
           <div className="flex gap-6">
             {TABS.map((t) => (
               <button
                 key={t.key}
-                onClick={() => setTab(t.key)}
+                aria-pressed={tab === t.key} onClick={() => { setTab(t.key); setPinned(false); setTerm(""); }}
                 data-testid={`tab-${t.key}`}
                 className={`relative py-3 font-ui text-xs font-semibold uppercase tracking-[0.14em] transition-colors ${
                   tab === t.key ? "text-foreground" : "text-muted-foreground hover:text-foreground"
@@ -81,20 +86,24 @@ export default function AdminBoard() {
           )}
         </div>
 
-        {/* 글 목록 */}
+        <div className="sales-tools">
+          <input type="search" aria-label="게시글 제목" placeholder="게시글 제목" value={term} onChange={e => setTerm(e.target.value)} />
+          <button type="button" aria-pressed={pinned} onClick={() => setPinned(!pinned)}>고정 글만</button>
+          {posts && <small aria-live="polite">{visible.length}건 표시</small>}
+        </div>
         {isLoading ? (
           <div className="divide-y divide-border border-y border-border">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-16 w-full rounded-none" />
             ))}
           </div>
-        ) : !posts || posts.length === 0 ? (
+        ) : isError ? <p role="alert">게시글을 불러오지 못했습니다.</p> : visible.length === 0 ? (
           <div className="border-y border-border py-16 text-center text-sm text-muted-foreground">
-            아직 등록된 글이 없습니다.
+            {posts?.length ? "조건에 맞는 글이 없습니다." : "아직 등록된 글이 없습니다."}
           </div>
         ) : (
           <ul className="divide-y divide-border border-y border-border">
-            {posts.map((p) => (
+            {visible.map((p) => (
               <PostRow key={p.id} post={p} onOpen={() => setActivePostId(p.id)} />
             ))}
           </ul>
@@ -127,6 +136,9 @@ function PostRow({ post, onOpen }: { post: PostWithMeta; onOpen: () => void }) {
   return (
     <li
       className="cursor-pointer px-4 py-3 transition-colors hover:bg-muted/20"
+      tabIndex={0}
+      role="button"
+      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }}
       onClick={onOpen}
       data-testid={`row-post-${post.id}`}
     >

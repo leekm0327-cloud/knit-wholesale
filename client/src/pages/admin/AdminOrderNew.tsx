@@ -1,3 +1,4 @@
+import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
@@ -43,11 +44,11 @@ export default function AdminOrderNew() {
   const [submitting, setSubmitting] = useState(false);
 
   // 거래처 목록 (승인/활성 거래처)
-  const { data: customers, isLoading: loadingCustomers } = useQuery<Customer[]>({
+  const { data: customers, isLoading: loadingCustomers, isError: customersError } = useQuery<Customer[]>({
     queryKey: ["/api/admin/customers"],
   });
   // 전체 상품 목록
-  const { data: products, isLoading: loadingProducts } = useQuery<Product[]>({
+  const { data: products, isLoading: loadingProducts, isError: productsError } = useQuery<Product[]>({
     queryKey: ["/api/products"],
   });
   // 카테고리(원두 여부)
@@ -216,11 +217,16 @@ export default function AdminOrderNew() {
     }
   }
 
+  const [buyer, setBuyer] = useState("");
+  const [goods, setGoods] = useState("");
+  const matchingCustomers = customerList.filter(c =>
+    [c.businessName, c.managerName, c.phone].join(" ").toLowerCase().includes(buyer.trim().toLowerCase()));
+  const matchingProducts = availableProducts.filter(p => p.name.toLowerCase().includes(goods.trim().toLowerCase()));
   const selectedCustomer = customerList.find((c) => c.id === numericCustomerId);
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-3xl">
+      <div className="erp-page sales-page sales-new">
         <div className="mb-6">
           <div className="eyebrow">Orders</div>
           <h1 className="font-display mt-1 text-xl font-semibold text-foreground">대리 주문 입력</h1>
@@ -229,25 +235,32 @@ export default function AdminOrderNew() {
           </p></AdminFold>
         </div>
 
-        {loadingCustomers || loadingProducts ? (
+        {customersError || productsError ? <p role="alert">거래처 또는 상품 목록을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p> : loadingCustomers || loadingProducts ? (
           <Skeleton className="h-64 w-full" />
         ) : (
           <div className="space-y-4">
             {/* 거래처 선택 */}
             <Card className="p-5">
-              <label className="mb-2 block text-sm font-semibold text-foreground">거래처 선택</label>
+              <label className="mb-2 block text-sm font-semibold text-foreground">01　거래처 선택</label>
+              <div className="sales-tools">
+                <input type="search" aria-label="상호·담당자·연락처" placeholder="상호·담당자·연락처" value={buyer} onChange={e => setBuyer(e.target.value)} />
+                <small aria-live="polite">{matchingCustomers.length}곳</small>
+              </div>
+              {selectedCustomer && lines.length > 0 && <p className="sales-warning">거래처를 변경하면 담은 품목이 비워집니다.</p>}
               <Select
                 value={customerId}
                 onValueChange={(v) => {
+                  setBuyer("");
                   setCustomerId(v);
                   setLines([]);
                 }}
               >
                 <SelectTrigger data-testid="select-admin-order-customer">
-                  <SelectValue placeholder="거래처를 선택하세요" />
+                  <SelectValue placeholder="거래처를 선택하세요">{selectedCustomer && selectedCustomer.businessName + " (" + selectedCustomer.managerName + ")"}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {customerList.map((c) => (
+                  {!matchingCustomers.length && <p className="sales-empty">검색 결과가 없습니다.</p>}
+                  {matchingCustomers.map((c) => (
                     <SelectItem key={c.id} value={String(c.id)}>
                       {c.businessName} ({c.managerName})
                     </SelectItem>
@@ -263,14 +276,19 @@ export default function AdminOrderNew() {
 
             {/* 품목 추가 */}
             <Card className="p-5">
-              <label className="mb-2 block text-sm font-semibold text-foreground">품목 추가</label>
+              <label className="mb-2 block text-sm font-semibold text-foreground">02　품목 추가</label>
+              <div className="sales-tools">
+                <input type="search" aria-label="상품명" placeholder="상품명" value={goods} onChange={e => { setGoods(e.target.value); setAddProductId(""); }} />
+                <small aria-live="polite">{matchingProducts.length}종</small>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <Select value={addProductId} onValueChange={setAddProductId}>
-                  <SelectTrigger className="flex-1 min-w-[220px]" data-testid="select-admin-order-product">
+                  <SelectTrigger className="sales-product flex-1 min-w-0" data-testid="select-admin-order-product">
                     <SelectValue placeholder="상품을 선택하세요" />
                   </SelectTrigger>
                   <SelectContent>
-                    {availableProducts.map((p) => {
+                    {!matchingProducts.length && <p className="sales-empty">검색 결과가 없습니다.</p>}
+                    {matchingProducts.map((p) => {
                       const up = numericCustomerId ? unitPriceOf(p) : p.price;
                       return (
                         <SelectItem key={p.id} value={String(p.id)}>
@@ -312,7 +330,7 @@ export default function AdminOrderNew() {
             <Card className="p-5">
               <div className="mb-3 flex items-center gap-2">
                 <ShoppingCart className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-semibold text-foreground">주문 품목</span>
+                <span className="text-sm font-semibold text-foreground">03　주문 품목 · {cartRows.length}종</span>
               </div>
               {cartRows.length === 0 ? (
                 <p className="text-sm text-muted-foreground">담긴 품목이 없습니다.</p>
@@ -464,6 +482,7 @@ export default function AdminOrderNew() {
 
             {/* 추가 정보 */}
             <Card className="p-5 space-y-3">
+              <h2 className="text-sm font-semibold">04　배송과 메모</h2>
               <div>
                 <label className="mb-1 block text-sm font-semibold text-foreground">희망 배송일</label>
                 <Input

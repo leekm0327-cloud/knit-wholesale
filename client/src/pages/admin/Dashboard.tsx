@@ -1,5 +1,7 @@
+import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
-import { useEffect, useRef } from "react";
+import { orderShop, orderItems } from "@/lib/admin-order-view";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -43,15 +45,15 @@ interface Stats {
 export default function Dashboard() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
-  const { data: stats, isLoading } = useQuery<Stats>({
+  const { data: stats, isLoading, isError: statsError } = useQuery<Stats>({
     queryKey: ["/api/admin/stats"],
     refetchInterval: 30000,
   });
-  const { data: orders } = useQuery<Order[]>({
+  const { data: orders, isError: ordersError } = useQuery<Order[]>({
     queryKey: ["/api/admin/orders"],
     refetchInterval: 30000,
   });
-  const { data: balanceData } = useQuery<{ totalOutstanding: number; topOverdue: CustomerBalance[] }>({
+  const { data: balanceData, isError: balanceError } = useQuery<{ totalOutstanding: number; topOverdue: CustomerBalance[] }>({
     queryKey: ["/api/admin/balances"],
     refetchInterval: 30000,
   });
@@ -91,6 +93,10 @@ export default function Dashboard() {
     queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
   }
 
+  const [term, setTerm] = useState("");
+  const [pending, setPending] = useState(false);
+  const visible = (orders ?? []).filter(o => (!pending || o.status === "pending") &&
+    (!term.trim() || [o.orderNo, orderShop(o)].join(" ").toLowerCase().includes(term.trim().toLowerCase())));
   const chartData = (stats?.monthly ?? []).map((m) => ({
     month: m.month.slice(2).replace("-", "."),
     revenue: Math.round(m.revenue / 1000),
@@ -98,11 +104,11 @@ export default function Dashboard() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page sales-page sales-summary">
         <div className="mb-6 flex items-center justify-between">
           <div>
             <div className="eyebrow">Dashboard</div>
-            <h1 className="font-display mt-1 text-xl font-semibold text-foreground">대시보드</h1>
+            <h1 className="font-display mt-1 text-xl font-semibold text-foreground">도매 주문 요약</h1>
             <AdminFold id="Dashboard.tsx-intro-0"><p className="mt-0.5 text-sm text-muted-foreground">니트커피 도매 주문 현황</p></AdminFold>
           </div>
           {stats && stats.pendingOrders > 0 && (
@@ -113,13 +119,20 @@ export default function Dashboard() {
           )}
         </div>
 
+        <nav className="sales-tabs" aria-label="주문 바로가기">
+          <a href="#/admin/orders">주문 관리</a>
+          <a href="#/admin/orders/new">대리 주문 입력</a>
+          <a href="#/admin/customer-activity">미주문 거래처</a>
+        </nav>
+        {statsError && <p role="alert">주문 통계를 불러오지 못했습니다.</p>}
+        {balanceError && <p role="alert">미수금을 불러오지 못했습니다.</p>}
         {/* KPI */}
-        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Kpi icon={ShoppingCart} label="총 주문" value={isLoading ? "" : String(stats?.totalOrders ?? 0)} loading={isLoading} />
-          <Kpi icon={Clock} label="미처리 주문" value={isLoading ? "" : String(stats?.pendingOrders ?? 0)} accent loading={isLoading} />
-          <Kpi icon={Building2} label="거래처 수" value={isLoading ? "" : String(stats?.totalCustomers ?? 0)} loading={isLoading} />
-          <Kpi icon={Coins} label="누적 매출" value={isLoading ? "" : won(stats?.totalRevenue ?? 0)} loading={isLoading} />
-          <Kpi icon={AlertCircle} label="총 미수금" value={balanceData ? won(balanceData.totalOutstanding) : ""} accent loading={!balanceData} />
+        <div className="sales-kpis">
+          <Kpi icon={ShoppingCart} label="총 주문" value={statsError ? "—" : isLoading ? "" : String(stats?.totalOrders ?? 0)} loading={isLoading} />
+          <Kpi icon={Clock} label="미처리 주문" value={statsError ? "—" : isLoading ? "" : String(stats?.pendingOrders ?? 0)} accent loading={isLoading} />
+          <Kpi icon={Building2} label="거래처 수" value={statsError ? "—" : isLoading ? "" : String(stats?.totalCustomers ?? 0)} loading={isLoading} />
+          <Kpi icon={Coins} label="누적 매출" value={statsError ? "—" : isLoading ? "" : won(stats?.totalRevenue ?? 0)} loading={isLoading} />
+          <Kpi icon={AlertCircle} label="총 미수금" value={balanceData ? won(balanceData.totalOutstanding) : "—"} accent loading={!balanceData && !balanceError} />
         </div>
 
         {/* 미수금 TOP 거래처 */}
@@ -148,7 +161,7 @@ export default function Dashboard() {
           </Card>
         )}
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+        {!statsError && <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           {/* 월별 매출 차트 */}
           <Card className="p-5">
             <h2 className="mb-4 text-sm font-semibold text-foreground">월별 매출 (천원)</h2>
@@ -201,24 +214,28 @@ export default function Dashboard() {
               </div>
             )}
           </Card>
-        </div>
+        </div>}
 
         {/* 최근 주문 */}
         <Card className="mt-6 overflow-hidden">
           <div className="border-b p-5">
             <h2 className="text-sm font-semibold text-foreground">최근 주문</h2>
+            <div className="sales-tools">
+              <input type="search" aria-label="상호·주문번호" placeholder="상호·주문번호" value={term} onChange={e => setTerm(e.target.value)} />
+              <button type="button" aria-pressed={pending} onClick={() => setPending(!pending)}>미처리만</button>
+              {orders && <small aria-live="polite">{visible.length}건 중 최근 {Math.min(10,visible.length)}건</small>}
+            </div>
           </div>
-          {!orders ? (
+          {ordersError ? <p role="alert">주문을 불러오지 못했습니다.</p> : !orders ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
-          ) : orders.length === 0 ? (
+          ) : !visible.length ? (
             <div className="py-12 text-center text-sm text-muted-foreground">주문 없음</div>
           ) : (
             <div className="divide-y">
-              {orders.slice(0, 10).map((o) => {
-                const items: OrderItem[] = JSON.parse(o.items);
-                const snap = JSON.parse(o.customerSnapshot);
+              {visible.slice(0, 10).map((o) => {
+                const items = orderItems(o);
                 const cancelled = o.status === "cancelled";
                 return (
                   <div key={o.id} className={`flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between ${cancelled ? "opacity-50 grayscale" : ""}`} data-testid={`row-order-${o.id}`}>
@@ -233,17 +250,17 @@ export default function Dashboard() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-display text-sm font-semibold tabular text-foreground">{o.orderNo}</span>
-                          <span className="truncate text-sm text-muted-foreground">{snap.businessName}</span>
+                          <span className="truncate text-sm text-muted-foreground">{orderShop(o)}</span>
                         </div>
                         <div className="truncate text-xs text-muted-foreground">
-                          {items[0].name}{items.length > 1 ? ` 외 ${items.length - 1}건` : ""} · {fmtDate(o.createdAt)}
+                          {items[0]?.name || "—"}{items.length > 1 ? ` 외 ${items.length - 1}건` : ""} · {fmtDate(o.createdAt)}
                         </div>
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="text-sm font-semibold tabular text-foreground">{won(o.totalAmount)}</span>
                       {!cancelled && (
-                        <Button variant="ghost" size="sm" onClick={() => toggleStatus(o)} data-testid={`button-toggle-${o.id}`} title="상태 토글">
+                        <Button variant="ghost" size="sm" onClick={() => toggleStatus(o)} data-testid={`button-toggle-${o.id}`} title={o.status === "pending" ? "처리 완료로 변경" : "미처리로 변경"}>
                           {o.status === "pending" ? <CheckCircle2 className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
                         </Button>
                       )}

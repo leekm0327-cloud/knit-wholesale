@@ -1,5 +1,6 @@
+import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
 import { Card } from "@/components/ui/card";
@@ -51,8 +52,13 @@ function usageHeaderOf(n: string): string {
 
 export default function AdminQuotes() {
   const { toast } = useToast();
-  const { data: quotes } = useQuery<QuoteView[]>({ queryKey: ["/api/admin/quotes"] });
+  const editor = useRef<HTMLDetailsElement>(null);
+  const [term, setTerm] = useState("");
+  const { data: quotes, isLoading, isError } = useQuery<QuoteView[]>({ queryKey: ["/api/admin/quotes"] });
   const { data: products } = useQuery<Product[]>({ queryKey: ["/api/products"] });
+  const visible = (quotes ?? []).filter(q => !term.trim() ||
+    [q.quoteNo, q.customerName, q.customerManager, q.issueDate, ...(q.beans ?? []).map(b => b.name)]
+      .join(" ").toLowerCase().includes(term.trim().toLowerCase()));
   const beanProducts = (products ?? [])
     .filter((p) => ["blend", "decaf", "single", "single_espresso", "single_filter"].includes(p.category) && p.available === 1)
     .slice()
@@ -144,7 +150,11 @@ export default function AdminQuotes() {
     setUsageHeaders(q.usageHeaders.length ? q.usageHeaders : ["", "", ""]);
     setBeans(q.beans.length ? q.beans.map((b) => ({ name: b.name, listPrice: (b as any).listPrice ?? "", prices: b.prices })) : defaultBeans());
     setConsulting(q.consulting?.length ? q.consulting : defaultConsulting()); setAppendix(q.appendix ?? []); setSaved(null);
-    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+    if (editor.current) {
+      editor.current.open = true;
+      editor.current.scrollIntoView({block:"start"});
+      editor.current.querySelector("summary")?.focus({preventScroll:true});
+    }
   }
 
   async function save() {
@@ -200,12 +210,16 @@ export default function AdminQuotes() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page sales-page sales-quotes">
         <div className="eyebrow">Quotation</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">견적서</h1>
         <AdminFold id="AdminQuotes.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">예비 거래처에게 보낼 원두 도매 견적서를 만들고, PDF·공유 링크로 발송합니다.</p></AdminFold>
 
-        {/* 폼 */}
+        <details className="sales-fold sales-editor" ref={editor}>
+        <summary>
+          <strong>{editingId ? "견적서 수정" : "새 견적서 작성"}</strong>
+          <span className="sales-preview">{customerName || "원두 단가 · 컨설팅 · 미리보기"}</span>
+        </summary>
         <Card className="mb-6 p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-foreground">{editingId ? "견적서 수정" : "새 견적서"}</h2>
@@ -249,7 +263,7 @@ export default function AdminQuotes() {
               <Button variant="outline" size="sm" onClick={addCol} data-testid="button-add-col"><Plus className="mr-1 h-3.5 w-3.5" />사용량 칸</Button>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
+              <table className="sales-prices w-full border-collapse text-sm">
                 <thead>
                   <tr>
                     <th className="border border-border bg-muted/40 p-1 text-left text-xs font-medium">원두</th>
@@ -258,7 +272,7 @@ export default function AdminQuotes() {
                       <th key={i} className="border border-border bg-muted/40 p-1">
                         <div className="flex items-center gap-1">
                           <span className="text-[11px] text-muted-foreground">월</span>
-                          <Input type="number" min="0" step="1" value={usageNum(h)} onChange={(e) => setHeader(i, usageHeaderOf(e.target.value))} placeholder="00" className="h-8 w-14 text-right text-xs" data-testid={`input-col-${i}`} />
+                          <Input aria-label={`월 사용량 ${i+1} (kg)`} type="number" min="0" step="1" value={usageNum(h)} onChange={(e) => setHeader(i, usageHeaderOf(e.target.value))} placeholder="00" className="h-8 w-14 text-right text-xs" data-testid={`input-col-${i}`} />
                           <span className="text-[11px] text-muted-foreground">kg</span>
                           <button onClick={() => removeCol(i)} className="ml-0.5 text-muted-foreground hover:text-destructive" title="칸 삭제"><X className="h-3.5 w-3.5" /></button>
                         </div>
@@ -276,18 +290,18 @@ export default function AdminQuotes() {
                 <tbody>
                   {beans.map((b, bi) => (
                     <tr key={bi}>
-                      <td className="border border-border p-1">
+                      <td data-label="원두" className="border border-border p-1">
                         <div className="flex items-center gap-1">
-                          <Input value={b.name} onChange={(e) => setBeanName(bi, e.target.value)} placeholder="원두명" className="h-8 min-w-[110px] text-xs" />
+                          <Input aria-label={`원두 ${bi+1}`} value={b.name} onChange={(e) => setBeanName(bi, e.target.value)} placeholder="원두명" className="h-8 min-w-[110px] text-xs" />
                           <button onClick={() => removeBean(bi)} className="text-muted-foreground hover:text-destructive" title="원두 삭제"><Trash2 className="h-3.5 w-3.5" /></button>
                         </div>
                       </td>
-                      <td className="border border-border p-1">
-                        <Input value={b.listPrice ?? ""} onChange={(e) => setBeanList(bi, e.target.value)} placeholder="정가" className="h-8 min-w-[76px] text-right text-xs" data-testid={`input-list-${bi}`} />
+                      <td data-label="정가" className="border border-border p-1">
+                        <Input aria-label={`정가 ${bi+1}`} value={b.listPrice ?? ""} onChange={(e) => setBeanList(bi, e.target.value)} placeholder="정가" className="h-8 min-w-[76px] text-right text-xs" data-testid={`input-list-${bi}`} />
                       </td>
                       {Array.from({ length: cols }).map((_, ci) => (
-                        <td key={ci} className="border border-border p-1">
-                          <Input value={b.prices[ci] ?? ""} onChange={(e) => setBeanPrice(bi, ci, e.target.value)} placeholder="₩" className="h-8 min-w-[76px] text-right text-xs" data-testid={`input-price-${bi}-${ci}`} />
+                        <td key={ci} data-label={usageHeaders[ci] || `제안가 ${ci+1}`} className="border border-border p-1">
+                          <Input aria-label={`${b.name || bi+1} 제안가 ${ci+1}`} value={b.prices[ci] ?? ""} onChange={(e) => setBeanPrice(bi, ci, e.target.value)} placeholder="₩" className="h-8 min-w-[76px] text-right text-xs" data-testid={`input-price-${bi}-${ci}`} />
                         </td>
                       ))}
                     </tr>
@@ -307,7 +321,7 @@ export default function AdminQuotes() {
             </div>
             <div className="space-y-1.5">
               {consulting.map((c, i) => (
-                <div key={i} className="flex items-start gap-2 rounded-md border border-border p-2" data-testid={`consulting-${i}`}>
+                <div key={i} className="sales-consult flex items-start gap-2 rounded-md border border-border p-2" data-testid={`consulting-${i}`}>
                   <input type="checkbox" checked={c.checked} onChange={() => toggleConsulting(i)} className="mt-1 h-4 w-4 accent-[#6b6a45]" />
                   <div className="min-w-0 flex-1">
                     <Input value={c.label} onChange={(e) => setConsultingLabel(i, e.target.value)} placeholder="항목명" className="h-8 text-xs font-medium" />
@@ -392,17 +406,24 @@ export default function AdminQuotes() {
           <QuoteDocument quote={preview} />
         </div>
 
+        </details>
+
         {/* 저장된 견적서 목록 */}
         <Card className="overflow-hidden">
-          <div className="border-b p-4"><h2 className="text-sm font-semibold text-foreground">저장된 견적서</h2></div>
-          {!quotes || quotes.length === 0 ? (
+          <div className="border-b p-4"><h2 className="text-sm font-semibold text-foreground">저장된 견적서</h2>
+            <div className="sales-tools">
+              <input type="search" aria-label="상호·견적번호·원두·발행일" placeholder="상호·견적번호·원두·발행일" value={term} onChange={e => setTerm(e.target.value)} />
+              {quotes && <small aria-live="polite">{visible.length}건 표시</small>}
+            </div>
+          </div>
+          {isLoading ? <p role="status">견적서를 불러오는 중입니다.</p> : isError ? <p role="alert">견적서를 불러오지 못했습니다.</p> : !visible.length ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <FileText className="h-8 w-8 text-muted-foreground/40" />
-              <p className="text-sm text-muted-foreground">아직 저장된 견적서가 없습니다.</p>
+              <p className="text-sm text-muted-foreground">{quotes?.length ? "조건에 맞는 견적서가 없습니다." : "아직 저장된 견적서가 없습니다."}</p>
             </div>
           ) : (
             <div className="divide-y">
-              {quotes.map((q) => (
+              {visible.map((q) => (
                 <div key={q.id} className="flex flex-wrap items-center justify-between gap-3 p-4" data-testid={`row-quote-${q.id}`}>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -412,10 +433,10 @@ export default function AdminQuotes() {
                     <div className="text-[11px] text-muted-foreground">{q.issueDate} · 유효 {q.validDays}일</div>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => window.open(shareUrl(q.token), "_blank")}><ExternalLink className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="sm" onClick={() => copyLink(q.token)}><Copy className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="sm" onClick={() => startEdit(q)}><Pencil className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="sm" onClick={() => remove(q)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                    <Button variant="ghost" size="sm" aria-label={q.quoteNo + " 공유 화면 보기"} title="공유 화면 보기" onClick={() => window.open(shareUrl(q.token), "_blank")}><ExternalLink className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="sm" aria-label={q.quoteNo + " 링크 복사"} title="링크 복사" onClick={() => copyLink(q.token)}><Copy className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="sm" aria-label={q.quoteNo + " 수정"} title="수정" onClick={() => startEdit(q)}><Pencil className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="sm" aria-label={q.quoteNo + " 삭제"} title="삭제" onClick={() => remove(q)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                   </div>
                 </div>
               ))}

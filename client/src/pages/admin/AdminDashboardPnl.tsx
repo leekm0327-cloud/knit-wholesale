@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -149,11 +150,13 @@ export default function AdminDashboardPnl() {
   const isOwner = (user as any)?.adminRole === "owner";
 
   const [granularity, setGranularity] = useState<DashboardGranularity>("month");
+  const [asTable,setAsTable] = useState(false);
   const [sector, setSector] = useState<"all" | Sector>("all");
   const init = useMemo(() => defaultRange("month"), []);
   const [from, setFrom] = useState(init.from);
   const [to, setTo] = useState(init.to);
 
+  const valid = !!from && !!to && from <= to;
   const { data, isLoading, isError, refetch } = useQuery<DashboardSummary>({
     queryKey: ["/api/admin/dashboard/summary", { from, to, granularity, sector }],
     queryFn: async () => {
@@ -163,7 +166,7 @@ export default function AdminDashboardPnl() {
       );
       return res.json();
     },
-    enabled: isOwner,
+    enabled: isOwner && valid,
   });
 
   function pickGranularity(g: DashboardGranularity) {
@@ -200,7 +203,7 @@ export default function AdminDashboardPnl() {
 
   return (
     <AdminLayout>
-      <div className="erp-page management-pnl">
+      <div className="erp-page management-pnl fin-page fin-pnl">
         <div className="eyebrow">Management</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">경영 대시보드</h1>
         <AdminFold id="AdminDashboardPnl.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">기간별 수입·지출·손익을 한눈에 봅니다.</p></AdminFold>
@@ -248,7 +251,7 @@ export default function AdminDashboardPnl() {
           </div>
         </section>
 
-        {isError ? (
+        {!valid ? <p role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p> : isError ? (
           <p role="alert">손익 자료를 불러오지 못했습니다. <Button variant="outline" onClick={() => refetch()}>다시 시도</Button></p>
         ) : isLoading || !data ? (
           <div className="space-y-4">
@@ -274,13 +277,14 @@ export default function AdminDashboardPnl() {
             </dl>
 
             <section className="pnl-report">
-              <h2>기간별 추이</h2>
+              <div className="fin-bar"><h2>기간별 추이</h2>
+                <div className="fin-tabs" role="group" aria-label="기간별 추이 표시">
+                  <button aria-pressed={!asTable} onClick={()=>setAsTable(false)}>그래프</button>
+                  <button aria-pressed={asTable} onClick={()=>setAsTable(true)}>금액표</button>
+                </div>
+              </div>
               {!periods.length ? <p className="erp-empty">데이터가 없습니다.</p> : <>
-                <ComparisonChart rows={periods} />
-                <details>
-                  <summary>기간별 금액 보기</summary>
-                  <AmountTable rows={periods} />
-                </details>
+                {asTable ? <AmountTable rows={periods} /> : <ComparisonChart rows={periods} />}
               </>}
             </section>
             <div className="pnl-breakdowns">

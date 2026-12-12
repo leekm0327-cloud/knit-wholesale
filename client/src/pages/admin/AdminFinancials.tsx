@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { FinancialCashReferencePanel } from "./FinancialCashReference";
 import { AdminFold } from "@/components/AdminFold";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -108,6 +109,7 @@ export default function AdminFinancials() {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiErr, setAiErr] = useState<string | null>(null);
   const [aiTruncated, setAiTruncated] = useState(false);
+  const valid = !!from && !!to && from <= to;
   const [allocate, setAllocate] = useState(true);
   const [detail, setDetail] = useState<{
     title: string; subtitle: string; value: string; formula?: string; items: FinancialComponent[];
@@ -116,22 +118,22 @@ export default function AdminFinancials() {
   const aiPrintRef = useRef<HTMLDivElement>(null);
 
   // 월별 추이 (선택 기간에 걸친 각 달의 손익)
-  const { data: monthly } = useQuery<FinancialMonth[]>({
+  const { data: monthly, isError: monthError, refetch: retryMonthly } = useQuery<FinancialMonth[]>({
     queryKey: ["/api/admin/financial-statement/monthly", { from, to, allocate }],
     queryFn: async () => {
       const res = await apiRequest("GET", `/api/admin/financial-statement/monthly?from=${from}&to=${to}&allocate=${allocate ? 1 : 0}`);
       return res.json();
     },
-    enabled: isOwner,
+    enabled: isOwner && valid,
   });
 
-  const { data, isLoading } = useQuery<FinancialStatement>({
+  const { data, isLoading, isError, refetch } = useQuery<FinancialStatement>({
     queryKey: ["/api/admin/financial-statement", { from, to, allocate }],
     queryFn: async () => {
       const res = await apiRequest("GET", `/api/admin/financial-statement?from=${from}&to=${to}&allocate=${allocate ? 1 : 0}&breakdown=1`);
       return res.json();
     },
-    enabled: isOwner,
+    enabled: isOwner && valid,
   });
 
   function thisYear() {
@@ -280,7 +282,7 @@ export default function AdminFinancials() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-statement">
         <div className="eyebrow">Financial statements</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">재무제표</h1>
         <AdminFold id="AdminFinancials.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -289,7 +291,7 @@ export default function AdminFinancials() {
 
         {/* 기간 */}
         <Card className="mb-6 p-4">
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="fin-dates">
             <div className="space-y-1.5">
               <Label className="text-xs">시작일</Label>
               <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" data-testid="input-fs-from" />
@@ -311,7 +313,9 @@ export default function AdminFinancials() {
           </div>
         </Card>
 
-        {isLoading ? (
+        {!valid ? <p role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
+         : isError ? <p role="alert">재무제표를 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p>
+         : isLoading ? (
           <div className="space-y-3">
             <Skeleton className="h-64 w-full" />
             <Skeleton className="h-24 w-full" />
@@ -323,6 +327,13 @@ export default function AdminFinancials() {
           </div>
         ) : (
           <>
+            {t && lines.length>0 && <div className="fin-figures" aria-label="기간 손익 요약">
+              {rows.filter(r => ["revenue","operatingProfit","nonOperating","netProfit"].includes(r.key)).map(r=>
+                <button key={r.key} onClick={()=>openMetric(r)} aria-label={r.label+" 합계 근거"}>
+                  <span>{r.key==="nonOperating" ? "영업외비용" : r.label}</span>
+                  <strong data-loss={r.total<0}>{won(r.total)}</strong>
+                </button>)}
+            </div>}
             {/* 손익계산서 */}
             <Card className="mb-6 overflow-hidden">
               <div className="border-b p-5">
@@ -333,7 +344,7 @@ export default function AdminFinancials() {
                 <div className="py-16 text-center text-sm text-muted-foreground">이 기간에 집계된 손익이 없습니다.</div>
               ) : (
                 <div className="table-scroll">
-                  <table className="w-full min-w-[640px] text-sm">
+                  <table aria-label="업종별 손익계산서" className="fin-stack fin-lines w-full min-w-[640px] text-sm">
                     <thead className="bg-muted/40 text-xs text-muted-foreground">
                       <tr>
                         <th className="sticky-col px-4 py-2 text-left font-medium">항목</th>
@@ -354,7 +365,7 @@ export default function AdminFinancials() {
                           {lines.map((l) => {
                             const v = r.get(l);
                             return (
-                              <td
+                              <td data-label={bizLabel(l.sector, l.label)}
                                 key={l.sector}
                                 className={`px-4 py-3 text-right tabular ${
                                   r.muted
@@ -368,7 +379,7 @@ export default function AdminFinancials() {
                               </td>
                             );
                           })}
-                          <td
+                          <td data-label="합계"
                             className={`px-4 py-3 text-right tabular ${
                               r.muted ? "text-xs font-medium text-muted-foreground" : "font-semibold"
                             } ${!r.muted && r.total < 0 ? "text-destructive" : r.muted ? "" : "text-foreground"}`}
@@ -382,7 +393,7 @@ export default function AdminFinancials() {
                 </div>
               )}
               <div className="border-t p-3 text-[11px] text-muted-foreground">
-                매출원가·판매관리비·영업외비용은 <strong className="text-foreground">고정비 항목별 ‘비용 구분’</strong> 설정을 따릅니다. (고정비 항목 관리에서 변경)
+                매출원가·판매관리비·영업외비용은 <strong className="text-foreground"><a className="fin-link" href="#/admin/fixed-cost-items">고정비 항목별 ‘비용 구분’</a></strong> 설정을 따릅니다. (고정비 항목 관리에서 변경)
                 {data?.allocated && (data?.allocatedCommon ?? 0) > 0 && <> · 공통 비용 {won(data!.allocatedCommon)}을 부문별 매출 비율로 배분했습니다.</>}
                 {data && (data.excluded !== 0 || !!data.breakdown?.excluded.length) && <> ·
                   <button type="button" className="ml-1 underline underline-offset-4" onClick={() => setDetail({
@@ -396,7 +407,8 @@ export default function AdminFinancials() {
             <FinancialCashReferencePanel from={data.from} to={data.to} />
 
             {/* 월별 추이 — 2개월 이상일 때만 */}
-            {monthly && monthly.length > 1 && (
+            {monthError && <p role="alert">월별 추이를 불러오지 못했습니다. <button onClick={()=>void retryMonthly()}>다시 조회</button></p>}
+            {!monthError && monthly && monthly.length > 1 && (
               <Card className="overflow-hidden">
                 <div className="border-b p-5">
                   <h2 className="text-sm font-semibold text-foreground">월별 추이</h2>
@@ -405,7 +417,7 @@ export default function AdminFinancials() {
                   </p>
                 </div>
                 <div className="table-scroll">
-                  <table className="w-full min-w-[680px] text-sm">
+                  <table aria-label="월별 추이" className="fin-stack fin-months w-full min-w-[680px] text-sm">
                     <thead className="bg-muted/40 text-xs text-muted-foreground">
                       <tr>
                         <th className="sticky-col px-4 py-2 text-left font-medium">월</th>
@@ -423,20 +435,20 @@ export default function AdminFinancials() {
                         const d = prev ? m.operatingProfit - prev.operatingProfit : null;
                         return (
                           <tr key={m.month} data-testid={`row-month-${m.month}`}>
-                            <td className="sticky-col px-4 py-2.5 font-medium text-foreground whitespace-nowrap">{m.month}</td>
-                            <td className="px-4 py-2.5 text-right tabular text-foreground">{won(m.revenue)}</td>
-                            <td className="px-4 py-2.5 text-right tabular text-muted-foreground">
+                            <td data-label="월" className="sticky-col px-4 py-2.5 font-medium text-foreground whitespace-nowrap">{m.month}</td>
+                            <td data-label="매출액" className="px-4 py-2.5 text-right tabular text-foreground">{won(m.revenue)}</td>
+                            <td data-label="매출총이익" className="px-4 py-2.5 text-right tabular text-muted-foreground">
                               {won(m.grossProfit)}
                               <span className="ml-1 text-[10px]">{m.revenue > 0 ? `${((m.grossProfit / m.revenue) * 100).toFixed(0)}%` : ""}</span>
                             </td>
-                            <td className="px-4 py-2.5 text-right tabular text-muted-foreground">{won(m.sga)}</td>
-                            <td className={`px-4 py-2.5 text-right tabular font-semibold ${m.operatingProfit >= 0 ? "text-foreground" : "text-destructive"}`}>
+                            <td data-label="판관비" className="px-4 py-2.5 text-right tabular text-muted-foreground">{won(m.sga)}</td>
+                            <td data-label="영업이익" className={`px-4 py-2.5 text-right tabular font-semibold ${m.operatingProfit >= 0 ? "text-foreground" : "text-destructive"}`}>
                               {won(m.operatingProfit)}
                             </td>
-                            <td className={`px-4 py-2.5 text-right tabular text-xs ${d == null ? "text-muted-foreground" : d >= 0 ? "text-emerald-600" : "text-destructive"}`}>
+                            <td data-label="전월 대비" className={`px-4 py-2.5 text-right tabular text-xs ${d == null ? "text-muted-foreground" : d >= 0 ? "text-emerald-600" : "text-destructive"}`}>
                               {d == null ? "—" : `${d >= 0 ? "▲" : "▼"} ${won(Math.abs(d))}`}
                             </td>
-                            <td className={`px-4 py-2.5 text-right tabular ${m.netProfit >= 0 ? "text-foreground" : "text-destructive"}`}>
+                            <td data-label="순이익" className={`px-4 py-2.5 text-right tabular ${m.netProfit >= 0 ? "text-foreground" : "text-destructive"}`}>
                               {won(m.netProfit)}
                             </td>
                           </tr>

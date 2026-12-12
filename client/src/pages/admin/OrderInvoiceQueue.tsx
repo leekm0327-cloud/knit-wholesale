@@ -48,19 +48,19 @@ export default function OrderInvoiceQueue({env,supplier,PartyFields,onDocument}:
  return <section className="border rounded p-4 my-5"><h2 className="font-semibold">주문별 세금계산서</h2><p className="text-sm my-2">처리 완료된 유상 주문을 기준으로 발행합니다. 건별 또는 같은 거래처 합산을 선택하세요. 외부에서 발행한 건은 기존 발행 기록으로 연결해 주세요.</p>
  {message&&<p role="status" className="my-3">{message}</p>}{q.isError&&<p>주문을 불러오지 못했습니다. <button onClick={()=>q.refetch()}>다시 시도</button></p>}
  <div className="flex gap-3 flex-wrap my-3"><select aria-label="주문 발행 상태" disabled={busy} value={filter} onChange={e=>{setFilter(e.target.value);setIds([]);setPendingExclusion(null);}}><option value="all">전체 상태</option><option value="actionable">발행·확인할 주문</option>{Object.entries(orderTaxLabels).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select><input aria-label="발행 주문 검색" className="border rounded p-2" placeholder="거래처·주문번호" value={search} onChange={e=>{setSearch(e.target.value);setIds([]);setPendingExclusion(null);}}/><button disabled={busy} onClick={()=>q.refetch()}>새로고침</button></div>
- <div className="overflow-auto max-h-[440px]"><table className="w-full text-sm">
+ <div className="overflow-auto max-h-[440px]"><table className="fin-stack w-full text-sm" aria-label="주문별 세금계산서">
    <thead><tr>{['선택','주문','거래처','합계','발행 상태','관리'].map(s=><th className="text-left p-2 border-b" key={s}>{s}</th>)}</tr></thead>
    <tbody>{rows.map((r:any)=>{
      const canExclude = r.state === 'unissued';
      const canRestore = r.state === 'excluded';
-     const confirming = pendingExclusion?.id === r.id && (pendingExclusion.excluded ? canExclude : canRestore);
+     const confirming = pendingExclusion !== null && pendingExclusion.id === r.id && (pendingExclusion.excluded ? canExclude : canRestore);
      return <Fragment key={r.id}>
        <tr>
-         <td className="p-2 border-b"><input aria-label={`${r.orderNo} 선택`} type="checkbox" disabled={busy||!canExclude} checked={canExclude&&ids.includes(r.id)} onChange={e=>setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}/></td>
-         <td className="p-2 border-b">{r.orderNo}<small className="block">{r.date}</small></td>
-         <td className="p-2 border-b">{r.name}</td><td className="p-2 border-b">{money(r.total)}원</td>
-         <td className="p-2 border-b">{orderTaxLabels[r.state]||r.state}</td>
-         <td className="p-2 border-b">
+         <td data-label="선택" className="p-2 border-b"><input aria-label={`${r.orderNo} 선택`} type="checkbox" disabled={busy||!canExclude} checked={canExclude&&ids.includes(r.id)} onChange={e=>setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}/></td>
+         <td data-label="주문" className="p-2 border-b">{r.orderNo}<small className="block">{r.date}</small></td>
+         <td data-label="거래처" className="p-2 border-b">{r.name}</td><td data-label="합계" className="p-2 border-b">{money(r.total)}원</td>
+         <td data-label="발행 상태" className="p-2 border-b">{orderTaxLabels[r.state]||r.state}</td>
+         <td data-label="관리" className="p-2 border-b">
            {r.draftId&&<button disabled={busy} onClick={()=>act(async()=>onDocument(await (await apiRequest('GET',base+'/drafts/'+r.draftId)).json()))}>문서 확인</button>}
            {(canExclude || canRestore) && <button type="button" className="whitespace-nowrap underline underline-offset-4" disabled={busy} aria-expanded={Boolean(confirming)} onClick={()=>setPendingExclusion({id:r.id, excluded:canExclude})}>{canExclude ? '발행 대상에서 제외' : '발행 대상으로 복원'}</button>}
          </td>

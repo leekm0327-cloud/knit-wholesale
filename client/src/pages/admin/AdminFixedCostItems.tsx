@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,8 +20,11 @@ import { ListChecks, Trash2, Plus, Loader2 } from "lucide-react";
 export default function AdminFixedCostItems() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const { data: items, isLoading } = useQuery<FixedCostItem[]>({
-    queryKey: ["/api/admin/fixed-cost-items", { all: 1 }],
+  const isOwner = (user as any)?.adminRole === "owner";
+  const [term,setTerm] = useState("");
+  const [kind,setKind] = useState("");
+  const { data: items, isLoading, isError, refetch } = useQuery<FixedCostItem[]>({
+    queryKey: ["/api/admin/fixed-cost-items", { all: 1 }], enabled: isOwner,
     queryFn: async () => {
       const res = await apiRequest("GET", "/api/admin/fixed-cost-items?includeInactive=true");
       return res.json();
@@ -33,8 +37,10 @@ export default function AdminFixedCostItems() {
   const [seeding, setSeeding] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const isOwner = (user as any)?.adminRole === "owner";
 
+
+  const shown = (items ?? []).filter(item=>
+    (!kind || (item.costType ?? "sga")===kind) && item.name.toLowerCase().includes(term.trim().toLowerCase()));
   if (!isOwner) {
     return (
       <AdminLayout>
@@ -109,7 +115,7 @@ export default function AdminFixedCostItems() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-fixed">
         <div className="eyebrow">Fixed cost items</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">고정비 항목 관리</h1>
         <AdminFold id="AdminFixedCostItems.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -118,8 +124,9 @@ export default function AdminFixedCostItems() {
         </p></AdminFold>
 
         {/* 추가 폼 */}
-        <Card className="mb-6 p-5">
-          <div className="flex items-end gap-3">
+        <details className="fin-fold"><summary>고정비 항목 추가</summary>
+          <Card className="mb-6 p-5">
+          <div className="fin-new-fixed">
             <div className="flex-1 space-y-1.5">
               <Label className="text-xs">새 항목명</Label>
               <Input
@@ -162,30 +169,38 @@ export default function AdminFixedCostItems() {
             </Button>
           </div>
         </Card>
+        </details>
 
         {/* 목록 */}
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b p-5">
-            <h2 className="text-sm font-semibold text-foreground">항목 목록</h2>
+            <h2 className="text-sm font-semibold text-foreground">항목 목록 · {shown.length}개</h2>
             <Button variant="outline" size="sm" onClick={seedRecommended} disabled={seeding} data-testid="button-seed-recommended">
               {seeding ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Plus className="mr-1.5 h-3.5 w-3.5" />}
               권장 항목 세트 추가
             </Button>
           </div>
-          {isLoading ? (
+          <div className="fin-bar">
+            <input type="search" aria-label="고정비 항목 검색" placeholder="항목명 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
+            <select aria-label="비용 구분 필터" value={kind} onChange={e=>setKind(e.target.value)}>
+              <option value="">비용 구분 전체</option>
+              {COST_TYPES.map(k=><option key={k} value={k}>{COST_TYPE_LABEL[k]}</option>)}
+            </select>
+          </div>
+          {isError ? <p role="alert">항목을 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
             </div>
-          ) : !items || items.length === 0 ? (
+          ) : !shown.length ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <ListChecks className="h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm text-muted-foreground">등록된 항목이 없습니다.</p>
+              <p className="text-sm text-muted-foreground">{term||kind?"조건에 맞는 항목이 없습니다.":"등록된 항목이 없습니다."}</p>
             </div>
           ) : (
             <ul className="divide-y">
-              {items.map((item) => (
+              {shown.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3" data-testid={`row-item-${item.id}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-foreground">{item.name}</span>
@@ -196,7 +211,7 @@ export default function AdminFixedCostItems() {
                       className="h-7 rounded-md border border-input bg-transparent px-2 text-xs"
                       value={(item as any).sector ?? "common"}
                       onChange={(e) => patchItem(item, { sector: e.target.value })}
-                      data-testid={`select-sector-${item.id}`}
+                      aria-label={item.name+" 기본 부문"} data-testid={`select-sector-${item.id}`}
                       title="기본 부문"
                     >
                       {SECTORS.map((s) => <option key={s} value={s}>{SECTOR_LABEL[s]}</option>)}
@@ -205,7 +220,7 @@ export default function AdminFixedCostItems() {
                       className="h-7 rounded-md border border-input bg-transparent px-2 text-xs"
                       value={(item as any).costType ?? "sga"}
                       onChange={(e) => patchItem(item, { costType: e.target.value })}
-                      data-testid={`select-costtype-${item.id}`}
+                      aria-label={item.name+" 비용 구분"} data-testid={`select-costtype-${item.id}`}
                       title="비용 구분"
                     >
                       {COST_TYPES.map((c) => <option key={c} value={c}>{COST_TYPE_LABEL[c]}</option>)}
@@ -214,7 +229,7 @@ export default function AdminFixedCostItems() {
                       className="h-7 rounded-md border border-input bg-transparent px-2 text-xs"
                       value={String((item as any).vatIncluded ?? 1)}
                       onChange={(e) => patchItem(item, { vatIncluded: Number(e.target.value) })}
-                      data-testid={`select-vat-${item.id}`}
+                      aria-label={item.name+" 부가세"} data-testid={`select-vat-${item.id}`}
                       title="입력 금액의 부가세 포함 여부 (손익은 공급가액 기준으로 집계)"
                     >
                       <option value="1">부가세 포함</option>

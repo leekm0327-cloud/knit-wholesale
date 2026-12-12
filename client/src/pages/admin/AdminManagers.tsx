@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -29,10 +30,13 @@ export default function AdminManagers() {
   const [editTarget, setEditTarget] = useState<Manager | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Manager | null>(null);
 
-  const { data: managers, isLoading } = useQuery<Manager[]>({
+  const { data: managers, isLoading, isError, refetch } = useQuery<Manager[]>({
     queryKey: ["/api/admin/managers"],
   });
 
+  const [term,setTerm] = useState("");
+  const shown = (managers??[]).filter(m=>
+    [m.managerName,m.email,m.phone,m.adminRole==="owner"?"대표":"매니저"].join(" ").toLowerCase().includes(term.trim().toLowerCase()));
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
       await apiRequest("DELETE", `/api/admin/managers/${id}`);
@@ -49,7 +53,7 @@ export default function AdminManagers() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl px-5 py-8 sm:px-8 sm:py-10">
+      <div className="erp-page fin-page fin-team">
         <div className="mb-6 flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="eyebrow mb-1">Team management</p>
@@ -63,9 +67,12 @@ export default function AdminManagers() {
           </Button>
         </div>
 
-        <div className="rounded-none border border-border">
+        <div className="fin-bar"><h2>관리 계정 · {shown.length}개</h2>
+          <input type="search" aria-label="매니저 검색" placeholder="이름·연락처·이메일 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
+        </div>
+        <div>
           {/* 테이블 헤더 */}
-          <div className="hidden border-b border-border bg-muted/30 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground sm:grid sm:grid-cols-[1fr_160px_140px_100px_80px]">
+          <div className="hidden border-b border-border bg-muted/30 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:grid lg:grid-cols-[minmax(0,1fr)_140px_135px_90px_92px]">
             <div>이름 / 이메일</div>
             <div>연락처</div>
             <div>생성일</div>
@@ -73,19 +80,19 @@ export default function AdminManagers() {
             <div className="text-right">작업</div>
           </div>
 
-          {isLoading ? (
+          {isError ? <p role="alert">매니저 목록을 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="divide-y divide-border">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-16 w-full rounded-none" />
               ))}
             </div>
-          ) : !managers || managers.length === 0 ? (
+          ) : !shown.length ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
-              등록된 매니저가 없습니다.
+              {term?"검색 조건에 맞는 계정이 없습니다.":"등록된 매니저가 없습니다."}
             </div>
           ) : (
             <ul className="divide-y divide-border">
-              {managers.map((m) => {
+              {shown.map((m) => {
                 const isSelf = m.id === user?.id;
                 return (
                   <li
@@ -93,7 +100,7 @@ export default function AdminManagers() {
                     className="px-4 py-3"
                     data-testid={`row-manager-${m.id}`}
                   >
-                    <div className="flex items-center justify-between gap-3 sm:grid sm:grid-cols-[1fr_160px_140px_100px_80px]">
+                    <div className="fin-team-row items-center gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_140px_135px_90px_92px]">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-semibold text-foreground">{m.managerName}</span>
@@ -105,15 +112,15 @@ export default function AdminManagers() {
                         </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">{m.email}</p>
                       </div>
-                      <div className="hidden text-xs text-muted-foreground sm:block">
+                      <div className="text-xs text-muted-foreground">
                         {m.phone || "-"}
                       </div>
-                      <div className="hidden text-xs text-muted-foreground sm:block">
-                        {fmtDateTime(m.createdAt)}
+                      <div className="hidden text-xs text-muted-foreground lg:block">
+                        {fmtDateTime(new Date(m.createdAt).getTime())}
                       </div>
-                      <div className="hidden sm:block">
+                      <div className="fin-role">
                         <Badge variant={m.adminRole === "owner" ? "default" : "secondary"} className="text-[10px]">
-                          {m.adminRole === "owner" ? "Owner" : "Manager"}
+                          {m.adminRole === "owner" ? "대표" : "매니저"}
                         </Badge>
                       </div>
                       <div className="flex items-center justify-end gap-1">

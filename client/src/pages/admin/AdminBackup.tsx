@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 import { useState, useRef } from "react";
 import { AdminLayout } from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -87,7 +88,7 @@ export default function AdminBackup() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-2xl px-5 py-8 sm:px-8 sm:py-10">
+      <div className="erp-page fin-page fin-backup">
         <div className="mb-8 border-b border-border pb-5">
           <p className="eyebrow mb-1">Database management</p>
           <h1 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
@@ -100,7 +101,7 @@ export default function AdminBackup() {
         </div>
 
         {/* 백업 다운로드 */}
-        <div className="mb-6 rounded-none border border-border p-5">
+        <div className="mb-6">
           <h2 className="mb-1 text-sm font-semibold text-foreground">데이터베이스 백업</h2>
           <p className="mb-4 text-xs text-muted-foreground">
             현재 데이터베이스 전체를 <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">.db</code> 파일로 다운로드합니다.
@@ -120,8 +121,7 @@ export default function AdminBackup() {
         </div>
 
         {/* 과거 자료 이관 */}
-        <div className="mb-6 rounded-none border p-5">
-          <h2 className="mb-1 text-sm font-semibold text-foreground">과거 회계자료 이관</h2>
+        <details className="fin-fold"><summary>과거 회계자료 이관</summary>
           <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
             기존에 쓰시던 월별 손익 자료를 앱 형식으로 변환한 <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">.json</code> 파일을 올리면
             매출·지출·가계부에 한 번에 반영됩니다. 같은 파일을 다시 올려도 중복되지 않으며,
@@ -160,14 +160,11 @@ export default function AdminBackup() {
               반영 완료 — 매출 {migResult.sales}행 · 지출 {migResult.expenses}건 · 가계부 {migResult.personal}건
             </p>
           )}
-        </div>
+        </details>
 
         {/* 백업 복원 */}
-        <div className="rounded-none border border-destructive/40 bg-destructive/5 p-5">
-          <div className="mb-3 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-destructive" />
-            <h2 className="text-sm font-semibold text-destructive">데이터베이스 복원 (위험)</h2>
-          </div>
+        <details className="fin-fold fin-risk">
+          <summary><span className="flex items-center gap-2"><AlertTriangle size={16}/>데이터베이스 복원 · 전체 덮어쓰기</span></summary>
           <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
             백업 파일(<code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">.db</code>)을 선택하면
             <strong className="text-foreground"> 현재 데이터 전체가 덮어쓰기</strong>됩니다.
@@ -194,7 +191,7 @@ export default function AdminBackup() {
             className="hidden"
             onChange={handleFileSelect}
           />
-        </div>
+        </details>
 
         {/* 확인 다이얼로그 */}
         <Dialog open={confirmOpen} onOpenChange={(v) => { if (!v) { setConfirmOpen(false); setPendingFile(null); } }}>

@@ -1,0 +1,158 @@
+/* Admin sales tools stay separate from the shared offer, quote and invoice output. */
+@media screen {
+  .sales-page,.sales-overview,.sales-offers {
+    font-variant-numeric:tabular-nums;
+    overflow-wrap:anywhere;
+  }
+  .sales-page {max-width:1200px}
+  .sales-page:is(.sales-new,.sales-board,.sales-inquiries,.sales-visits) {max-width:960px}
+  .sales-page .eyebrow {display:none}
+  .sales-page .admin-fold {margin:8px 0 20px}
+  .sales-page h2 {font-size:16px;font-weight:620}
+  .sales-page .shadcn-card,.sales-overview .f-card,.offer-page.sales-offers .offer-share-panel {
+    min-width:0;border:none;border-radius:0;box-shadow:none;background:transparent;padding:14px 0
+  }
+  .sales-page .shadcn-card>.border-b {background:transparent;padding:12px 0}
+  .sales-page .divide-y>div {padding-inline:0}
+  .sales-page [role=alert],.sales-warning {font-size:14px;color:var(--knit-alert);padding:10px 0}
+  .sales-page :is(button,[data-knit-button]),.sales-offers [data-knit-button] {min-height:40px}
+  .sales-tools,.sales-tabs {
+    display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;
+    padding:12px 0;margin:0;min-width:0;font-size:14px
+  }
+  .sales-tabs {border-bottom:1px solid var(--knit-rule);margin-bottom:16px;padding:0;gap:0 20px}
+  .sales-tabs :is(button,a),.sales-tools button,.sales-link,.sales-status {
+    display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:560;
+    line-height:1.45;color:var(--knit-ink);background:transparent;letter-spacing:-.015em
+  }
+  .sales-link,.sales-tabs :is(a,button):hover,.sales-tools button:hover {
+    color:var(--knit-action);text-decoration:underline;text-underline-offset:4px
+  }
+  .sales-tools button,.sales-status {padding:0 12px;border:1px solid #999}
+  .sales-tools small,.sales-empty {color:var(--knit-muted);font-size:13px}
+  .sales-tools small {margin-left:auto}
+  .sales-empty {padding:20px 0;text-align:center}
+  .sales-tools input[type=search],.sales-tools select {
+    border:0;border-radius:0;border-bottom:1px solid #929292;background:transparent;
+    max-width:100%;min-width:0;min-height:44px;font:inherit;color:inherit;padding:4px 0
+  }
+  .sales-tools input[type=search] {flex:1 1 200px;max-width:min(100%,360px)}
+  .sales-tools input::placeholder {color:var(--knit-muted)}
+  .sales-tools select {width:128px}
+  .sales-tools input:focus,.sales-tools select:focus {border-color:var(--knit-action)}
+  .sales-tools button[aria-pressed=true],.sales-status[aria-pressed=true],
+  body[data-knit-surface] .sales-page [data-knit-button][aria-pressed=true] {
+    color:var(--knit-action);border-color:currentColor;font-weight:680;box-shadow:inset 0 -2px currentColor
+  }
+  body[data-knit-surface] .sales-tabs button[data-knit-button] {
+    background:transparent;min-height:44px;border:none;padding:0;font-size:14px
+  }
+  .sales-metrics,.sales-kpis {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;
+    border-block:1px solid var(--knit-rule);padding:16px 0;margin:12px 0 22px
+  }
+  .sales-kpis {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .sales-metrics>div,.sales-kpis>.shadcn-card {padding:0;font-size:13px;color:var(--knit-muted)}
+  .sales-metrics strong,.sales-metrics .tabular,.sales-kpis .tabular {
+    display:block;font-size:clamp(17px,2vw,23px);font-weight:610;letter-spacing:-.03em;
+    margin-top:6px;color:var(--knit-ink);line-height:1.35
+  }
+  .sales-metrics>:first-child strong,.sales-activity .sales-metrics>:nth-child(2) .tabular {color:var(--knit-action)}
+  .sales-kpis .tabular.text-destructive {color:var(--knit-alert)}
+  .sales-fold {border-bottom:1px solid var(--knit-rule)}
+  .sales-fold:first-child,.sales-editor,.sales-new .shadcn-card,.sales-overview .f-card {border-top:1px solid var(--knit-rule)}
+  .sales-fold+.sales-fold {margin-top:0}
+  .sales-fold summary {
+    list-style:none;display:grid;align-items:center;gap:9px 18px;cursor:pointer;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto 20px;
+    min-height:72px;padding:15px 0;font-size:15px
+  }
+  .sales-fold summary::-webkit-details-marker {display:none}
+  .sales-fold summary::after {content:"+";text-align:center;font-weight:400;color:var(--knit-action);font-size:20px}
+  .sales-fold[open] summary::after {content:"−"}
+  .sales-fold[open] summary strong,.sales-fold[open] .sales-who>span:first-child {color:var(--knit-action)}
+  .sales-fold summary time,.sales-preview {color:var(--knit-muted);font-size:13px}
+  .sales-preview {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
+  .sales-who {display:flex;align-items:center;gap:5px 10px;flex-wrap:wrap}
+  .sales-who .sales-new {background:transparent;border:0;color:var(--knit-alert);padding:0}
+  .sales-body {padding:0 0 24px}
+  .sales-body :is(.flex,.grid)>div {min-width:0}
+  .sales-body .flex {flex-wrap:wrap}
+  .sales-body input,.sales-new :is(input,button[role=combobox]) {max-width:100%;min-height:44px}
+  .sales-overview section[id],.sales-editor {scroll-margin-top:90px}
+  .sales-overview .f-row a {color:var(--knit-action)}
+  .sales-overview .f-actions {gap:8px;flex-wrap:wrap}
+  .feature-page .sales-overview .sales-tabs button {padding:0;border:0;background:transparent;color:var(--knit-action)}
+  .sales-page .sales-overdue {background:transparent;color:var(--knit-alert);padding:0;border:none}
+  .sales-inquiries .sales-tabs {margin-bottom:0}
+  .sales-inquiries .sales-body>div:last-child>div:first-child {flex-basis:200px}
+  .sales-overview .f-card .f-actions a {min-height:42px}
+  .sales-overview .f-grid>* {min-width:0}
+  .sales-editor summary {grid-template-columns:auto 1fr 20px;font-size:16px;color:var(--knit-action)}
+  .sales-editor .sales-prices :is(th,td) {background:transparent;padding:6px}
+  .sales-editor :is(input,textarea) {font-size:14px}
+  .sales-prices thead input {width:86px;padding-inline:5px}
+  .sales-editor button[title] {display:inline-grid;place-items:center;min-width:32px}
+  .sales-quotes [data-testid^=row-quote-] button {min-width:42px}
+  .sales-activity .shadcn-card label {min-height:38px;padding-bottom:0}
+  .sales-activity [data-testid=input-days] {width:68px}
+  .sales-activity [data-testid^=preset-] {padding:0 8px}
+  .sales-chat .grid>* {min-width:0}
+  .sales-chat .shadcn-card {padding:0}
+  .sales-chat [data-selected=true] {border-left:2px solid var(--knit-action);background:transparent}
+  .sales-chat [data-selected=true] .font-semibold {color:var(--knit-action)}
+  .sales-chat [data-testid^=delete-thread] {min-width:40px;display:grid;place-items:center}
+  .sales-chat .group button:focus-visible {opacity:1}
+  .sales-chat .rounded-2xl {border-radius:0}
+  .sales-new .sales-product {flex-basis:260px}
+  .sales-new [role=combobox]>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sales-new .sales-tools {padding:0 0 12px}
+  .sales-new .shadcn-card {margin-top:8px;padding:24px 0}
+  .sales-offers .offer-controls {padding-block:16px;border-block:1px solid var(--knit-rule)}
+  .sales-offers .offer-share-panel>p {color:var(--knit-muted)}
+  .sales-offers .offer-actions {display:flex;flex-wrap:wrap}
+}
+@media screen and (max-width:1050px) {
+  .sales-kpis {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sales-prices,.sales-prices :is(thead,tbody,tr,th,td) {display:block;width:100%}
+  .sales-prices thead tr:first-child {display:flex;gap:4px;flex-wrap:wrap}
+  .sales-prices thead tr:last-child,.sales-prices thead th:nth-child(-n+2) {display:none}
+  .sales-editor .sales-prices th {width:auto;border:0;padding-inline:0}
+  .sales-editor .sales-prices thead input {width:92px;padding-inline:6px}
+  .sales-editor .sales-prices td {display:grid;grid-template-columns:30% minmax(0,1fr);align-items:center;gap:6px;border:0;padding:4px 0}
+  .sales-prices td::before {content:attr(data-label);font-size:13px;color:var(--knit-muted)}
+  .sales-prices tbody tr {padding:10px 0;border-top:1px solid var(--knit-rule)}
+  .sales-prices input {min-width:0;min-height:40px}
+}
+@media screen and (max-width:760px) {
+  .sales-tools,.sales-tabs {gap:6px 12px}
+  .sales-tools input[type=search] {flex-basis:100%;max-width:100%}
+  .sales-tabs :is(button,a),body[data-knit-surface] .sales-tabs button[data-knit-button] {font-size:13px}
+  .sales-tabs {row-gap:0}
+  .sales-fold summary {grid-template-columns:minmax(0,1fr) auto 18px;gap:6px}
+  .sales-fold .sales-who,.sales-editor summary strong {grid-area:1 / 1 / 2 / 3}
+  .sales-fold summary::after {grid-area:1 / 3 / 3 / 4}
+  .sales-fold .sales-preview {grid-area:2 / 1}
+  .sales-fold time {grid-area:2 / 2;font-size:12px}
+  .sales-editor .sales-preview {grid-column:1/3}
+  .sales-metrics {gap:8px}
+  .sales-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sales-client {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .sales-client>div {width:auto;min-width:0}
+  .sales-client>div:first-child,.sales-client>div:last-child {grid-column:1/-1}
+  .sales-activity .shadcn-card>.flex {gap:6px 12px}
+  .sales-activity [data-testid=button-csv] {margin-left:0}
+  .sales-chat .shadcn-card>.border-b {padding:10px 0}
+  .sales-chat .sales-tools {padding-bottom:0}
+  .sales-consult {display:grid;grid-template-columns:auto minmax(0,1fr)}
+  .sales-consult>div:last-child {grid-column:2}
+  .sales-consult>div:last-child input {width:100%;min-width:0}
+  .sales-quotes [data-testid^=row-quote-] {display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+  .sales-page :is(.sales-body,.sales-tools,.sales-editor) input:not([type=checkbox]) {font-size:16px}
+  .sales-new .sales-product {flex-basis:100%}
+  .sales-new .shadcn-card,.sales-page .sales-client {padding-block:15px}
+  .sales-new .shadcn-card :is(div,fieldset) {min-width:0}
+  .sales-new .shadcn-card button {white-space:normal}
+  .sales-summary [data-testid^=row-order-]>.shrink-0 {justify-content:flex-end}
+  .sales-board ul li {padding-inline:0}
+}

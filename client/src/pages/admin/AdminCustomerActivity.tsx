@@ -1,3 +1,4 @@
+import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -39,16 +40,20 @@ const PRESETS = [7, 14, 21, 30, 60];
 export default function AdminCustomerActivity() {
   const [days, setDays] = useState(7);
   const [beanOnly, setBeanOnly] = useState(true);
+  const [term, setTerm] = useState("");
+  const [never, setNever] = useState(false);
   const [onlyOverdue, setOnlyOverdue] = useState(false);
 
   const key = `/api/admin/customer-activity?days=${days}&beanOnly=${beanOnly ? 1 : 0}`;
-  const { data, isLoading } = useQuery<Res>({ queryKey: [key] });
+  const { data, isLoading, isError } = useQuery<Res>({ queryKey: [key] });
 
   const rows = useMemo(() => {
-    const all = data?.rows ?? [];
+    const query = term.trim().toLowerCase();
+    const all = (data?.rows ?? []).filter(r => (!never || r.daysSince < 0) &&
+      [r.businessName, r.managerName, r.phone].join(" ").toLowerCase().includes(query));
     if (!onlyOverdue) return all;
     return all.filter((r) => r.overdue).sort((a, b) => b.overdueRatio - a.overdueRatio);
-  }, [data, onlyOverdue]);
+  }, [data, onlyOverdue, never, term]);
 
   const overdueCount = (data?.rows ?? []).filter((r) => r.overdue).length;
   const neverCount = (data?.rows ?? []).filter((r) => r.daysSince < 0).length;
@@ -79,7 +84,7 @@ export default function AdminCustomerActivity() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page sales-page sales-activity">
         <div className="eyebrow">Activity</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">미주문 거래처</h1>
         <AdminFold id="AdminCustomerActivity.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -93,7 +98,7 @@ export default function AdminCustomerActivity() {
           <div className="flex flex-wrap items-end gap-4">
             <div>
               <Label className="text-xs text-muted-foreground">기간 (일)</Label>
-              <div className="mt-1 flex items-center gap-2">
+              <div className="mt-1 flex flex-wrap items-center gap-2">
                 <Input
                   type="number"
                   min={1}
@@ -106,7 +111,7 @@ export default function AdminCustomerActivity() {
                 <div className="flex gap-1">
                   {PRESETS.map((d) => (
                     <Button
-                      key={d}
+                      key={d} aria-pressed={days === d}
                       size="sm"
                       variant={days === d ? "default" : "outline"}
                       onClick={() => setDays(d)}
@@ -133,15 +138,20 @@ export default function AdminCustomerActivity() {
               <input
                 type="checkbox"
                 checked={onlyOverdue}
-                onChange={(e) => setOnlyOverdue(e.target.checked)}
+                onChange={(e) => { setOnlyOverdue(e.target.checked); setNever(false); }}
                 data-testid="check-only-overdue"
               />
               주기 넘긴 곳만
             </label>
 
-            <Button variant="outline" onClick={downloadCsv} className="ml-auto" data-testid="button-csv">
+            <label className="flex items-center gap-2 pb-2 text-sm">
+              <input type="checkbox" checked={never} onChange={e => { setNever(e.target.checked); setOnlyOverdue(false); }} />
+              주문 이력 없음
+            </label>
+
+            <Button variant="outline" disabled={!rows.length || isError} onClick={downloadCsv} className="ml-auto" data-testid="button-csv">
               <Download className="h-4 w-4" />
-              CSV 내려받기
+              현재 목록 CSV
             </Button>
           </div>
           {data && (
@@ -153,7 +163,7 @@ export default function AdminCustomerActivity() {
         </Card>
 
         {/* 요약 */}
-        <div className="mb-5 grid gap-4 sm:grid-cols-3">
+        {data && !isError && <div className="sales-metrics">
           <Card className="p-5">
             <div className="text-xs text-muted-foreground">{days}일간 미주문</div>
             <div className="font-display tabular mt-1 text-2xl font-semibold text-foreground">
@@ -166,16 +176,17 @@ export default function AdminCustomerActivity() {
             <div className="mt-1 text-[11px] text-muted-foreground">주기의 1.5배를 넘긴 경우</div>
           </Card>
           <Card className="p-5">
-            <div className="text-xs text-muted-foreground">주문 이력이 아예 없는 곳</div>
+            <div className="text-xs text-muted-foreground">주문 이력 없음</div>
             <div className="font-display tabular mt-1 text-2xl font-semibold text-foreground">{neverCount}곳</div>
           </Card>
-        </div>
+        </div>}
 
         {/* 목록 */}
         <Card className="overflow-hidden">
-          <div className="flex items-center justify-between border-b p-5">
+          <div className="sales-tools">
+            <input type="search" aria-label="상호·담당자·연락처" placeholder="상호·담당자·연락처" value={term} onChange={e => setTerm(e.target.value)} />
             <h2 className="text-sm font-semibold text-foreground">
-              {onlyOverdue ? "주기를 넘긴 거래처" : "미주문 거래처"}
+              {never ? "주문 이력 없음" : onlyOverdue ? "주기를 넘긴 거래처" : "미주문 거래처"}
             </h2>
             <span className="text-xs text-muted-foreground">{rows.length}곳</span>
           </div>
@@ -186,23 +197,23 @@ export default function AdminCustomerActivity() {
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : rows.length === 0 ? (
+          ) : isError ? <p role="alert">거래처 목록을 불러오지 못했습니다.</p> : rows.length === 0 ? (
             <p className="py-14 text-center text-sm text-muted-foreground">
-              {onlyOverdue ? "주기를 넘긴 거래처가 없습니다." : "이 기간에 모든 거래처가 주문했습니다."}
+              {term.trim() || never ? "조건에 맞는 거래처가 없습니다." : onlyOverdue ? "주기를 넘긴 거래처가 없습니다." : "이 기간에 모든 거래처가 주문했습니다."}
             </p>
           ) : (
             <div className="divide-y">
               {rows.map((r) => (
                 <div
                   key={r.customerId}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4"
+                  className="sales-client flex flex-wrap items-center gap-x-4 gap-y-2 p-4"
                   data-testid={`row-inactive-${r.customerId}`}
                 >
                   <div className="min-w-[180px] flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-semibold text-foreground">{r.businessName}</span>
+                      <Link className="sales-link" href={`/admin/customers/${r.customerId}/overview`}>{r.businessName}</Link>
                       {r.overdue && (
-                        <Badge className="gap-1 text-[10px]">
+                        <Badge className="sales-overdue gap-1 text-xs">
                           <AlarmClock className="h-3 w-3" />
                           주기 초과 {r.overdueRatio}배
                         </Badge>

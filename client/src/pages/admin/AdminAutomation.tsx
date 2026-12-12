@@ -1,3 +1,4 @@
+import "./admin-finance.css";
 // 자동화 — 정해진 시각에 스스로 도는 작업들을 켜고 끄고, 결과를 확인하는 화면.
 // 자동화의 가장 흔한 실패는 "조용히 멈추는 것"이라, 마지막 실행 결과를 늘 앞에 보여준다.
 import { useState } from "react";
@@ -64,9 +65,10 @@ function fmtSize(bytes: number): string {
 }
 
 export default function AdminAutomation() {
+  const [failOnly,setFailOnly] = useState(false);
   const { toast } = useToast();
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery<Res>({ queryKey: [API], refetchInterval: 30000 });
+  const { data, isLoading, isError, refetch } = useQuery<Res>({ queryKey: [API], refetchInterval: 30000 });
   const [running, setRunning] = useState("");
 
   const saveMut = useMutation({
@@ -122,9 +124,10 @@ export default function AdminAutomation() {
     }
   }
 
+  const logRows = (data?.runs ?? []).filter(log=>!failOnly || log.status==="fail");
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="erp-page fin-page fin-auto">
         <div className="eyebrow">Automation</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">자동화</h1>
         <p className="mb-6 text-sm text-muted-foreground">
@@ -137,17 +140,22 @@ export default function AdminAutomation() {
             <div className="flex gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <p className="text-xs leading-relaxed text-amber-900">
-                카카오 알림이 연동되어 있지 않아, 자동화가 실패해도 알림이 가지 않습니다. 설정·연동 → 카카오 알림에서
+                카카오 알림이 연동되어 있지 않아, 자동화가 실패해도 알림이 가지 않습니다. <a className="fin-link" href="#/admin/kakao">카카오 알림</a>에서
                 연결해 주세요. 연결 전까지는 이 화면의 실행 기록으로만 확인할 수 있습니다.
               </p>
             </div>
           </Card>
         )}
 
-        {isLoading ? (
+        {isError ? <p role="alert">자동화 설정을 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p> : isLoading ? (
           <Skeleton className="h-40 w-full" />
         ) : (
           <div className="space-y-4">
+            <div className="fin-figures">
+              <div><span>사용 중</span><strong>{data?.jobs.filter(j=>j.enabled).length}개</strong></div>
+              <div><span>마지막 실행 실패</span><strong data-loss={data?.jobs.some(j=>j.lastStatus==="fail")}>{data?.jobs.filter(j=>j.lastStatus==="fail").length}개</strong></div>
+              <div><span>보관 백업</span><strong>{data?.backups.length}개</strong></div>
+            </div>
             {(data?.jobs ?? []).map((job) => (
               <Card key={job.key} className="p-5" data-testid={`job-${job.key}`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -177,7 +185,7 @@ export default function AdminAutomation() {
                   </label>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-end gap-4 border-t border-border pt-4">
+                <details className="fin-fold"><summary>실행 시간·설정 및 수동 실행</summary><div className="mt-4 flex flex-wrap items-end gap-4 border-t border-border pt-4">
                   <div>
                     <div className="mb-1 text-[11px] text-muted-foreground">실행 시각 (한국 시간)</div>
                     <div className="flex items-center gap-1">
@@ -288,7 +296,7 @@ export default function AdminAutomation() {
                     )}
                     지금 실행
                   </Button>
-                </div>
+                </div></details>
 
                 <div className="mt-4 rounded-md bg-muted/40 px-3 py-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -358,14 +366,17 @@ export default function AdminAutomation() {
             {/* 실행 기록 */}
             <Card className="overflow-hidden">
               <div className="border-b p-5">
-                <h2 className="text-sm font-semibold text-foreground">최근 실행 기록</h2>
+                <div className="fin-bar"><h2>최근 실행 기록</h2>
+                <label><input type="checkbox" checked={failOnly} onChange={e=>setFailOnly(e.target.checked)}/> 실패만 보기</label>
               </div>
-              {(data?.runs ?? []).length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">아직 실행된 자동화가 없습니다.</p>
+              </div>
+              {logRows.length === 0 ? (
+                <p className="py-10 text-center text-sm text-muted-foreground">{failOnly ? "최근 기록에 실패한 건이 없습니다." : "아직 실행된 자동화가 없습니다."}</p>
               ) : (
                 <div className="divide-y">
-                  {(data?.runs ?? []).map((r) => (
-                    <div key={r.id} className="flex items-start gap-2.5 px-5 py-2.5 text-xs">
+                  {logRows.map((r) => (
+                    <div key={r.id} className="fin-log flex items-start gap-2.5 py-2.5 text-xs">
+                      <span className="sr-only">{r.status==="ok"?"성공":r.status==="fail"?"실패":"실행 중"}</span>
                       {r.status === "ok" ? (
                         <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       ) : r.status === "fail" ? (
