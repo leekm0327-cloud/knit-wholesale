@@ -1,3 +1,4 @@
+import { staffFeedback } from "@/lib/staff-feedback";
 import {useEffect,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {apiRequest} from '@/lib/queryClient';
@@ -58,18 +59,18 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
     }catch(e){
       const msg=e instanceof Error?e.message:'주문 결과를 확인하지 못했습니다.';
       if(/^(400|409):/.test(msg)){
-        clearPending();const detail=msg.replace(/^\d+:\s*/,'');
-        try{setError(JSON.parse(detail).message||detail);}catch{setError(detail);}
+        clearPending();
+        setError(staffFeedback(e));
         void q.refetch();
       }else{
         setAwaitingRetry(!!pending.current);
-        setError('주문 결과를 확인하지 못했습니다. 같은 주문 다시 확인을 눌러 주세요.');
+        setError('접수 여부를 확인하지 못했습니다. 새 주문을 넣기 전에 ‘같은 요청 결과 확인’을 눌러 주세요.');
       }
     }finally{lock.current=false;setBusy(false);}
   }
   return <section className="s-card staff-order-sheet"><h2 className="staff-section-title">매장 원두 주문</h2>
     <p className="s-label mt-2">매장 내부 계정으로 접수합니다. 관리자가 확인한 뒤 일반 도매 주문과 같은 출고 절차를 진행합니다.</p>
-    {q.isError?<StaffQueryError retry={q.refetch}/>:q.isLoading?<p>불러오는 중…</p>:(!q.data?.configured&&!awaitingRetry)?<p role="status">관리자가 배송지와 연락처가 있는 매장 내부 계정 한 곳을 설정하면 주문할 수 있습니다.</p>:<form onSubmit={e=>{e.preventDefault();void send();}}>
+    {q.isError?<StaffQueryError subject="매장 원두 주문" error={q.error} loading={q.isFetching} retry={q.refetch}/>:q.isLoading?<p>불러오는 중…</p>:(!q.data?.configured&&!awaitingRetry)?<p role="status">관리자가 배송지와 연락처가 있는 매장 내부 계정 한 곳을 설정하면 주문할 수 있습니다.</p>:<form onSubmit={e=>{e.preventDefault();void send();}}>
       <p className="s-label mt-3">품목별 포장 단위 기준 · 합계 최소 5개</p>
       {available.length===0&&<p>현재 주문 가능한 원두가 없습니다.</p>}
       {available.map(p=><div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center py-2 border-b border-[var(--s-hair)]">
@@ -83,7 +84,7 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
       <div className="flex flex-wrap items-center justify-between gap-2 my-3 staff-order-totals" aria-live="polite"><span>합계 <strong className="staff-total-number">{Number.isFinite(qty)?qty:0}개</strong></span><small className={qty > 0 && (qty < 5 || !valid) ? "knit-attention" : undefined}>
         {qty >= 5 && valid ? "주문 가능" : qty > 0 && qty < 5 && valid ? (5 - qty) + "개 더 필요" : "합계 5개와 품목별 최소 수량을 확인해 주세요."}
       </small></div>
-      {error&&<p role="alert" className="text-sm my-2">{error}</p>}
+      {error&&<p role="alert" className="work-order-error">{error}</p>}
       {notice&&<p role="status" className="text-sm my-2">{notice}</p>}
       {review ? <section aria-labelledby="staff-bean-review" className="mb-3 rounded-xl border p-3">
         <h3 ref={reviewHeading} className="font-semibold" id="staff-bean-review" tabIndex={-1}>관리자에게 보낼 요청</h3>

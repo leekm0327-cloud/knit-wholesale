@@ -1,10 +1,11 @@
+import { staffFeedback } from "@/lib/staff-feedback";
 import StaffQueryError from "@/components/StaffQueryError";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StaffLayout, useStaff } from "@/components/StaffLayout";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { errMsg } from "@/lib/format";
+
 import {
   ESPRESSO_BEAN_PRESETS,
   ESPRESSO_RATINGS,
@@ -83,7 +84,7 @@ export default function StaffEspresso() {
   const [beanEtc, setBeanEtc] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const { data: logs, isLoading, isError, refetch } = useQuery<EspressoLog[]>({ queryKey: ["/api/staff/espresso-logs"] });
+  const { data: logs, isLoading, isError, error, isFetching, refetch } = useQuery<EspressoLog[]>({ queryKey: ["/api/staff/espresso-logs"] });
   // 요즘 세팅 — 공개 통계 API(전체 기간 · 긍정 평가 기준)를 그대로 쓴다. 서버가 30초 캐시한다.
   const { data: stats } = useQuery<EspressoStats>({ queryKey: ["/api/espresso-log-stats"] });
 
@@ -166,7 +167,7 @@ export default function StaffEspresso() {
       queryClient.invalidateQueries({ queryKey: ["/api/espresso-brew-guide"] });
       queryClient.invalidateQueries({ queryKey: ["/api/espresso-log-stats"] });
     } catch (err) {
-      toast({ variant: "destructive", title: "저장 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "추출 기록 저장을 확인하지 못했습니다.", description: staffFeedback(err) });
     } finally {
       setBusy(false);
     }
@@ -180,12 +181,12 @@ export default function StaffEspresso() {
       queryClient.invalidateQueries({ queryKey: ["/api/espresso-brew-guide"] });
       queryClient.invalidateQueries({ queryKey: ["/api/espresso-log-stats"] });
     } catch (err) {
-      toast({ variant: "destructive", title: "삭제 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "추출 기록 삭제를 확인하지 못했습니다.", description: staffFeedback(err) });
     }
   }
 
   return (
-    <StaffLayout title="추출 기록" subtitle="에스프레소">
+    <StaffLayout title="추출 기록" subtitle="에스프레소"><div className="staff-work work-espresso">
       {!open ? (
         <button className="s-pill wide" onClick={() => setOpen(true)} data-testid="button-open-espresso-form">
           <Plus className="h-4 w-4" strokeWidth={1.8} />
@@ -208,7 +209,7 @@ export default function StaffEspresso() {
               type="date"
               value={d.logDate}
               onChange={(e) => set({ logDate: e.target.value })}
-              data-testid="input-log-date"
+              aria-label="날짜" data-testid="input-log-date"
             />
 
             <div className="mt-3">
@@ -217,6 +218,7 @@ export default function StaffEspresso() {
                 {ESPRESSO_BEAN_PRESETS.map((b) => (
                   <button
                     key={b}
+                    aria-pressed={!beanEtc && d.beanName === b}
                     className={`s-chip ${!beanEtc && d.beanName === b ? "on" : ""}`}
                     onClick={() => {
                       setBeanEtc(false);
@@ -228,6 +230,7 @@ export default function StaffEspresso() {
                   </button>
                 ))}
                 <button
+                  aria-pressed={beanEtc}
                   className={`s-chip ${beanEtc ? "on" : ""}`}
                   onClick={() => {
                     setBeanEtc(true);
@@ -243,7 +246,7 @@ export default function StaffEspresso() {
                   value={d.beanName}
                   onChange={(e) => set({ beanName: e.target.value })}
                   placeholder="원두 이름을 적어주세요"
-                  data-testid="input-bean-name"
+                  aria-label="기타 원두 이름" data-testid="input-bean-name"
                 />
               )}
             </div>
@@ -256,7 +259,7 @@ export default function StaffEspresso() {
                 onChange={(e) => set({ roastDays: e.target.value })}
                 inputMode="decimal"
                 placeholder="9"
-                data-testid="input-roast-days"
+                aria-label="로스팅 경과일" data-testid="input-roast-days"
               />
             </div>
           </div>
@@ -270,7 +273,7 @@ export default function StaffEspresso() {
             <p className="mb-3 text-[12px]" style={{ color: "var(--s-muted)" }}>
               {!d.beanName ? "원두를 먼저 선택해 주세요." : isError ? "기록을 불러오지 못했습니다." : isLoading ? "직전 기록을 찾는 중…" : previous ? `${shortDate(previous.logDate)} 기록 · 불러온 뒤 오늘 세팅에 맞게 수정하세요.` : "이 원두의 이전 기록이 없습니다."}
             </p>
-            <div className="grid grid-cols-3 gap-x-2.5 gap-y-3">
+            <div className="work-recipe grid grid-cols-3 gap-x-2.5 gap-y-3">
               <Field label="도징 (g)" value={d.doseG} onChange={(v) => set({ doseG: v })} placeholder="19.5" test="input-dose" />
               <Field label="추출량 (g)" value={d.yieldG} onChange={(v) => set({ yieldG: v })} placeholder="34" test="input-yield" />
               <Field label="시간 (초)" value={d.timeSec} onChange={(v) => set({ timeSec: v })} placeholder="27" test="input-time" />
@@ -282,7 +285,7 @@ export default function StaffEspresso() {
                 value={d.grindSetting}
                 onChange={(e) => set({ grindSetting: e.target.value })}
                 placeholder="예: 2.4 / 한 칸 곱게"
-                data-testid="input-grind"
+                aria-label="분쇄도" data-testid="input-grind"
               />
             </div>
           </div>
@@ -389,14 +392,14 @@ export default function StaffEspresso() {
 
       <div className="s-sect flex items-baseline justify-between">
         <span>이번 달 기록</span>
-        {(logs?.length ?? 0) > 0 && (
+        {!isError && (logs?.length ?? 0) > 0 && (
           <span className="text-[11px] font-normal" style={{ color: "var(--s-muted)" }}>
             {logs!.length}건
           </span>
         )}
       </div>
 
-      {isError ? <StaffQueryError retry={refetch} /> : isLoading ? (
+      {isError ? <StaffQueryError subject="추출 기록" error={error} loading={isFetching} retry={refetch} /> : isLoading ? (
         <div className="space-y-2.5">
           {Array.from({ length: 3 }).map((_, i) => (
             <div
@@ -425,8 +428,8 @@ export default function StaffEspresso() {
                     <span className="truncate text-[14px] font-semibold">{l.beanName}</span>
                     {l.rating > 0 && (
                       <span
-                        className="rounded-full px-2 py-[3px] text-[10px] font-medium"
-                        style={{ background: tone.bg, color: tone.fg }}
+                        className="work-rating"
+                        style={{ color: tone.fg }}
                       >
                         {espressoRatingLabel(l.rating)}
                       </span>
@@ -445,22 +448,15 @@ export default function StaffEspresso() {
                 )}
               </div>
 
-              <div className="mt-2.5 flex items-baseline gap-1.5">
-                <span className="text-[17px] font-semibold tracking-tight">{l.doseG || 0}</span>
-                <span className="text-[11px]" style={{ color: "var(--s-muted)" }}>
-                  g
-                </span>
-                <span className="mx-0.5 text-[12px]" style={{ color: "var(--s-faint)" }}>
-                  →
-                </span>
-                <span className="text-[17px] font-semibold tracking-tight">{l.yieldG || 0}</span>
-                <span className="text-[11px]" style={{ color: "var(--s-muted)" }}>
-                  g
-                </span>
-                <span className="ml-auto text-[12px]" style={{ color: "var(--s-muted)" }}>
-                  {l.timeSec || 0}초{l.grindSetting ? ` · 분쇄 ${l.grindSetting}` : ""}{l.waterTemp ? ` · ${l.waterTemp}℃` : ""}
-                </span>
-              </div>
+              <dl className="work-brew">
+                <div><dt>도징</dt><dd>{l.doseG ? `${l.doseG} g` : "—"}</dd></div>
+                <div><dt>추출량</dt><dd>{l.yieldG ? `${l.yieldG} g` : "—"}</dd></div>
+                <div><dt>시간</dt><dd>{l.timeSec ? `${l.timeSec}초` : "—"}</dd></div>
+              </dl>
+              {(l.grindSetting || l.waterTemp > 0) && (
+                <p className="work-meta">{[l.grindSetting && `분쇄 ${l.grindSetting}`,
+                  l.waterTemp > 0 && `추출 온도 ${l.waterTemp}℃`].filter(Boolean).join(" · ")}</p>
+              )}
 
               {(l.roomTemp > 0 || l.roomHumidity > 0 || l.grinderTemp > 0) && (
                 <div className="mt-1 text-[11.5px]" style={{ color: "var(--s-muted)" }}>
@@ -501,7 +497,7 @@ export default function StaffEspresso() {
         <br />
         평가하지 않은 항목은 빈 값으로 저장되고 평균에 포함되지 않아요.
       </p>
-    </StaffLayout>
+    </div></StaffLayout>
   );
 }
 
@@ -530,7 +526,7 @@ function Field({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         inputMode="decimal"
-        data-testid={test}
+        aria-label={label} data-testid={test}
       />
     </div>
   );

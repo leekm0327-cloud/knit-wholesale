@@ -1,10 +1,11 @@
+import { staffFeedback } from "@/lib/staff-feedback";
 import StaffQueryError from "@/components/StaffQueryError";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StaffLayout } from "@/components/StaffLayout";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { errMsg } from "@/lib/format";
+
 import type { HandoverDay, HandoverRow } from "@shared/schema";
 import { Loader2, Check, Trash2, AlertCircle, Pencil, X } from "lucide-react";
 
@@ -40,7 +41,7 @@ export default function StaffHandover() {
   const [writing, setWriting] = useState(false);
 
   const key = `/api/staff/handover?date=${date}`;
-  const { data, isLoading, isError, refetch } = useQuery<HandoverDay>({ queryKey: [key] });
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery<HandoverDay>({ queryKey: [key] });
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: [key] });
@@ -60,7 +61,7 @@ export default function StaffHandover() {
       setWriting(false);
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "등록 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "인수인계 등록을 확인하지 못했습니다.", description: staffFeedback(err) });
     } finally {
       setBusy(false);
     }
@@ -71,7 +72,7 @@ export default function StaffHandover() {
       await apiRequest("POST", `/api/staff/handover/${r.id}/read`);
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "읽음 처리를 확인하지 못했습니다.", description: staffFeedback(err) });
     }
   }
 
@@ -81,7 +82,7 @@ export default function StaffHandover() {
       await apiRequest("DELETE", `/api/staff/handover/${r.id}`);
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "삭제 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "인수인계 삭제를 확인하지 못했습니다.", description: staffFeedback(err) });
     }
   }
 
@@ -95,7 +96,7 @@ export default function StaffHandover() {
       setEditId(null);
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "수정 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "인수인계 수정을 확인하지 못했습니다.", description: staffFeedback(err) });
     }
   }
 
@@ -103,7 +104,7 @@ export default function StaffHandover() {
   const rows = data?.rows ?? [];
 
   return (
-    <StaffLayout title="인수인계" subtitle="교대">
+    <StaffLayout title="인수인계" subtitle="교대"><div className="staff-work work-handover">
       {/* 날짜 */}
       <div className="s-card flex items-center justify-between" style={{ padding: "9px 10px" }}>
         <button
@@ -117,7 +118,7 @@ export default function StaffHandover() {
         <button className="text-center" onClick={() => setDate(today())} disabled={isToday}>
           <div className="text-[14.5px] font-semibold tracking-tight">{fmtDay(date)}</div>
           <div className="s-k" style={{ marginTop: 1 }}>
-            {isToday ? `오늘 · ${rows.length}건` : "오늘로"}
+            {!isToday ? "오늘로" : isLoading || isError ? "오늘" : `오늘 · ${rows.length}건`}
           </div>
         </button>
         <button
@@ -145,7 +146,7 @@ export default function StaffHandover() {
         )}
       </div>
 
-      {isError ? <StaffQueryError retry={refetch} /> : isLoading ? (
+      {isError ? <StaffQueryError subject="인수인계" error={error} loading={isFetching} retry={refetch} /> : isLoading ? (
         <div className="space-y-2.5">
           {Array.from({ length: 2 }).map((_, i) => (
             <div
@@ -163,11 +164,11 @@ export default function StaffHandover() {
         rows.map((r) => {
           const editing = editId === r.id;
           return (
-            <div key={r.id} className="s-card" data-testid={`row-handover-${r.id}`}>
+            <div key={r.id} className="s-card work-note" data-important={r.important === 1} data-testid={`row-handover-${r.id}`}>
               <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-1.5">
+                <div className="flex flex-wrap min-w-0 items-center gap-1.5">
                   {r.important === 1 && (
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--knit-alert, #b04626)" }} strokeWidth={1.8} />
+                    <b className="work-urgent"><AlertCircle size={15} aria-hidden="true" />중요</b>
                   )}
                   <span className="truncate text-[13.5px] font-semibold">{r.staffName}</span>
                   <span className="s-k shrink-0">{hhmm(r.createdAt)}</span>
@@ -213,7 +214,7 @@ export default function StaffHandover() {
               )}
 
               {/* 확인 */}
-              <div className="mt-3 flex items-center justify-between gap-2 pt-2.5" style={{ borderTop: "1px solid var(--s-hair)" }}>
+              <div className="work-read mt-3 flex items-center justify-between gap-2 pt-2.5" style={{ borderTop: "1px solid var(--s-hair)" }}>
                 <div className="min-w-0 text-[11px]" style={{ color: "var(--s-muted)" }}>
                   {(r.pending?.length ?? 0) > 0 ? (
                     <span className="truncate">미확인 <b style={{ color: "var(--s-ink)", fontWeight: 600 }}>{r.pending!.map((x) => x.staffName).join(", ")}</b></span>
@@ -259,7 +260,7 @@ export default function StaffHandover() {
           onChange={(e) => setBody(e.target.value)}
           rows={3}
           placeholder="다음 근무자가 알아야 할 것을 적어주세요."
-          data-testid="input-handover-body"
+          aria-label="인수인계 내용" data-testid="input-handover-body"
         />
         <div className="s-li" style={{ paddingBottom: 0 }}>
           <span className="text-[13px]" style={{ color: "var(--s-muted)" }}>
@@ -267,15 +268,13 @@ export default function StaffHandover() {
           </span>
           <button
             onClick={() => setImportant((v) => !v)}
-            className="relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors"
-            style={{ background: important ? "var(--s-ink)" : "#ddd" }}
+            className="s-pill line work-important"
             data-testid="toggle-handover-important"
             aria-label="중요 표시"
+            aria-pressed={important}
           >
-            <span
-              className="absolute top-[3px] h-5 w-5 rounded-full bg-white transition-all"
-              style={{ left: important ? 21 : 3 }}
-            />
+            {important && <Check size={16} aria-hidden="true" />}
+            {important ? "중요 표시됨" : "중요 표시"}
           </button>
         </div>
         <div className="mt-3 flex gap-2">
@@ -294,6 +293,6 @@ export default function StaffHandover() {
         <br />
         내가 쓴 글은 수정하거나 지울 수 있습니다.
       </p>
-    </StaffLayout>
+    </div></StaffLayout>
   );
 }

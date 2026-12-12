@@ -1,10 +1,11 @@
+import { staffFeedback } from "@/lib/staff-feedback";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StaffLayout, useStaff } from "@/components/StaffLayout";
 import StaffQueryError from "@/components/StaffQueryError";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { errMsg } from "@/lib/format";
+
 import type { PrepTask, PrepTaskPreset } from "@shared/schema";
 import { Loader2, ChefHat, Trash2, Check, Plus, X } from "lucide-react";
 
@@ -57,7 +58,7 @@ export default function StaffDessert() {
   const draftKey = `knit.dessertDraft:${me?.id}:${date}:${kind}`;
 
   const key = `/api/staff/dessert-logs/day?date=${date}`;
-  const { data, isLoading, isError, refetch } = useQuery<DayRes>({ queryKey: [key], staleTime: 0, refetchOnWindowFocus: true });
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery<DayRes>({ queryKey: [key], staleTime: 0, refetchOnWindowFocus: true });
 
   // 날짜나 모드가 바뀌면 서버 값으로 입력칸을 다시 채운다
   useEffect(() => {
@@ -109,7 +110,7 @@ export default function StaffDessert() {
       toast({ title: kind === "produce" ? "생산량이 저장되었습니다." : "폐기량이 저장되었습니다." });
       queryClient.invalidateQueries({ queryKey: [key] });
     } catch (err) {
-      toast({ variant: "destructive", title: "저장 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "수량 저장을 확인하지 못했습니다.", description: staffFeedback(err) });
     } finally {
       setBusy(false);
     }
@@ -130,7 +131,7 @@ export default function StaffDessert() {
       setAddingItem(false);
       toast({ title: "디저트를 추가했습니다.", description: "생산·폐기 목록에서 함께 사용할 수 있어요." });
     } catch (err) {
-      toast({ variant: "destructive", title: "디저트 추가 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "디저트 추가를 확인하지 못했습니다.", description: staffFeedback(err) });
     } finally {
       setItemBusy(false);
     }
@@ -142,14 +143,14 @@ export default function StaffDessert() {
   const isToday = date === today();
 
   return (
-    <StaffLayout title="생산일지" subtitle="디저트">
+    <StaffLayout title="생산일지" subtitle="디저트"><div className="staff-work work-dessert">
       {/* 생산 / 폐기 */}
-      <div className="s-seg">
-        <button disabled={busy} className={isProduce ? "on" : ""} onClick={() => setKind("produce")} data-testid="mode-생산">
+      <div className="s-seg" role="group" aria-label="기록 종류">
+        <button disabled={busy} className={isProduce ? "on" : ""} onClick={() => setKind("produce")} aria-pressed={isProduce} data-testid="mode-생산">
           <ChefHat className="h-4 w-4" strokeWidth={1.6} />
           생산
         </button>
-        <button disabled={busy} className={!isProduce ? "on" : ""} onClick={() => setKind("discard")} data-testid="mode-폐기">
+        <button disabled={busy} className={!isProduce ? "on" : ""} onClick={() => setKind("discard")} aria-pressed={!isProduce} data-testid="mode-폐기">
           <Trash2 className="h-4 w-4" strokeWidth={1.6} />
           폐기
         </button>
@@ -232,7 +233,7 @@ export default function StaffDessert() {
         </form>
       )}
 
-      {isError ? <StaffQueryError retry={refetch} /> : isLoading ? (
+      {isError ? <StaffQueryError subject="생산·폐기 기록" error={error} loading={isFetching} retry={refetch} /> : isLoading ? (
         <div className="mt-2.5 space-y-2.5">
           {Array.from({ length: 4 }).map((_, i) => (
             <div
@@ -254,7 +255,7 @@ export default function StaffDessert() {
         <>
           <div className="s-sect">{isProduce ? "생산 누적 수량" : "폐기 누적 수량"}</div>
           {dirty && <p className="mb-2 text-[12px]" role="status" style={{ color: "var(--s-accent)" }}>작성 중인 내용이 있습니다. 저장 버튼을 눌러야 근무자들과 공유됩니다.</p>}
-          <div className="s-card" style={{ padding: "4px 16px" }}>
+          <div className="s-card work-quantities">
             {rows.map((r) => {
               const other = isProduce
                 ? r.discardQty > 0
@@ -264,7 +265,7 @@ export default function StaffDessert() {
                   ? `생산 ${r.qty}${r.producedByName ? ` · ${r.producedByName}` : ""}`
                   : "";
               return (
-                <div key={r.itemId} className="s-li" data-testid={`row-dessert-${r.itemId}`}>
+                <div key={r.itemId} className="s-li" data-filled={Number(draft[r.itemId]) > 0} data-testid={`row-dessert-${r.itemId}`}>
                   <div className="min-w-0">
                     <div className="truncate text-[13.5px]">{r.name}</div>
                     <div className="s-k" style={{ fontSize: 10.5 }}>
@@ -287,9 +288,9 @@ export default function StaffDessert() {
             })}
           </div>
 
-          <div className="s-card mt-2.5 flex items-center justify-between">
+          <div className="s-card work-total mt-2.5 flex items-center justify-between" aria-live="polite">
             <span className="text-[13px]" style={{ color: "var(--s-muted)" }}>
-              합계
+              {isProduce ? "생산 합계" : "폐기 합계"}
             </span>
             <span className="text-[19px] font-semibold tracking-tight">{total}</span>
           </div>
@@ -307,7 +308,7 @@ export default function StaffDessert() {
           </p>
         </>
       )}
-    </StaffLayout>
+    </div></StaffLayout>
   );
 }
 
@@ -324,10 +325,10 @@ function PrepTasks({ date }: { date: string }) {
   const [busy, setBusy] = useState(false);
 
   const key = `/api/staff/prep-tasks?date=${date}`;
-  const { data } = useQuery<{ date: string; rows: PrepTask[] }>({ queryKey: [key] });
-  const { data: presetData } = useQuery<PrepTaskPreset[]>({ queryKey: ["/api/staff/prep-presets"] });
-  const presets = presetData ?? [];
-  const rows = data?.rows ?? [];
+  const tasks = useQuery<{ date: string; rows: PrepTask[] }>({ queryKey: [key] });
+  const options = useQuery<PrepTaskPreset[]>({ queryKey: ["/api/staff/prep-presets"] });
+  const presets = options.data ?? [];
+  const rows = tasks.data?.rows ?? [];
   const left = rows.filter((r) => r.done !== 1).length;
 
   const invalidate = () => {
@@ -352,7 +353,7 @@ function PrepTasks({ date }: { date: string }) {
       setAdding(false);
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "추가 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "준비 작업 추가를 확인하지 못했습니다.", description: staffFeedback(err) });
     } finally {
       setBusy(false);
     }
@@ -370,7 +371,7 @@ function PrepTasks({ date }: { date: string }) {
       });
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "추가 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "준비 작업 추가를 확인하지 못했습니다.", description: staffFeedback(err) });
     } finally {
       setBusy(false);
     }
@@ -381,7 +382,7 @@ function PrepTasks({ date }: { date: string }) {
       await apiRequest("POST", `/api/staff/prep-tasks/${t.id}/toggle`);
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "완료 상태 변경을 확인하지 못했습니다.", description: staffFeedback(err) });
     }
   }
 
@@ -391,7 +392,7 @@ function PrepTasks({ date }: { date: string }) {
       await apiRequest("DELETE", `/api/staff/prep-tasks/${t.id}`);
       invalidate();
     } catch (err) {
-      toast({ variant: "destructive", title: "삭제 실패", description: errMsg(err) });
+      toast({ variant: "destructive", title: "준비 작업 삭제를 확인하지 못했습니다.", description: staffFeedback(err) });
     }
   }
 
@@ -400,12 +401,14 @@ function PrepTasks({ date }: { date: string }) {
       <div className="s-sect flex items-baseline justify-between">
         <span>준비 작업</span>
         <span className="text-[11px] font-normal" style={{ color: "var(--s-muted)" }}>
-          {rows.length === 0 ? "없음" : left === 0 ? "모두 완료" : `${left}개 남음`}
+          {tasks.isLoading || tasks.isError ? null : rows.length === 0 ? "없음" : left === 0 ? "모두 완료" : `${left}개 남음`}
         </span>
       </div>
 
       <div className="s-card" style={{ padding: rows.length ? "4px 16px 12px" : "14px 16px" }}>
-        {rows.length === 0 ? (
+        {tasks.isError ? (
+          <StaffQueryError subject="준비 작업" retry={tasks.refetch} error={tasks.error} loading={tasks.isFetching} />
+        ) : tasks.isLoading ? <p role="status">준비 작업을 불러오는 중…</p> : rows.length === 0 ? (
           <p className="text-[12.5px]" style={{ color: "var(--s-muted)" }}>
             이 날 해야 하는 준비 작업이 없습니다.
           </p>
@@ -416,6 +419,7 @@ function PrepTasks({ date }: { date: string }) {
               <div key={t.id} className="s-li" data-testid={`row-prep-${t.id}`}>
                 <button
                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                  aria-pressed={done}
                   onClick={() => toggle(t)}
                   data-testid={`toggle-prep-${t.id}`}
                 >
@@ -454,6 +458,9 @@ function PrepTasks({ date }: { date: string }) {
         {adding ? (
           <div className="mt-3">
             {/* 저장해 둔 일 고르기 — 목록이 길면 이 안에서만 스크롤된다 */}
+            {options.isError && !manual && (
+              <StaffQueryError subject="자주 하는 일" retry={options.refetch} error={options.error} loading={options.isFetching} />
+            )}
             {presets.length > 0 && !manual && (
               <>
                 <div className="s-label">자주 하는 일에서 고르기</div>

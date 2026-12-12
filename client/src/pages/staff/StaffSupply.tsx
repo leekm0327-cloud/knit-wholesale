@@ -1,3 +1,4 @@
+import { staffFeedback } from "@/lib/staff-feedback";
 import StaffBeanOrders from '@/components/StaffBeanOrders';
 import StaffSupplyPicker from "@/components/StaffSupplyPicker";
 import { appendSupplyText, type SupplySelection } from "@/lib/supply-catalog";
@@ -31,7 +32,7 @@ type Form = {
     note: string;
 };
 const empty = (status: Form['status'] = 'ordered'): Form => ({ orderDate: today(), vendor: '', body: '', amount: '', status, destination: '', expectedDate: '', link: '', note: '' });
-export default function StaffSupply() { const { data: me } = useStaff(); return <StaffLayout title="발주 · 재고" subtitle="매장 운영">{me && <SupplyBoard key={me.id} me={me}/>}</StaffLayout>; }
+export default function StaffSupply() { const { data: me } = useStaff(); return <StaffLayout title="발주 · 재고" subtitle="매장 운영"><div className="staff-work work-supply">{me && <SupplyBoard key={me.id} me={me}/>}</div></StaffLayout>; }
 function SupplyBoard({ me }: {
     me: {
         id: number;
@@ -88,7 +89,7 @@ function SupplyBoard({ me }: {
         toast({ title: '기록을 저장했어요.' });
     }
     catch (e) {
-        toast({ variant: 'destructive', title: '저장하지 못했어요.', description: errMsg(e) });
+        toast({ variant: 'destructive', title: '발주 기록 저장을 확인하지 못했습니다.', description: staffFeedback(e) });
     }
     finally {
         setBusy(false);
@@ -100,7 +101,7 @@ function SupplyBoard({ me }: {
         toast({ title: '자주 사는 품목에 저장했어요.' });
     }
     catch (e) {
-        toast({ variant: 'destructive', title: errMsg(e) });
+        toast({ variant: 'destructive', title: '자주 사는 품목 저장을 확인하지 못했습니다.', description: staffFeedback(e) });
     } }
     const all = q.data || [];
     const active = (r: SupplyRecord) => ['ordered', 'partial', 'refund_pending'].includes(r.status);
@@ -115,20 +116,20 @@ function SupplyBoard({ me }: {
  {tab === 'bean-orders' ? <StaffBeanOrders staffId={me.id} /> : tab === 'stock' ? <StaffBeanStock /> : <>
  {!form ? <div className="grid grid-cols-2 gap-2 mb-3"><button className="s-pill" onClick={() => start(empty())}>결제한 발주 기록</button><button className="s-pill line" onClick={() => start(empty('needed'))}>발주 필요 추가</button></div> : <div className="s-card" data-testid="supply-form"><div className="flex justify-between items-center mb-4"><h2 className="text-base font-semibold">{form.convert ? '발주 완료 기록' : form.id ? '기록 수정' : form.status === 'needed' ? '발주할 것 남기기' : '결제한 발주 기록'}</h2><button className="s-pill line" onClick={close} disabled={busy}>닫기</button></div>
  <fieldset disabled={busy} className="space-y-4">
- {!form.id && <details><summary className="text-sm cursor-pointer min-h-9">자주 사는 품목 불러오기</summary>{t.isError ? <StaffQueryError retry={t.refetch}/> : <div className="flex flex-wrap gap-2 mt-2">{t.data?.map(x => <button key={x.id} className="s-chip" onClick={() => { if ((form.body || form.selection?.length) && !confirm('작성한 품목을 바꿀까요?'))
+ {!form.id && <details><summary className="text-sm cursor-pointer min-h-9">자주 사는 품목 불러오기</summary>{t.isError ? <StaffQueryError subject="자주 사는 품목" error={t.error} loading={t.isFetching} retry={t.refetch}/> : <div className="flex flex-wrap gap-2 mt-2">{t.data?.map(x => <button key={x.id} className="s-chip" onClick={() => { if ((form.body || form.selection?.length) && !confirm('작성한 품목을 바꿀까요?'))
                 return; update({ vendor: x.vendor, body: x.body, selection: [], link: x.link, destination: x.destination, amount: '' }); }}>{x.name}</button>)}{!t.isLoading && !t.data?.length && <p className="text-xs" style={{ color: 'var(--s-muted)' }}>기록의 ‘자주 사는 품목으로 저장’으로 추가할 수 있어요.</p>}</div>}</details>}
  <div><label className="s-label" htmlFor="supply-date">{form.status === 'needed' ? '기록 날짜' : '발주 날짜'}</label><input id="supply-date" className="s-input" type="date" value={form.orderDate} onChange={e => update({ orderDate: e.target.value })}/></div>
- <div><label className="s-label" htmlFor="supply-vendor">구입처</label><input id="supply-vendor" className="s-input" list="supply-vendors" maxLength={40} value={form.vendor} onChange={e => update({ vendor: e.target.value })} placeholder="선택하거나 직접 입력"/><datalist id="supply-vendors">{v.data?.map(x => <option key={x.id} value={x.name}/>)}</datalist>{v.isError && <p className="text-xs mt-1">구입처 목록을 불러오지 못했어요. 직접 입력할 수 있어요.</p>}</div>
+ <div><label className="s-label" htmlFor="supply-vendor">구입처</label><input id="supply-vendor" className="s-input" list="supply-vendors" maxLength={40} value={form.vendor} onChange={e => update({ vendor: e.target.value })} placeholder="선택하거나 직접 입력"/><datalist id="supply-vendors">{v.data?.map(x => <option key={x.id} value={x.name}/>)}</datalist>{v.isError && <div className="mt-1 text-sm" role="status">구입처를 직접 입력하거나 <button type="button" className="work-reload" disabled={v.isFetching} onClick={()=>void v.refetch()}>목록을 다시 불러와 주세요.</button></div>}</div>
  <StaffSupplyPicker value={form.selection || []} onChange={selection => update({ selection })}/>
  <div><label className="s-label" htmlFor="supply-body">{form.selection?.length ? "직접 입력 · 추가 재료 / 규격 (선택)" : "직접 입력 · 품목 / 수량"}</label><textarea id="supply-body" className="s-input" rows={4} maxLength={2000} value={form.body} onChange={e => update({ body: e.target.value })} placeholder={form.selection?.length ? '추가 재료나 규격을 적어주세요. 예: 버터는 500g 제품' : '목록에 없는 재료도 적을 수 있어요.\n예: 생레몬 5개'}/></div>
  {form.status !== 'needed' && <><div><label className="s-label" htmlFor="supply-amount">이번 결제금액 (원 · 모르면 비워두기)</label><input id="supply-amount" className="s-input" inputMode="numeric" value={form.amount} onChange={e => update({ amount: e.target.value.replace(/,/g, '') })} placeholder="예: 43190"/></div>{(!form.id || form.convert) && <div><label className="s-label" htmlFor="supply-receipt">입고 상태</label><select id="supply-receipt" className="s-input" value={form.status} onChange={e => update({ status: e.target.value as Form['status'] })}><option value="ordered">아직 도착하지 않았어요</option><option value="received">이미 받았어요 · 직접 구매</option></select></div>}</>}
  <details open={!!form.destination || !!form.expectedDate || !!form.link || !!form.note}><summary className="text-sm cursor-pointer min-h-9">배송지 · 구매 링크 · 메모 (선택)</summary><div className="space-y-3 mt-2"><div><label className="s-label">배송지</label><input className="s-input" maxLength={100} value={form.destination} onChange={e => update({ destination: e.target.value })} placeholder="예: 매장 / 아뜰리에"/></div><div><label className="s-label">도착 예정일</label><input className="s-input" type="date" value={form.expectedDate} onChange={e => update({ expectedDate: e.target.value })}/></div><div><label className="s-label">구매 링크</label><input className="s-input" type="url" value={form.link} onChange={e => update({ link: e.target.value })} placeholder="https://"/></div><div><label className="s-label">규격 · 전달사항</label><textarea className="s-input" rows={2} maxLength={1000} value={form.note} onChange={e => update({ note: e.target.value })}/></div></div></details>
  <button className="s-pill wide" onClick={save}>{busy ? '저장 중…' : '저장'}</button><p className="text-xs" style={{ color: 'var(--s-muted)' }}>저장 전에는 다른 직원에게 보이지 않아요.</p>
  </fieldset></div>}
- <div className="s-seg mt-4">{[['needed', '발주 필요'], ['ordered', '입고 대기'], ['all', '전체 기록']].map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => setSupplyTab(id)}>{label}{id !== 'all' && !q.isLoading && !q.isError ? ` ${all.filter(r => id === 'needed' ? r.status === 'needed' : active(r)).length}` : ''}</button>)}</div>
+ <div className="s-seg mt-4" role="group" aria-label="발주 상태">{[['needed', '발주 필요'], ['ordered', '입고 대기'], ['all', '전체 기록']].map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => setSupplyTab(id)}>{label}{id !== 'all' && !q.isLoading && !q.isError ? ` ${all.filter(r => id === 'needed' ? r.status === 'needed' : active(r)).length}` : ''}</button>)}</div>
  <div className="s-card mt-3 space-y-2">{tab === 'all' && <div><label className="s-label" htmlFor="supply-month">조회 월</label><input id="supply-month" className="s-input" type="month" value={month} onChange={e => { if (e.target.value)
             setMonth(e.target.value); }}/></div>}<div className="grid grid-cols-2 gap-2"><input className="s-input" aria-label="발주 검색" placeholder="품목 · 작성자 검색" value={search} onChange={e => setSearch(e.target.value)}/><select className="s-input" aria-label="구입처 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">모든 구입처</option>{Array.from(new Set(all.map(r => r.vendor).filter(Boolean))).sort().map(x => <option key={x}>{x}</option>)}</select></div></div>
- {q.isError ? <StaffQueryError retry={q.refetch}/> : q.isLoading ? <p className="s-empty">기록을 불러오는 중…</p> : <>
+ {q.isError ? <StaffQueryError subject="발주 기록" error={q.error} loading={q.isFetching} retry={q.refetch}/> : q.isLoading ? <p className="s-empty">기록을 불러오는 중…</p> : <>
  {tab === 'all' && <div className="px-2 mb-3 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>조회 결과 {shown.length}건 · 입력된 금액 {won(paid.reduce((s, r) => s + r.amount, 0))}원<br />금액 미입력 {paid.filter(r => !r.amount).length}건 · 발주 필요/취소/환불 완료 제외{paid.some(r => r.status === 'refund_pending') ? ' · 환불 대기 금액 포함' : ''}</div>}
  {!shown.length ? <p className="s-empty">{tab === 'needed' ? '발주할 것이 생기면 위에서 추가해 주세요.' : tab === 'ordered' ? '입고를 기다리는 발주가 없어요.' : '조건에 맞는 기록이 없어요.'}</p> : shown.map(r => <Record key={r.id} r={r} me={me.id} onEdit={() => from(r, 'edit')} onConvert={() => from(r, 'convert')} onCopy={() => from(r, 'copy')} onTemplate={() => template(r)} invalidate={invalidate}/>)}</>}
  <p className="mt-4 px-2 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>주문과 결제는 이용하던 구매처에서 진행해 주세요. 이 화면은 발주와 입고 기록을 공유하는 곳이에요.</p>
@@ -157,16 +158,16 @@ function Record({ r, me, onEdit, onConvert, onCopy, onTemplate, invalidate }: {
         toast({ title: '상태를 기록했어요.' });
     }
     catch (e) {
-        toast({ variant: 'destructive', title: errMsg(e) });
+        toast({ variant: 'destructive', title: '발주 상태 변경을 확인하지 못했습니다.', description: staffFeedback(e) });
     }
     finally {
         setBusy(false);
     } }
     const actions: Partial<Record<SupplyState, SupplyState[]>> = { needed: ['cancelled'], ordered: ['received', 'partial', 'cancelled', 'refund_pending'], partial: ['received', 'refund_pending'], received: ['refund_pending'], refund_pending: ['refunded', 'ordered', 'received'], recorded: ['ordered', 'received', 'cancelled', 'refund_pending'] };
-    return <article className="s-card" data-testid={`supply-record-${r.id}`}><div className="flex items-start justify-between gap-2"><div><h3 className="text-sm font-semibold">{r.vendor || '구입처 미입력'}</h3><p className="mt-1 text-xs" style={{ color: 'var(--s-muted)' }}>{r.orderDate.slice(5).replace('-', '.')} · {r.staffName}</p></div><span className="s-chip on text-xs">{supplyLabels[r.status]}</span></div><p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap break-words">{r.body}</p>
+    return <article className="s-card work-record" data-testid={`supply-record-${r.id}`}><div className="flex items-start justify-between gap-2"><div><h3 className="text-sm font-semibold">{r.vendor || '구입처 미입력'}</h3><p className="mt-1 text-xs" style={{ color: 'var(--s-muted)' }}>{r.orderDate.slice(5).replace('-', '.')} · {r.staffName}</p></div><span className="work-state">{supplyLabels[r.status]}</span></div><p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap break-words">{r.body}</p>
  <div className="mt-3 flex justify-between items-center text-xs gap-2"><span style={{ color: 'var(--s-muted)' }}>{r.destination ? `배송지 ${r.destination}` : ''}{r.expectedDate ? ` · 도착 예정 ${r.expectedDate.slice(5)}` : ''}</span>{r.status !== 'needed' && <strong className="text-sm shrink-0">{r.amount ? `${won(r.amount)}원` : '금액 미입력'}</strong>}</div>
  {r.link && /^https?:\/\//i.test(r.link) && <a className="inline-block mt-2 text-xs underline min-h-8" href={r.link} target="_blank" rel="noopener noreferrer">구매처 열기</a>}{r.note && <p className="mt-2 text-xs whitespace-pre-wrap break-words" style={{ color: 'var(--s-muted)' }}>{r.note}</p>}{r.receivedAt && <p className="mt-2 text-xs" style={{ color: 'var(--s-muted)' }}>입고 확인 {r.receivedBy} · {when(r.receivedAt)}</p>}
- <div className="flex flex-wrap gap-2 mt-3">{r.staffId === me && canEditSupply(r) && <button className="s-pill line" onClick={onEdit}>수정</button>}{r.status === 'needed' && <button className="s-pill" onClick={onConvert}>발주했어요</button>}{(actions[r.status] || []).map(s => <button key={s} className="s-pill line" disabled={busy} onClick={() => { setTarget(s); setNote(''); }}>{supplyLabels[s]}</button>)}</div>
+ <div className="work-supply-actions">{r.staffId === me && canEditSupply(r) && <button className="s-pill line" onClick={onEdit}>수정</button>}{r.status === 'needed' && <button className="s-pill" onClick={onConvert}>발주했어요</button>}{(actions[r.status] || []).map(s => <button key={s} data-state={s} className="s-pill line" disabled={busy} onClick={() => { setTarget(s); setNote(''); }}>{supplyLabels[s]}</button>)}</div>
  {target && <fieldset disabled={busy} className="mt-3 border-t pt-3"><p className="text-sm mb-2">‘{supplyLabels[target]}’로 기록할까요?</p><textarea className="s-input" rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder={['partial', 'cancelled', 'refund_pending', 'refunded'].includes(target) ? '누락 품목 · 취소/환불 내용을 남겨주세요 (필수)' : '전달사항 (선택)'}/><div className="flex gap-2 mt-2"><button className="s-pill" onClick={status}>확인</button><button className="s-pill line" onClick={() => setTarget(null)}>닫기</button></div></fieldset>}
- <details className="mt-3"><summary className="text-xs cursor-pointer min-h-9" style={{ color: 'var(--s-muted)' }}>기록 메뉴</summary><div className="flex flex-wrap gap-2"><button className="s-pill line" onClick={onCopy}>같은 품목 발주</button><button className="s-pill line" onClick={onTemplate}>자주 사는 품목으로 저장</button><button className="s-pill line" onClick={() => setHistory(!history)}>변경 내역</button></div>{history && (h.isError ? <StaffQueryError retry={h.refetch}/> : <div className="mt-2 text-xs space-y-2">{h.isLoading ? '불러오는 중…' : h.data?.length ? h.data.map(e => <p key={e.id} className="whitespace-pre-wrap">{supplyLabels[e.status]} · {e.staffName} · {when(e.createdAt)}<br />{e.note}</p>) : '이전 기록에는 상태 변경 내역이 없습니다.'}</div>)}</details></article>;
+ <details className="mt-3"><summary className="text-xs cursor-pointer min-h-9" style={{ color: 'var(--s-muted)' }}>기록 메뉴</summary><div className="flex flex-wrap gap-2"><button className="s-pill line" onClick={onCopy}>같은 품목 발주</button><button className="s-pill line" onClick={onTemplate}>자주 사는 품목으로 저장</button><button className="s-pill line" onClick={() => setHistory(!history)}>변경 내역</button></div>{history && (h.isError ? <StaffQueryError subject="발주 변경 내역" error={h.error} loading={h.isFetching} retry={h.refetch}/> : <div className="mt-2 text-xs space-y-2">{h.isLoading ? '불러오는 중…' : h.data?.length ? h.data.map(e => <p key={e.id} className="whitespace-pre-wrap">{supplyLabels[e.status]} · {e.staffName} · {when(e.createdAt)}<br />{e.note}</p>) : '이전 기록에는 상태 변경 내역이 없습니다.'}</div>)}</details></article>;
 }

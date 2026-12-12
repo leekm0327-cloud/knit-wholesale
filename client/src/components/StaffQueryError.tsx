@@ -1,9 +1,23 @@
-export default function StaffQueryError({ retry }: { retry: () => unknown }) {
+import { staffFeedback } from "@/lib/staff-feedback";
+import "./staff-work.css";
+
+type Props = {
+  retry: () => unknown;
+  subject?: string;
+  error?: unknown;
+  loading?: boolean;
+};
+
+export default function StaffQueryError({ retry, subject = "정보", error, loading = false }: Props) {
   return (
-    <div className="s-card mt-3" role="alert">
-      <p className="text-[14px] font-medium">정보를 불러오지 못했습니다.</p>
-      <p className="mt-1 text-[12px]" style={{ color: "var(--s-muted)" }}>연결 상태를 확인한 뒤 다시 시도해 주세요.</p>
-      <button type="button" className="s-pill line mt-3" onClick={() => retry()}>다시 시도</button>
+    <div className="staff-retry" aria-busy={loading}>
+      <div role="alert">
+        <strong>{subject} 조회에 실패했습니다.</strong>
+        <p>{staffFeedback(error, true)}</p>
+      </div>
+      <button type="button" className="s-pill line" disabled={loading} onClick={() => retry()}>
+        {loading ? "불러오는 중…" : "다시 불러오기"}
+      </button>
     </div>
   );
 }
