@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errMsg } from "@/lib/format";
-import { slotLabel, STAFF_EVENT_KIND_LABEL, type StaffCalendar, type StaffEvent } from "@shared/schema";
+import { STAFF_EVENT_KIND_LABEL, type StaffCalendar, type StaffEvent } from "@shared/schema";
 import { Plus, Trash2, X, Loader2, Check } from "lucide-react";
 
 const WEEK_LABEL = ["월", "화", "수", "목", "금", "토", "일"];
@@ -28,7 +28,7 @@ function fmtDay(iso: string): string {
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${dow}요일`;
 }
 
-export function StaffCalendarCard() {
+export function StaffCalendarCard({ shiftLabel }: { shiftLabel: (position: string) => string }) {
   const { toast } = useToast();
   const { data } = useQuery<StaffCalendar>({ queryKey: ["/api/staff/calendar"] });
   const [picked, setPicked] = useState<string | null>(null);
@@ -101,6 +101,7 @@ export function StaffCalendarCard() {
   const selEvents = eventsOn(sel);
   const selTasks = tasksOn(sel);
   const selShift = shiftOn(sel);
+  const selShiftLabel = selShift ? shiftLabel(selShift.position) : "";
 
   return (
     <>
@@ -127,13 +128,14 @@ export function StaffCalendarCard() {
             const evs = eventsOn(d);
             const tks = tasksOn(d);
             const sh = shiftOn(d);
+            const label = sh ? shiftLabel(sh.position) : "";
             const isToday = d === data.today;
             const isSel = d === sel;
             return (
               <button
                 key={d}
                 onClick={() => setPicked(d)}
-                className="flex flex-col items-center rounded-[9px] px-0.5 pb-1 pt-1"
+                className="flex min-w-0 flex-col items-center rounded-[9px] px-0.5 pb-1 pt-1"
                 style={{
                   background: isSel ? "var(--s-accent-soft)" : sh ? "var(--s-bg)" : "transparent",
                   outline: isSel ? "1.5px solid var(--s-accent)" : "none",
@@ -149,8 +151,8 @@ export function StaffCalendarCard() {
                 </span>
 
                 {/* 근무 */}
-                <span className="mt-[3px] h-[9px] text-[8px] leading-none" style={{ color: "var(--s-muted)" }}>
-                  {sh ? (sh.position ? slotLabel(sh.position) : "근무") : ""}
+                <span className="mt-[3px] w-full truncate text-center text-[9px] leading-tight" title={label || undefined} style={{ color: "var(--s-muted)" }}>
+                  {label}
                 </span>
 
                 {/* 일정 막대 */}
@@ -215,10 +217,10 @@ export function StaffCalendarCard() {
         {selShift && (
           <div className="mt-2 flex items-center gap-1.5">
             <span
-              className="rounded-full px-2 py-[3px] text-[10.5px] font-medium"
+              className="min-w-0 rounded-full px-2 py-[3px] text-[10.5px] font-medium [overflow-wrap:anywhere]"
               style={{ background: "var(--s-ink)", color: "#fff" }}
             >
-              내 근무 {selShift.position ? slotLabel(selShift.position) : ""}
+              {selShiftLabel === "근무" ? "내 근무" : `내 근무 ${selShiftLabel}`}
             </span>
           </div>
         )}

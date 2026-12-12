@@ -85,7 +85,7 @@ export default function StaffSchedule() {
 
   const nameOf = new Map((data?.staff ?? []).map((s) => [s.id, s.name]));
   const SHIFT_SLOTS=visibleShiftTypes(shiftConfig.types,data?.shifts??[]).map(t=>t.id);
-  const PART_GROUPS=visibleShiftTypes(shiftConfig.types,data?.shifts??[]).map(t=>({key:t.id,label:t.label,ko:t.label,slots:[t.id]}));
+  const PART_GROUPS=SHIFT_SLOTS.map(id=>({key:id,label:shiftConfig.label(id),slots:[id]}));
   const cellMap = useMemo(() => {
     const m = new Map<string, Shift>();
     for (const s of data?.shifts ?? []) m.set(`${s.workDate}|${s.position}`, s);
@@ -245,13 +245,13 @@ export default function StaffSchedule() {
                 {groupsToShow.map((g, gi) => (
                   <div key={g.key} style={{ ...GRID, marginTop: gi === 0 ? 2 : 11 }}>
                     <div
-                      className="flex items-center justify-center text-[9.5px] font-semibold leading-none break-keep"
+                      className="flex min-w-0 items-center justify-center text-[9.5px] font-semibold leading-tight"
                       style={{
                         gridRow: `span ${g.slots.length}`,
                         color: "var(--s-muted)",
                       }}
                     >
-                      {g.ko}
+                      <span className="truncate" title={g.label}>{g.label}</span>
                     </div>
                     {g.slots.map((slot) =>
                       week.map((d) => {
@@ -288,7 +288,7 @@ export default function StaffSchedule() {
       )}
 
       {/* 앞으로 2주 일정(단체 주문·행사·준비 작업) — 홈에 있던 것을 여기로 옮겼다. 홈은 오늘 것만 보여준다 */}
-      <StaffCalendarCard />
+      <StaffCalendarCard shiftLabel={shiftConfig.label} />
 
       {/* 범례 — 색은 사람을 가리킨다 */}
       <div className="s-sect" style={{ margin: "18px 4px 8px" }}>

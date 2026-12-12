@@ -86,9 +86,9 @@ export default function StaffHome() {
         className="staff-shift-row flex w-full items-center justify-between text-left"
         data-testid="banner-today-shift"
       >
-        <div className="staff-shift-facts">
+        <div className="staff-shift-facts min-w-0">
           <span className="s-k">{fmtToday(data?.today ?? "")}</span>
-          <span className="staff-shift-title">
+          <span className="staff-shift-title min-w-0 [overflow-wrap:anywhere]">
             {data?.shift ? (data.shift.position ? slotLabel(data.shift.position).toUpperCase() : "근무") : "휴무"}
           </span>
           {data?.shift?.startTime && data.shift.endTime && <span className="staff-shift-hours">{data.shift.startTime}–{data.shift.endTime}</span>}
@@ -221,6 +221,7 @@ export default function StaffHome() {
             today={data.today}
             staffId={data.staff.id}
             myShifts={data.weekShifts}
+            shiftLabel={slotLabel}
             onOpenSchedule={() => navigate("/staff/schedule")}
           />
         </>

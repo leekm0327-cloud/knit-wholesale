@@ -7,8 +7,19 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {defaultShiftTypes,visibleShiftTypes,type ShiftType} from '@shared/shift-types';
 export function useShiftTypes(admin=true,shifts:{position:string}[]=[]){
- const q=useQuery<{types:ShiftType[];version:number}>({queryKey:[admin?'/api/admin/staff/shift-types':'/api/staff/shift-types']});
- const types=q.data?.types??defaultShiftTypes;return {...q,types,visible:visibleShiftTypes(types,shifts),label:(id:string)=>types.find(t=>t.id===id)?.label||id};
+ const q=useQuery<{types:ShiftType[];version:number}>({
+   queryKey:[admin?'/api/admin/staff/shift-types':'/api/staff/shift-types'],
+   ...(!admin && { staleTime: 60_000, refetchOnWindowFocus: true }),
+ });
+ const types = q.data?.types ?? defaultShiftTypes;
+ function label(id: string) {
+   const name = types.find(t => t.id === id)?.label;
+   if (admin) return name || id;
+   // Keep historical names, including disabled shifts. Never use generated keys as staff labels.
+   if (name && name !== id) return name;
+   return !id || /^Shift_/i.test(id) ? "근무" : id;
+ }
+ return {...q,types,visible:visibleShiftTypes(types,shifts),label};
 }
 export default function ShiftTypesEditor(){
  const {user}=useAuth(),q=useShiftTypes(),qc=useQueryClient();
