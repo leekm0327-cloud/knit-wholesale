@@ -153,8 +153,8 @@ export default function AdminOrderDetail() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="admin-order-detail mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+        <div className="no-print order-utilities">
           <button
             onClick={() => returnList ? window.location.assign(returnList) : navigate("/admin")}
             className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
@@ -194,21 +194,21 @@ export default function AdminOrderDetail() {
             <OrderPurchaseCheck orderId={order.id} version={JSON.stringify([order.items,(order as any).ecountDate,order.status])}/>
             {/* 관리 패널 */}
             <Card id="order-management" tabIndex={-1} className="no-print mb-6 scroll-mt-4 p-5">
-              <div className="mb-4 flex items-center justify-between">
+              <div className="order-management-head">
                 <h2 className="text-sm font-semibold text-foreground">주문 관리</h2>
-                <div className="flex items-center gap-2">
+                <div className="order-flags">
                   {(order as any).desiredDate && (
                     <Badge variant="outline" className="border-foreground text-foreground" data-testid="badge-desired-date">
                       희망 {String((order as any).desiredDate).slice(5).replace("-", "/")}
                     </Badge>
                   )}
                   {(order as any).quickRequest === 1 && (
-                    <Badge className="bg-amber-500 text-white hover:bg-amber-600" data-testid="badge-quick-request">
-                      ⚡ 퀵 요청
+                    <Badge className="order-flag-alert" data-testid="badge-quick-request">
+                      퀵 요청
                     </Badge>
                   )}
                   {(order as any).isSample === 1 && (
-                    <Badge className="bg-emerald-600 text-white hover:bg-emerald-600" data-testid="badge-sample">
+                    <Badge variant="outline" data-testid="badge-sample">
                       샘플
                     </Badge>
                   )}
@@ -217,12 +217,12 @@ export default function AdminOrderDetail() {
                   ) : order.status === "done" ? (
                     <Badge variant="secondary">{adminOrderState(order)}</Badge>
                   ) : (
-                    <Badge className="bg-destructive text-destructive-foreground hover:bg-destructive">{adminOrderState(order)}</Badge>
+                    <Badge className="order-flag-alert">{adminOrderState(order)}</Badge>
                   )}
                 </div>
               </div>
 
-              <div className="mb-4 flex flex-wrap gap-2">
+              <div className="order-management-actions">
                 <Button
                   variant={order.status === "pending" ? "default" : "outline"}
                   onClick={() => setConfirmStatus(order)}
@@ -292,12 +292,12 @@ export default function AdminOrderDetail() {
                 </div>
               )}
 
-              <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto]">
+              <div className="order-edit-line mb-4">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">
+                  <Label htmlFor="order-date" className="text-xs">
                     주문 일자 <span className="font-normal text-muted-foreground">(거래명세서에 표시되는 날짜)</span>
                   </Label>
-                  <Input type="date" value={ecountDate} onChange={(e) => setEcountDate(e.target.value)} data-testid="input-ecount-date" />
+                  <Input id="order-date" type="date" value={ecountDate} onChange={(e) => setEcountDate(e.target.value)} data-testid="input-ecount-date" />
                 </div>
                 <div className="flex items-end">
                   <Button variant="outline" onClick={() => patch({ ecountDate }, "주문 일자 저장됨")} disabled={saving} data-testid="button-save-ecount-date">
@@ -329,10 +329,10 @@ export default function AdminOrderDetail() {
               ) : order.dispatch && !order.trackingNo && order.shipping ? (
                 <CustomerShipping shipping={order.shipping}/>
               ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto]">
+                <div className="order-edit-line">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">송장번호</Label>
-                    <Input value={trackingNo} onChange={(e) => setTrackingNo(normalizeOrderTracking(e.target.value))} placeholder="예: 1234-5678-9012" data-testid="input-tracking" />
+                    <Label htmlFor="order-tracking" className="text-xs">송장번호</Label>
+                    <Input id="order-tracking" value={trackingNo} onChange={(e) => setTrackingNo(normalizeOrderTracking(e.target.value))} placeholder="예: 1234-5678-9012" data-testid="input-tracking" />
                   </div>
                   <div className="flex items-end">
                     <Button variant="outline" onClick={() => patch({ trackingNo }, "송장번호 저장됨")} disabled={saving} data-testid="button-save-tracking">
@@ -345,8 +345,8 @@ export default function AdminOrderDetail() {
 
 
               <div className="mt-4 space-y-1.5">
-                <Label className="text-xs">관리자 메모</Label>
-                <Textarea value={adminMemo} onChange={(e) => setAdminMemo(e.target.value)} rows={2} placeholder="내부 메모" data-testid="input-memo" />
+                <Label htmlFor="order-admin-memo" className="text-xs">관리자 메모</Label>
+                <Textarea id="order-admin-memo" value={adminMemo} onChange={(e) => setAdminMemo(e.target.value)} rows={2} placeholder="내부 메모" data-testid="input-memo" />
                 <div className="flex justify-end">
                   <Button variant="outline" size="sm" onClick={() => patch({ adminMemo }, "메모 저장됨")} disabled={saving} data-testid="button-save-memo">
                     {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

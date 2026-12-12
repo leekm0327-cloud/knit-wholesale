@@ -146,3 +146,62 @@
 }
 
 .ship-view-links{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}
+
+/* Only the admin queue. The roastery account and its preview keep their own layout. */
+.ship-management .ship-heading {padding-top:12px;border-bottom-color:var(--knit-ink)}
+.ship-management .ship-heading h1 {margin-bottom:5px;word-break:keep-all}
+.ship-management .ship-heading p {word-break:keep-all}
+.ship-management .ship-view-links {margin:0 0 16px;gap:6px 18px}
+.ship-management .ship-view-links a {display:inline-flex;align-items:center;min-height:40px;text-underline-offset:5px}
+.ship-management>p a {color:var(--knit-muted);font-size:13px}
+.ship-management :is(a,button,summary):hover {color:var(--knit-action);text-decoration:underline;text-underline-offset:4px}
+.ship-management :is(button,input,select) {border-color:#aaa;color:var(--knit-ink);border-radius:0;background:transparent}
+.ship-management .ship-panel {border-width:1px 0;padding:0;margin-top:14px}
+.ship-management .ship-panel>summary {min-height:44px;padding:11px 0;font-weight:560}
+.ship-management .ship-panel[open] {padding-bottom:14px}
+.ship-management .ship-toolbar {gap:10px;margin-top:20px}
+.ship-management .ship-toolbar :is(select,input) {margin-top:4px}
+.ship-management .ship-toolbar label {font-size:14px;color:var(--knit-ink)}
+.ship-management .ship-list {border-top:0}
+.ship-management .ship-day>h2 {
+  margin:20px 0 0;padding:14px 0;border-top:1px solid var(--knit-ink);border-bottom:1px solid var(--knit-rule);
+  font-weight:540;font-size:14px;
+}
+.ship-management .ship-day time {font-weight:610}
+.ship-management .ship-order {padding:18px 0;gap:12px 16px;border-color:var(--knit-rule)}
+.ship-management .ship-order>* {min-width:0}
+.ship-management .ship-store p {white-space:normal}
+.ship-management :is(.ship-day small,.ship-brief-title,.ship-brief small,.ship-store p,.ship-notice-label) {color:var(--knit-muted)}
+.ship-management .ship-brief li {border-color:var(--knit-rule)}
+.ship-management .ship-work .ship-status {padding:0;font-size:13px;font-weight:600}
+body[data-knit-surface=admin] .ship-management .ship-order .ship-status {color:var(--knit-muted)}
+body[data-knit-surface=admin] .ship-management [data-complete] .ship-status {color:var(--knit-action)}
+body[data-knit-surface=admin] .ship-management [data-review] .ship-status {color:var(--knit-alert)}
+.ship-management .ship-review-number {font-size:15px;color:var(--knit-ink)}
+.ship-management .ship-notice-label {padding-left:10px;border-left:2px solid var(--knit-rule)}
+.ship-management .ship-notice-label.ship-ok {border-color:var(--knit-action)}
+.ship-management .ship-notice-label.ship-warning {border-color:var(--knit-alert)}
+.ship-management .ship-inline {grid-template-columns:86px minmax(0,1fr) max-content;gap:6px}
+.ship-management .ship-inline button {white-space:nowrap;padding-inline:10px;color:var(--knit-action);border-color:currentColor;font-weight:600}
+.ship-management .ship-work>.ship-actions {padding-right:0}
+.ship-management .ship-actions .ship-decline {color:var(--knit-alert);border-color:currentColor}
+.ship-management .ship-detail-toggle[aria-expanded=true] {color:var(--knit-action);border-color:currentColor}
+.ship-management .ship-detail-body {padding:12px 0 0;border-width:1px 0 0}
+.ship-management .ship-detail-body .ship-order-grid {margin-top:0}
+@media(min-width:801px) {
+  .ship-management .ship-order {grid-template-columns:minmax(0,.85fr) minmax(0,1fr) minmax(330px,1.5fr) 96px}
+  .ship-management .ship-detail-toggle {width:96px}
+}
+@media(max-width:800px) {
+  .ship-management .ship-order {grid-template-columns:minmax(0,1fr) auto}
+  .ship-management .ship-detail-toggle {width:auto;min-width:80px}
+  .ship-management .ship-inline {grid-template-columns:76px minmax(0,1fr) max-content}
+  .ship-management .ship-inline button {padding:5px 8px;font-size:13px}
+  .ship-management .ship-inline select {padding-left:5px}
+  .ship-management .ship-work .ship-actions {flex-wrap:wrap}
+}
+@media(max-width:355px) {
+  .ship-management .ship-inline {grid-template-columns:92px minmax(0,1fr)}
+  .ship-management .ship-inline button {grid-column:1/-1}
+  .ship-management .ship-view-links {gap:0 12px;font-size:13px}
+}
