@@ -1,3 +1,4 @@
+import { Choices, SectionLinks } from "@/components/StaffTools";
 import "@/components/staff-personal.css";
 import StaffQueryError from "@/components/StaffQueryError";
 import { useState } from "react";
@@ -73,6 +74,7 @@ const GUIDE: { q: string; a: React.ReactNode }[] = [
 export default function StaffLeave() {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [scope, setScope] = useState("all");
   const [guide, setGuide] = useState(false);
   const [start, setStart] = useState(today());
   const [end, setEnd] = useState(today());
@@ -178,6 +180,7 @@ export default function StaffLeave() {
         </div>
       )}
 
+      <SectionLinks links={[["leave-requests", "신청 내역"], ["leave-grants", "부여 내역"]]}/>
       {/* 신청 */}
       {!open ? (
         <button className="s-pill wide mt-2.5" onClick={() => setOpen(true)} data-testid="button-open-leave-form">
@@ -260,15 +263,23 @@ export default function StaffLeave() {
       </div>
 
       {/* 신청 내역 */}
-      <div className="s-sect">신청 내역</div>
+      <div className="s-sect shift-target" id="leave-requests" tabIndex={-1}>신청 내역</div>
+      {data.requests.length > 0 && <Choices label="신청 상태" value={scope} change={setScope} choices={[
+        ["all", "전체", data.requests.length],
+        ["pending", "승인 대기", data.requests.filter(r => r.status === "pending").length],
+        ["approved", "승인", data.requests.filter(r => r.status === "approved").length],
+        ["rejected", "반려", data.requests.filter(r => r.status === "rejected").length],
+      ]}/>}
       {data.requests.length === 0 ? (
         <div className="s-card">
           <div className="s-empty" style={{ padding: "28px 20px" }}>
             신청한 연차가 없습니다.
           </div>
         </div>
+      ) : scope !== "all" && !data.requests.some(r => r.status === scope) ? (
+        <p className="s-empty" role="status">해당 상태의 신청 내역이 없습니다.</p>
       ) : (
-        data.requests.map((r) => {
+        data.requests.filter(r => scope === "all" || r.status === scope).map((r) => {
           const st = r.status as LeaveStatus;
           return (
             <div key={r.id} className="personal-record" data-testid={`row-leave-${r.id}`}>
@@ -291,7 +302,7 @@ export default function StaffLeave() {
       )}
 
       {/* 부여 내역 */}
-      <div className="s-sect">부여 내역</div>
+      <div className="s-sect shift-target" id="leave-grants" tabIndex={-1}>부여 내역</div>
       {bal?.hireDate && <div className="personal-note">입사일 {koDate(bal.hireDate)}</div>}
       {data.grants.length === 0 ? (
         <div className="s-card">

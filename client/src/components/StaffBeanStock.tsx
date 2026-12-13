@@ -1,3 +1,4 @@
+import { Choices, FindRow, matchesSearch } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -8,22 +9,41 @@ import type { BeanStock } from '@shared/supply-workflow';
 import StaffQueryError from './StaffQueryError';
 const key = '/api/staff/bean-stock';
 const stamp = (v: number) => new Date(v).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const isLow = (r: BeanStock) => r.grams !== null && r.minimumGrams !== null && r.grams < r.minimumGrams;
+
 export default function StaffBeanStock() {
     const q = useQuery<BeanStock[]>({ queryKey: [key] });
+    const [term, setTerm] = useState("");
+    const [scope, setScope] = useState("all");
     const [adding, setAdding] = useState(false), [search, setSearch] = useState('');
     if (q.isError)
         return <StaffQueryError subject="원두 재고" error={q.error} loading={q.isFetching} retry={q.refetch}/>;
     if (q.isLoading)
         return <p className="s-empty">원두 목록을 불러오는 중…</p>;
     const rows = q.data || [];
+    const tracked = rows.filter(r => r.tracked);
+    const untracked = rows.filter(r => !r.tracked);
+    const matchesAdd = (r: BeanStock) => matchesSearch(search, [r.name]);
+    const matched = tracked.filter(r => matchesSearch(term, [r.name]));
+    const low = matched.filter(isLow);
+    const missing = matched.filter(r => r.grams === null);
+    const visible = scope === "low" ? low : scope === "missing" ? missing : matched;
     return <><div className="s-card"><div className="flex items-center justify-between"><h2 className="text-base font-semibold">매장 원두 재고</h2><button className="s-pill line" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? '목록 닫기' : '원두 추가'}</button></div><p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>개봉한 원두까지 합친 총량을 kg으로 입력해 주세요.<br />5.5kg = 1kg 5봉 + 개봉 잔량 약 500g</p></div>
- {adding && <div className="s-card"><label className="s-label" htmlFor="bean-search">등록된 원두 찾기</label><input id="bean-search" className="s-input" value={search} onChange={e => setSearch(e.target.value)} placeholder="원두 이름 검색"/>{rows.filter(r => !r.tracked && r.name.toLowerCase().includes(search.toLowerCase())).map(r => <BeanRow key={r.productId} row={r} adding/>)}{!rows.some(r => !r.tracked && r.name.toLowerCase().includes(search.toLowerCase())) &&
+ {adding && <div className="s-card"><label className="s-label" htmlFor="bean-search">등록된 원두 찾기</label><input id="bean-search" className="s-input" value={search} onChange={e => setSearch(e.target.value)} placeholder="원두 이름 검색"/>{untracked.map(r => <BeanRow key={r.productId} row={r} adding hidden={!matchesAdd(r)}/>)}{!untracked.some(matchesAdd) &&
    <p role="status" className="s-empty">{!rows.length ? '등록된 원두 상품이 없습니다.' : search ? '추가할 수 있는 원두가 없습니다. 다른 이름으로 검색해 주세요.' : '모든 원두가 재고 목록에 있습니다.'}</p>}</div>}
  {!rows.some(r => r.tracked) && !adding && <p className="s-empty">원두 추가에서 매장에서 사용하는 원두를 선택해 주세요.</p>}
- {rows.filter(r => r.tracked).map(r => <BeanRow key={r.productId} row={r}/>)}
+ {tracked.length > 0 && <>
+   <Choices label="재고 상태" value={scope} change={setScope} choices={[
+     ["all", "전체", matched.length], ["low", "기준 미만", low.length], ["missing", "미입력", missing.length],
+   ]}/>
+   <FindRow label="재고 원두 검색" value={term} change={setTerm} count={visible.length}/>
+   {!visible.length && <p role="status" className="s-empty">조건에 맞는 원두가 없습니다.</p>}
+ </>}
+ {tracked.map(r => <BeanRow key={r.productId} row={r} hidden={!visible.includes(r)}/>)}
  <p className="px-2 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>입고 확인이나 판매로 자동 증감하지 않아요. 실물을 확인한 현재 총재고를 기록해 주세요.</p></>;
 }
-function BeanRow({ row: r, adding = false }: {
+function BeanRow({ row: r, adding = false, hidden = false }: {
+    hidden?: boolean;
     row: BeanStock;
     adding?: boolean;
 }) {
@@ -37,7 +57,7 @@ function BeanRow({ row: r, adding = false }: {
         createdAt: number;
     }[]>({ queryKey: [`${key}/${r.productId}/history`], enabled: history });
     const [version, setVersion] = useState(r.version);
-    const low = r.grams !== null && r.minimumGrams !== null && r.grams < r.minimumGrams;
+    const low = isLow(r);
     function open() { setQty(r.grams === null ? '' : String(r.grams / 1000)); setMinimum(r.minimumGrams === null ? '' : String(r.minimumGrams / 1000)); setVersion(r.version); setEditing(true); }
     async function save(tracked = true) {
         if (busy)
@@ -74,7 +94,7 @@ function BeanRow({ row: r, adding = false }: {
     finally {
         setBusy(false);
     } }
-    return <div className={adding ? 'border-t py-3 mt-3' : 's-card'} data-low={low} data-testid={`bean-stock-${r.productId}`}><div className="flex justify-between gap-3 items-center"><div className="min-w-0"><h3 className="text-sm font-semibold break-words">{r.name}</h3>{!r.available && <span className="text-xs" style={{ color: 'var(--s-muted)' }}>도매사이트 품절 상품</span>}{!adding && <p className="mt-1 text-xs" style={{ color: 'var(--s-muted)' }}>{r.updatedAt ? `${r.updatedBy} · ${stamp(r.updatedAt)}` : '아직 입력하지 않았어요'}</p>}</div><button className="s-pill line shrink-0 work-stock-amount" aria-expanded={editing} aria-label={`${r.name} ${adding ? "선택" : r.grams === null ? "재고 입력" : String(r.grams / 1000) + " kg 재고 수정"}`} onClick={open} disabled={busy}>{adding ? '선택' : r.grams === null ? '입력' : `${r.grams / 1000} kg`}</button></div>
+    return <div hidden={hidden} className={adding ? 'border-t py-3 mt-3 shift-hidden' : 's-card shift-hidden'} data-low={low} data-testid={`bean-stock-${r.productId}`}><div className="flex justify-between gap-3 items-center"><div className="min-w-0"><h3 className="text-sm font-semibold break-words">{r.name}</h3>{!r.available && <span className="text-xs" style={{ color: 'var(--s-muted)' }}>도매사이트 품절 상품</span>}{!adding && <p className="mt-1 text-xs" style={{ color: 'var(--s-muted)' }}>{r.updatedAt ? `${r.updatedBy} · ${stamp(r.updatedAt)}` : '아직 입력하지 않았어요'}</p>}</div><button className="s-pill line shrink-0 work-stock-amount" aria-expanded={editing} aria-label={`${r.name} ${adding ? "선택" : r.grams === null ? "재고 입력" : String(r.grams / 1000) + " kg 재고 수정"}`} onClick={open} disabled={busy}>{adding ? '선택' : r.grams === null ? '입력' : `${r.grams / 1000} kg`}</button></div>
  {low && <div className="work-low"><span className="text-xs" style={{ color: 'var(--knit-alert, #b04626)' }}>재고 부족 · 기준 {r.minimumGrams! / 1000} kg</span><button className="s-pill line" onClick={request} disabled={busy}>발주 필요에 추가</button></div>}
  {editing && <fieldset disabled={busy} className="mt-4"><div className="work-stock-form"><label className="s-label">현재 총재고 (kg)<input className="s-input" inputMode="decimal" placeholder="예: 5.5" value={qty} onChange={e => setQty(e.target.value)} aria-label={`${r.name} 재고 kg`}/></label><label className="s-label">부족 기준 (kg · 선택)<input className="s-input" inputMode="decimal" value={minimum} onChange={e => setMinimum(e.target.value)} placeholder="기준 없음"/></label></div><p className="mt-2 text-xs" style={{ color: 'var(--s-muted)' }}>빈칸은 미입력, 0은 재고 없음이에요.</p><div className="mt-3 flex gap-2"><button className="s-pill" onClick={() => save()}>{busy ? '저장 중…' : '저장'}</button><button className="s-pill line" onClick={() => { if (confirm('입력한 값을 닫고 최신 재고를 다시 확인할까요?')) {
         setEditing(false);

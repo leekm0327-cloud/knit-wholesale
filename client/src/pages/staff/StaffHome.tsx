@@ -1,3 +1,4 @@
+import { SectionLinks } from "@/components/StaffTools";
 import "@/components/staff-personal.css";
 import {useShiftTypes} from '@/components/ShiftTypesEditor';
 import { StaffWorkStatus } from "@/components/StaffWorkStatus";
@@ -189,28 +190,13 @@ export default function StaffHome() {
           </details>
         )}
 
-        {/* 이번 주 */}
-        {data && (
-          <>
-            <div className="s-sect flex items-baseline justify-between">
-              <span>이번 주</span>
-              <span className="text-[11px] font-normal" style={{ color: "var(--s-muted)" }}>
-                근무 {new Set(data.weekShifts.map((s) => s.workDate)).size}일
-              </span>
-            </div>
-            <StaffWeekTeam
-              from={data.weekFrom}
-              today={data.today}
-              staffId={data.staff.id}
-              myShifts={data.weekShifts}
-              shiftLabel={slotLabel}
-              onOpenSchedule={() => navigate("/staff/schedule")}
-            />
-          </>
-        )}
-
         {/* 오늘 인수인계 · 준비 작업 */}
-        <div className="s-sect">오늘 할 일</div>
+        {data && <SectionLinks links={[
+          ["staff-week", "이번 주"], ["staff-stock-shortcuts", "매장 원두"],
+          ["staff-news", data.unreadAnnouncements ? `공지 ${data.unreadAnnouncements}` : "공지"],
+          ...(data.leaveEnabled ? [["staff-leave", "연차"]] as const : []),
+        ]}/>}
+        <h2 className="s-sect">오늘 할 일</h2>
         <div className="personal-lines">
           <button
             onClick={() => navigate("/staff/handover")}
@@ -240,8 +226,28 @@ export default function StaffHome() {
           </button>
         </div>
 
+        {/* 이번 주 */}
+        {data && (
+          <>
+            <div className="s-sect flex items-baseline justify-between">
+              <span id="staff-week" className="shift-target" tabIndex={-1}>이번 주</span>
+              <span className="text-[11px] font-normal" style={{ color: "var(--s-muted)" }}>
+                근무 {new Set(data.weekShifts.map((s) => s.workDate)).size}일
+              </span>
+            </div>
+            <StaffWeekTeam
+              from={data.weekFrom}
+              today={data.today}
+              staffId={data.staff.id}
+              myShifts={data.weekShifts}
+              shiftLabel={slotLabel}
+              onOpenSchedule={() => navigate("/staff/schedule")}
+            />
+          </>
+        )}
+
         <section aria-labelledby="staff-stock-shortcuts">
-          <h2 className="s-sect" id="staff-stock-shortcuts">매장 원두</h2>
+          <h2 className="s-sect shift-target" id="staff-stock-shortcuts" tabIndex={-1}>매장 원두</h2>
           <div className="staff-stock-shortcuts">
             <button type="button" className="s-card" onClick={() => navigate("/staff/supply/stock")} data-testid="link-bean-stock">
               <Package aria-hidden="true" size={18} />
@@ -256,7 +262,7 @@ export default function StaffHome() {
 
         {/* 공지 */}
         <div className="s-sect flex items-baseline justify-between">
-          <span>공지사항</span>
+          <span id="staff-news" className="shift-target" tabIndex={-1}>공지사항</span>
           {(data?.unreadAnnouncements ?? 0) > 0 && (
             <span className="text-[11px] font-normal" style={{ color: "var(--s-accent)" }}>
               읽지 않음 {data?.unreadAnnouncements}
@@ -283,7 +289,7 @@ export default function StaffHome() {
         {/* 연차 */}
         {data?.leaveEnabled && (
           <>
-            <div className="s-sect">연차</div>
+            <div className="s-sect shift-target" id="staff-leave" tabIndex={-1}>연차</div>
             <button
               onClick={() => navigate("/staff/leave")}
               className="personal-shortcut"

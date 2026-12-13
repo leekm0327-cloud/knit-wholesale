@@ -1,3 +1,4 @@
+import { Choices, FindRow, matchesSearch } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import StaffQueryError from "@/components/StaffQueryError";
 import { useState } from "react";
@@ -100,8 +101,20 @@ export default function StaffHandover() {
     }
   }
 
+  const [scope, setScope] = useState("all");
+  const [term, setTerm] = useState("");
+  function changeDay(next: string) {
+    setTerm("");
+    setScope("all");
+    setDate(next);
+  }
   const isToday = date === today();
   const rows = data?.rows ?? [];
+  const matched = rows.filter(r => matchesSearch(term, [r.staffName, r.body, hhmm(r.createdAt)]));
+  const unread = matched.filter(r => !r.mine && !r.readByMe);
+  const importantRows = matched.filter(r => r.important === 1);
+  const selected = scope === "unread" ? unread : scope === "important" ? importantRows : matched;
+  const visible = editId === null ? selected : rows.filter(r => r.id === editId || selected.includes(r));
 
   return (
     <StaffLayout title="인수인계" subtitle="교대"><div className="staff-work work-handover">
@@ -109,13 +122,13 @@ export default function StaffHandover() {
       <div className="s-card flex items-center justify-between" style={{ padding: "9px 10px" }}>
         <button
           className="s-icon"
-          onClick={() => setDate((v) => addDays(v, -1))}
+          onClick={() => changeDay(addDays(date, -1))}
           aria-label="이전 날"
           data-testid="button-prev-handover-day"
         >
           <span className="text-[15px] leading-none">‹</span>
         </button>
-        <button className="text-center" onClick={() => setDate(today())} disabled={isToday}>
+        <button className="text-center" onClick={() => changeDay(today())} disabled={isToday}>
           <div className="text-[14.5px] font-semibold tracking-tight">{fmtDay(date)}</div>
           <div className="s-k" style={{ marginTop: 1 }}>
             {!isToday ? "오늘로" : isLoading || isError ? "오늘" : `오늘 · ${rows.length}건`}
@@ -123,7 +136,7 @@ export default function StaffHandover() {
         </button>
         <button
           className="s-icon"
-          onClick={() => setDate((v) => addDays(v, 1))}
+          onClick={() => changeDay(addDays(date, 1))}
           aria-label="다음 날"
           data-testid="button-next-handover-day"
         >
@@ -146,6 +159,14 @@ export default function StaffHandover() {
         )}
       </div>
 
+      {!isError && !isLoading && rows.length > 0 && <>
+        <Choices label="인수인계 필터" value={scope} change={setScope} choices={[
+          ["all", "전체", matched.length], ["unread", "미확인", unread.length], ["important", "중요", importantRows.length],
+        ]}/>
+        <FindRow label="작성자·내용 검색" value={term} change={setTerm} count={selected.length}/>
+        {visible.length > selected.length && <p className="shift-hint" role="status">수정 중인 글도 함께 표시합니다.</p>}
+        {!visible.length && <p className="s-empty" role="status">조건에 맞는 인수인계가 없습니다.</p>}
+      </>}
       {isError ? <StaffQueryError subject="인수인계" error={error} loading={isFetching} retry={refetch} /> : isLoading ? (
         <div className="space-y-2.5">
           {Array.from({ length: 2 }).map((_, i) => (
@@ -161,7 +182,7 @@ export default function StaffHandover() {
           <div className="s-empty">남겨진 인수인계가 없습니다.</div>
         </div>
       ) : (
-        rows.map((r) => {
+        visible.map((r) => {
           const editing = editId === r.id;
           return (
             <div key={r.id} className="s-card work-note" data-important={r.important === 1} data-testid={`row-handover-${r.id}`}>

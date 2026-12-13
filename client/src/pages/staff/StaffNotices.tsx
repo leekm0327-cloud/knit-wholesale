@@ -1,3 +1,4 @@
+import { Choices, FindRow, matchesSearch } from "@/components/StaffTools";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StaffLayout } from "@/components/StaffLayout";
@@ -12,7 +13,8 @@ type Row = Announcement & { read: boolean };
 
 export default function StaffNotices() {
   const [openId, setOpenId] = useState<number | null>(null);
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [scope, setScope] = useState("all");
+  const [term, setTerm] = useState("");
   const [readErrors, setReadErrors] = useState<Set<number>>(new Set());
   const { data, isLoading, isError, refetch, isFetching, error } = useQuery<Row[]>({ queryKey: ["/api/staff/announcements"] });
 
@@ -40,9 +42,12 @@ export default function StaffNotices() {
     if (!a.read) void markRead(a);
   }
 
-  const unread = (data ?? []).filter((a) => !a.read).length;
+  const matches = (data ?? []).filter(a => matchesSearch(term, [a.title, a.body, a.authorName, fmtDate(a.createdAt)]));
+  const unread = matches.filter(a => !a.read);
+  const pinned = matches.filter(a => a.pinned === 1);
   // Keep the open notice visible after the server acknowledges the read.
-  const rows = (data ?? []).filter((a) => !unreadOnly || !a.read || a.id === openId);
+  const rows = scope === "unread" ? matches.filter(a => !a.read || a.id === openId) :
+    scope === "pinned" ? pinned : matches;
 
   return (
     <StaffLayout title="공지사항" subtitle="알림">
@@ -52,16 +57,14 @@ export default function StaffNotices() {
         <div role="status" className="s-card text-sm">공지를 불러오는 중…</div>
       ) : (
         <>
-          <div className="s-seg personal-tabs" role="group" aria-label="공지 필터">
-            {[false, true].map((only) => (
-              <button key={String(only)} type="button" aria-pressed={unreadOnly === only}
-                className={unreadOnly === only ? "on" : ""}
-                onClick={() => { if (only !== unreadOnly) { setUnreadOnly(only); setOpenId(null); } }}>
-                {only ? `읽지 않음 ${unread}` : `전체 ${data?.length ?? 0}`}
-              </button>
-            ))}
-          </div>
-          {!rows.length && <p className="s-empty">{unreadOnly ? "읽지 않은 공지가 없습니다." : "등록된 공지가 없습니다."}</p>}
+          <Choices label="공지 필터" value={scope} change={next => {
+            if (scope !== next) { setScope(next); setOpenId(null); }
+          }} choices={[
+            ["all", "전체", matches.length], ["unread", "읽지 않음", unread.length], ["pinned", "고정", pinned.length],
+          ]}/>
+          {!!data?.length && <FindRow label="제목·내용·작성자 검색" value={term} change={setTerm} count={rows.length}/>}
+          {!rows.length && <p className="s-empty" role="status">{term.trim() ? "검색 결과가 없습니다." :
+            scope === "unread" ? "읽지 않은 공지가 없습니다." : scope === "pinned" ? "고정된 공지가 없습니다." : "등록된 공지가 없습니다."}</p>}
           {rows.map((a) => {
             const isOpen = openId === a.id;
             return (

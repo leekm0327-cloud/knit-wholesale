@@ -1,4 +1,4 @@
-import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
+import { matchesSearch } from "@/components/AdminListTools";
 import { useState } from "react";
 import { Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ export default function StorePerformance({ staff = false }: { staff?: boolean })
   const [month, setMonth] = useState(monthNow);
   const [draft, setDraft] = useState<Sharing | null>(null);
   const [busy, setBusy] = useState(false);
+  const [order, setOrder] = useState("default");
   const [term, setTerm] = useState("");
   const { toast } = useToast();
   const client = useQueryClient();
@@ -48,7 +49,14 @@ export default function StorePerformance({ staff = false }: { staff?: boolean })
   const days = data?.weekdays || [];
   const avg = (d: typeof days[number]) => d.days ? ((amount ? d.amount : d.qty) ?? 0) / d.days : 0;
   const max = Math.max(...days.map(avg), 1);
-  const products = data?.products?.filter(p => staff ? [p.product, p.category].join(" ").toLowerCase().includes(term.trim().toLowerCase()) : matchesSearch(term,[p.product,p.category]));
+  const sortBy = order === "qty" && qty ? "qty" : order === "amount" && amount ? "amount" :
+    order === "name" ? "name" : "default";
+  const products = data?.products?.filter(p => matchesSearch(term,[p.product,p.category]));
+  // Sort the filtered copy only, using fields visible to this viewer.
+  if (sortBy === "name") products?.sort((a,b) => a.product.localeCompare(b.product,"ko"));
+  else if (sortBy === "amount" || sortBy === "qty") {
+    products?.sort((a,b) => (b[sortBy] ?? -Infinity) - (a[sortBy] ?? -Infinity));
+  }
   return <FeatureShell staff={staff} title="매장 성과 요약">
     <div className="store-view store-sales">
       <MonthPicker month={month} onChange={setMonth}/>
@@ -85,10 +93,18 @@ export default function StorePerformance({ staff = false }: { staff?: boolean })
           </section>}
           {products && (!staff || data.sharing?.products) && <section>
             <div className="workspace-line"><h2>상품별 판매 <small>{products.length}종</small></h2>
-              <span>{qty ? "판매 수량 순" : amount ? "판매금액 순" : "상품명 순"}</span>
+              {(!!term || sortBy !== "default") &&
+                <button className="workspace-link" onClick={()=>{setTerm("");setOrder("default")}}>조건 초기화</button>}
             </div>
-            <input aria-label="상품별 판매 검색" type="search" placeholder="상품·카테고리 검색" value={term} onChange={e => setTerm(e.target.value)}/>
-            {!staff && <ResetFilters active={!!term} reset={()=>setTerm("")}/>}
+            <div className="ops-search-row">
+              <input aria-label="상품별 판매 검색" type="search" placeholder="상품·카테고리 검색" value={term} onChange={e => setTerm(e.target.value)}/>
+              <select aria-label="상품별 판매 정렬" value={sortBy} onChange={e=>setOrder(e.target.value)}>
+                <option value="default">기본 순서</option>
+                {qty && <option value="qty">판매 수량순</option>}
+                {amount && <option value="amount">판매금액순</option>}
+                <option value="name">상품명순</option>
+              </select>
+            </div>
             {products.length ? <table className="ops-products" aria-label="상품별 판매">
               <thead><tr><th scope="col">상품</th>{qty && <th scope="col">수량</th>}{amount && <th scope="col">판매금액</th>}</tr></thead>
               <tbody>{products.map(p => <tr key={JSON.stringify([p.category, p.product])}>
@@ -96,8 +112,7 @@ export default function StorePerformance({ staff = false }: { staff?: boolean })
                 {qty && <td>{p.qty?.toLocaleString("ko-KR") ?? "—"}</td>}
                 {amount && <td>{p.amount !== undefined ? won(p.amount) : "—"}</td>}
               </tr>)}</tbody>
-            </table> : <p className="ops-empty-row" role="status">해당하는 상품이 없습니다.
-              {staff && term && <button onClick={() => setTerm("")}>검색 초기화</button>}</p>}
+            </table> : <p className="ops-empty-row" role="status">해당하는 상품이 없습니다.</p>}
           </section>}
         </div>
         <p className="f-muted">POS에 등록한 상품 기준입니다. 수량은 판매한 상품의 개수입니다.</p>

@@ -1,3 +1,4 @@
+import { Choices, FindRow, matchesSearch } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import {useEffect,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
@@ -24,6 +25,8 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
   const retryKey='knit.staff.bean-order.'+staffId;
   const [initialPending]=useState(()=>restored(retryKey));
   const q=useQuery<Result>({queryKey:[endpoint]});
+  const [term,setTerm]=useState("");
+  const [scope,setScope]=useState("all");
   const [amounts,setAmounts]=useState<Record<number,string>>(()=>Object.fromEntries((initialPending?.items??[]).map(i=>[i.productId,String(i.qty)])));
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [awaitingRetry,setAwaitingRetry]=useState(!!initialPending);
@@ -37,6 +40,10 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
   const clearPending=()=>{pending.current=null;setAwaitingRetry(false);try{sessionStorage.removeItem(retryKey);}catch{/* unavailable */}};
   const available=q.data?.products??[];
   const items=available.filter(p=>amounts[p.id]&&Number(amounts[p.id])!==0).map(p=>({productId:p.id,qty:Number(amounts[p.id])}));
+  // Only narrow the displayed rows. Validation, review and submission use all quantities.
+  const chosen=new Set(items.map(item=>item.productId));
+  const visible=available.filter(p=>(scope==="all"||chosen.has(p.id))&&matchesSearch(term,[p.name]));
+  const hiddenCount=items.length-visible.filter(p=>chosen.has(p.id)).length;
   const adjust=(productId:number,delta:number)=>setAmounts(old=>{
     const current=Number(old[productId]);
     const next=Math.max(0,Math.min(1000,(Number.isSafeInteger(current)?current:0)+delta));
@@ -73,8 +80,19 @@ export default function StaffBeanOrders({staffId}:{staffId:number}){
     {q.isError?<StaffQueryError subject="매장 원두 주문" error={q.error} loading={q.isFetching} retry={q.refetch}/>:q.isLoading?<p>불러오는 중…</p>:(!q.data?.configured&&!awaitingRetry)?<p role="status">관리자가 배송지와 연락처가 있는 매장 내부 계정 한 곳을 설정하면 주문할 수 있습니다.</p>:<form onSubmit={e=>{e.preventDefault();void send();}}>
       <p className="s-label mt-3">품목별 포장 단위 기준 · 합계 최소 5개</p>
       {available.length===0&&<p>현재 주문 가능한 원두가 없습니다.</p>}
-      {available.map(p=><div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center py-2 border-b border-[var(--s-hair)]">
-        <label htmlFor={`bean-order-qty-${p.id}`}>{p.name}{p.minQty>1&&<small className="block">최소 {p.minQty}개</small>}</label>
+      {available.length>0 && <>
+        <Choices label="주문 품목 보기" value={scope} change={value=>{setScope(value);setTerm("")}}
+          choices={[["all","전체",available.length],["selected","수량 입력",items.length]]}/>
+        <FindRow label="주문 원두 검색" value={term} change={setTerm} count={visible.length}/>
+        {!visible.length && <p role="status" className="shift-hint">{scope==="selected"&&!items.length ?
+          "전체에서 주문할 원두의 수량을 입력해 주세요." : "검색 결과가 없습니다."}</p>}
+        {hiddenCount>0 && <p role="status" className="shift-hint">
+          검색에서 빠진 {hiddenCount}개 품목도 주문에 포함됩니다.{" "}
+          <button type="button" onClick={()=>{setTerm("");setScope("selected")}}>입력 품목 확인</button>
+        </p>}
+      </>}
+      {visible.map(p=><div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center py-2 border-b border-[var(--s-hair)]">
+        <label className="break-words" htmlFor={`bean-order-qty-${p.id}`}>{p.name}{p.minQty>1&&<small className="block">최소 {p.minQty}개</small>}</label>
         <div className="staff-qty-controls flex items-center gap-1" data-chosen={Number(amounts[p.id]) > 0}>
           <button className="s-pill line !px-0 w-11 h-11" type="button" aria-label={p.name+' 수량 줄이기'} onClick={()=>adjust(p.id,-1)} disabled={busy||review||awaitingRetry||!(Number(amounts[p.id])>0)}>−</button>
           <input id={`bean-order-qty-${p.id}`} className="s-input !px-1 !w-[50px] min-w-0 h-11 text-center" type="number" min={0} max={1000} step={1} inputMode="numeric" aria-label={p.name+' 수량'} placeholder="0" value={amounts[p.id]??''} disabled={busy||review||awaitingRetry} onChange={e=>{const value=e.target.value;setAmounts(old=>({...old,[p.id]:value}));}}/>

@@ -1,3 +1,4 @@
+import { Choices, FindRow, matchesSearch, SectionLinks } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -46,6 +47,7 @@ export default function StaffDessert() {
   }, []);
   const { toast } = useToast();
   const [date, setDate] = useState(today());
+  const [term, setTerm] = useState("");
   const [kind, setKind] = useState<Kind>("produce");
   const [draft, setDraft] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
@@ -138,6 +140,8 @@ export default function StaffDessert() {
   }
 
   const rows = data?.rows ?? [];
+  const visible = rows.filter(r => matchesSearch(term, [r.name]));
+  useEffect(() => setTerm(""), [date, kind]);
   const total = rows.reduce((s, r) => s + (Number(draft[r.itemId]) || 0), 0);
   const isProduce = kind === "produce";
   const isToday = date === today();
@@ -189,11 +193,13 @@ export default function StaffDessert() {
       </div>
 
       {/* 이 날 해야 하는 준비 작업 — '더보기 → 준비 작업'으로 들어오면 여기로 스크롤 */}
-      <div id="staff-prep-section" />
+      {!isError && !isLoading && !!rows.length && <SectionLinks links={[["staff-prep-section", "준비 작업"], ["dessert-lineup", "품목 관리"],
+        ["dessert-qty", isProduce ? "생산 수량" : "폐기 수량"]]}/>}
+      <div id="staff-prep-section" className="shift-target" tabIndex={-1}/>
       <PrepTasks date={date} />
 
       <div className="mt-3 mb-2 flex items-center justify-between">
-        <span className="text-[13px] font-semibold">디저트 라인업</span>
+        <span className="text-[13px] font-semibold shift-target" tabIndex={-1} id="dessert-lineup">디저트 라인업</span>
         <button
           type="button"
           className="flex items-center gap-1 rounded-md px-2 py-2 text-[12px]"
@@ -253,10 +259,12 @@ export default function StaffDessert() {
         </div>
       ) : (
         <>
-          <div className="s-sect">{isProduce ? "생산 누적 수량" : "폐기 누적 수량"}</div>
+          <div className="s-sect shift-target" tabIndex={-1} id="dessert-qty">{isProduce ? "생산 누적 수량" : "폐기 누적 수량"}</div>
           {dirty && <p className="mb-2 text-[12px]" role="status" style={{ color: "var(--s-accent)" }}>작성 중인 내용이 있습니다. 저장 버튼을 눌러야 근무자들과 공유됩니다.</p>}
+          <FindRow label="디저트 이름 검색" value={term} change={setTerm} count={visible.length}/>
+          {!visible.length && <p role="status" className="s-empty">해당 디저트가 없습니다.</p>}
           <div className="s-card work-quantities">
-            {rows.map((r) => {
+            {visible.map((r) => {
               const other = isProduce
                 ? r.discardQty > 0
                   ? `폐기 ${r.discardQty}${r.discardedByName ? ` · ${r.discardedByName}` : ""}`
@@ -267,7 +275,7 @@ export default function StaffDessert() {
               return (
                 <div key={r.itemId} className="s-li" data-filled={Number(draft[r.itemId]) > 0} data-testid={`row-dessert-${r.itemId}`}>
                   <div className="min-w-0">
-                    <div className="truncate text-[13.5px]">{r.name}</div>
+                    <div className="break-words text-[13.5px]">{r.name}</div>
                     <div className="s-k" style={{ fontSize: 10.5 }}>
                       {other || r.unit}
                     </div>
@@ -288,6 +296,10 @@ export default function StaffDessert() {
             })}
           </div>
 
+          {visible.length !== rows.length && <p className="shift-hint" role="status">
+            합계와 저장은 전체 {rows.length}개 품목에 적용됩니다.{" "}
+            <button type="button" onClick={() => setTerm("")}>전체 확인</button>
+          </p>}
           <div className="s-card work-total mt-2.5 flex items-center justify-between" aria-live="polite">
             <span className="text-[13px]" style={{ color: "var(--s-muted)" }}>
               {isProduce ? "생산 합계" : "폐기 합계"}
@@ -329,6 +341,7 @@ function PrepTasks({ date }: { date: string }) {
   const options = useQuery<PrepTaskPreset[]>({ queryKey: ["/api/staff/prep-presets"] });
   const presets = options.data ?? [];
   const rows = tasks.data?.rows ?? [];
+  const [scope, setScope] = useState("all");
   const left = rows.filter((r) => r.done !== 1).length;
 
   const invalidate = () => {
@@ -405,6 +418,8 @@ function PrepTasks({ date }: { date: string }) {
         </span>
       </div>
 
+      {!tasks.isLoading && !tasks.isError && !!rows.length && <Choices label="준비 작업 필터"
+        value={scope} change={setScope} choices={[["all", "전체", rows.length], ["left", "남은 작업", left]]}/>}
       <div className="s-card" style={{ padding: rows.length ? "4px 16px 12px" : "14px 16px" }}>
         {tasks.isError ? (
           <StaffQueryError subject="준비 작업" retry={tasks.refetch} error={tasks.error} loading={tasks.isFetching} />
@@ -412,8 +427,10 @@ function PrepTasks({ date }: { date: string }) {
           <p className="text-[12.5px]" style={{ color: "var(--s-muted)" }}>
             이 날 해야 하는 준비 작업이 없습니다.
           </p>
+        ) : scope === "left" && !left ? (
+          <p className="shift-hint" role="status">준비 작업을 모두 완료했습니다.</p>
         ) : (
-          rows.map((t) => {
+          rows.filter(t => scope === "all" || t.done !== 1).map((t) => {
             const done = t.done === 1;
             return (
               <div key={t.id} className="s-li" data-testid={`row-prep-${t.id}`}>

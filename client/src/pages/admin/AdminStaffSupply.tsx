@@ -114,7 +114,7 @@ export default function AdminStaffSupply() {
   const term = search.trim().toLowerCase();
   const matches = (board.data ?? []).filter(r =>
     (!status || r.status === status) &&
-    (!term || matchesSearch(term, [r.vendor, r.body, r.staffName]))
+    (!term || matchesSearch(term, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status]]))
   );
 
   const visibleIds = new Set(matches.map(r => r.id));
@@ -211,7 +211,7 @@ export default function AdminStaffSupply() {
             </div>
             {pendingOnly && <p className="ops-meta" data-accent="true">목록에 전체 기간의 진행 중인 발주를 표시합니다. 위 합계는 선택한 기간 기준입니다.</p>}
             <div className="ops-search">
-              <Input type="search" aria-label="발주 검색" placeholder="구입처, 품목, 담당자 검색"
+              <Input type="search" aria-label="발주 검색" placeholder="구입처·품목·담당자·금액·일자 검색"
                 value={search} onChange={e => setSearch(e.target.value)} />
               <select aria-label="발주 상태" value={status} onChange={e => setStatus(e.target.value)}>
                 <option value="">전체 상태</option>
@@ -220,7 +220,10 @@ export default function AdminStaffSupply() {
                 )}
               </select>
             </div>
-            <ResetFilters active={!!search || !!status} reset={()=>{setSearch("");setStatus("")}}/>
+            {(!!search || !!status) && <div className="desk-result">
+              {board.isSuccess && <span role="status">발주 {matches.length}건 · 위 합계는 조회 기간 기준</span>}
+              <ResetFilters active reset={()=>{setSearch("");setStatus("")}}/>
+            </div>}
             {board.isLoading ? (
               <Skeleton className="h-32 w-full" />
             ) : board.isError ? (

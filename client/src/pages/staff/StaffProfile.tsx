@@ -1,3 +1,4 @@
+import { SectionLinks } from "@/components/StaffTools";
 import "@/components/staff-personal.css";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
@@ -102,7 +103,8 @@ export default function StaffProfile() {
         이름·아이디·직책은 대표님만 바꿀 수 있습니다.
       </p>
 
-      <h2 className="personal-section">알림톡 수신 번호</h2>
+      <SectionLinks links={[["profile-phone", "수신 번호"], ["profile-password", "비밀번호"], ["profile-account", "계정"]]}/>
+      <h2 className="personal-section shift-target" id="profile-phone" tabIndex={-1}>알림톡 수신 번호</h2>
       <form className="profile-phone" onSubmit={(e) => { e.preventDefault(); if (!savingPhone) void savePhone(); }}>
         <p className="personal-note">근무와 업무 안내를 받을 본인 휴대전화번호입니다.</p>
         <div className="personal-actions">
@@ -129,7 +131,7 @@ export default function StaffProfile() {
         </div>
       </form>
 
-      <h2 className="personal-section">비밀번호 변경</h2>
+      <h2 className="personal-section shift-target" id="profile-password" tabIndex={-1}>비밀번호 변경</h2>
       <form className="profile-password" onSubmit={(e) => { e.preventDefault(); if (!savingPw) void savePassword(); }}>
         <label htmlFor="pw-current" className="s-label">현재 비밀번호</label>
         <input
@@ -172,7 +174,7 @@ export default function StaffProfile() {
         </p>
       </form>
 
-      <h2 className="personal-section">계정</h2>
+      <h2 className="personal-section shift-target" id="profile-account" tabIndex={-1}>계정</h2>
       <button className="s-pill line wide" onClick={logout} disabled={loggingOut} data-testid="button-staff-logout">
         {loggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" strokeWidth={1.8} />}
         로그아웃

@@ -1,3 +1,4 @@
+import { Choices, FindRow, matchesSearch, SectionLinks } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import StaffQueryError from "@/components/StaffQueryError";
 import { useMemo, useState } from "react";
@@ -79,6 +80,8 @@ function ratingTone(n: number): { bg: string; fg: string } {
 export default function StaffEspresso() {
   const { toast } = useToast();
   const { data: me } = useStaff();
+  const [term, setTerm] = useState("");
+  const [scope, setScope] = useState("all");
   const [open, setOpen] = useState(false);
   const [d, setD] = useState<Draft>(emptyDraft);
   const [beanEtc, setBeanEtc] = useState(false);
@@ -185,6 +188,12 @@ export default function StaffEspresso() {
     }
   }
 
+  const matched = (logs ?? []).filter(l => matchesSearch(term, [
+    l.beanName, l.staffName, l.logDate, l.memo, l.grindSetting, ...readNotes(l.flavorTags),
+  ]));
+  const mine = matched.filter(l => l.staffId === me?.id);
+  const visible = scope === "mine" ? mine : matched;
+
   return (
     <StaffLayout title="추출 기록" subtitle="에스프레소"><div className="staff-work work-espresso">
       {!open ? (
@@ -265,7 +274,8 @@ export default function StaffEspresso() {
           </div>
 
           {/* 레시피 */}
-          <div className="s-sect">레시피</div>
+          <SectionLinks links={[["shot-recipe","레시피"],["shot-notes","향미 평가"],["shot-logs","이번 달 기록"]]}/>
+          <div className="s-sect shift-target" id="shot-recipe" tabIndex={-1}>레시피</div>
           <div className="s-card">
             <button type="button" className="s-pill line mb-3" onClick={loadPrevious} disabled={!previous || busy || isError} data-testid="button-load-previous-espresso">
               같은 원두 직전 세팅 불러오기
@@ -314,7 +324,7 @@ export default function StaffEspresso() {
             </p>
           </details>
 
-          <div className="s-sect">향미 · 감각 평가</div>
+          <div className="s-sect shift-target" id="shot-notes" tabIndex={-1}>향미 · 감각 평가</div>
           <div className="s-card">
             <EspressoSensoryEditor value={d.sensory} onChange={sensory => set({ sensory })} notes={d.flavorTags} onNotesChange={flavorTags => set({ flavorTags })}>
               <div className="mt-4">
@@ -391,14 +401,16 @@ export default function StaffEspresso() {
       )}
 
       <div className="s-sect flex items-baseline justify-between">
-        <span>이번 달 기록</span>
-        {!isError && (logs?.length ?? 0) > 0 && (
-          <span className="text-[11px] font-normal" style={{ color: "var(--s-muted)" }}>
-            {logs!.length}건
-          </span>
-        )}
+        <span className="shift-target" id="shot-logs" tabIndex={-1}>이번 달 기록</span>
       </div>
 
+      {!isError && !isLoading && !!logs?.length && <>
+        <Choices label="기록 범위" value={scope} change={setScope} choices={[
+          ["all","전체",matched.length],["mine","내 기록",mine.length],
+        ]}/>
+        <FindRow label="원두·작성자·향미·메모 검색" value={term} change={setTerm} count={visible.length}/>
+        {!visible.length && <p className="s-empty" role="status">조건에 맞는 추출 기록이 없습니다.</p>}
+      </>}
       {isError ? <StaffQueryError subject="추출 기록" error={error} loading={isFetching} retry={refetch} /> : isLoading ? (
         <div className="space-y-2.5">
           {Array.from({ length: 3 }).map((_, i) => (
@@ -417,7 +429,7 @@ export default function StaffEspresso() {
           </div>
         </div>
       ) : (
-        logs!.map((l) => {
+        visible.map((l) => {
           const tags = readNotes(l.flavorTags);
           const tone = ratingTone(l.rating);
           return (

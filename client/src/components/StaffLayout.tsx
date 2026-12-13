@@ -100,8 +100,10 @@ export function StaffLayout({
 
   if (isLoading || !staff) {
     return (
-      <div className="staff-ui staff-editorial flex min-h-screen items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin" style={{ color: "var(--s-muted)" }} />
+      <div className="staff-ui staff-editorial flex min-h-screen items-center justify-center gap-2 text-sm"
+        role="status" style={{ color: "var(--s-muted)" }}>
+        <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+        직원 화면을 불러오는 중…
       </div>
     );
   }

@@ -1,0 +1,57 @@
+.staff-ui :is(.shift-choices, .shift-sections, .shift-find) {
+  display: flex;
+  align-items: center;
+  gap: 0 16px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--s-hair);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--s-muted);
+}
+.staff-ui .shift-sections { justify-content: space-between; }
+.staff-ui :is(.shift-choices, .shift-sections, .shift-find) > button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: inherit;
+  font-weight: 500;
+}
+.staff-ui .shift-choices button { flex: 1 0 auto; }
+.staff-ui .shift-choices span { margin-inline-start: 5px; }
+.staff-ui .shift-choices button[aria-pressed=true] {
+  color: var(--s-accent);
+  font-weight: 650;
+  box-shadow: inset 0 -2px currentColor;
+}
+.staff-ui .shift-sections button { color: var(--s-accent); font-weight: 600; }
+.staff-ui .shift-find { flex-wrap: nowrap; gap: 8px; }
+.staff-ui .shift-find input {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 46px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--s-ink, #181818);
+  font: inherit;
+  font-size: 16px;
+  outline-offset: -2px;
+}
+.staff-ui .shift-find input::placeholder { color: #656965; font-size: 14px; }
+.staff-ui .shift-find input::-webkit-search-cancel-button { display: none; }
+.staff-ui .shift-find:focus-within { border-color: var(--s-accent); }
+.staff-ui .shift-find button { display: grid; place-content: center; }
+.staff-ui :is(.shift-find, .shift-choices, .shift-sections) button:focus-visible,
+.staff-ui .shift-target:focus-visible { outline: 2px solid var(--s-accent); outline-offset: -2px; }
+.staff-ui .shift-target { scroll-margin-top: 86px; }
+.staff-ui .shift-hint { font-size: 13px; padding: 12px 0; color: var(--s-muted); overflow-wrap: anywhere; }
+.staff-ui .shift-hint button { min-height: 44px; color: var(--s-accent); text-decoration: underline; text-underline-offset: 4px; }
+.staff-ui .shift-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 0; font-size: 14px; border-bottom: 1px solid var(--s-hair); }
+.staff-ui .shift-list li span { overflow-wrap: anywhere; text-align: right; }
+.staff-ui .shift-list li time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.staff-ui .shift-list li[aria-current=date] { color: var(--s-accent); font-weight: 650; }
+.staff-ui [hidden].shift-hidden { display: none; }

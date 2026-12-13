@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import StaffBeanOrders from '@/components/StaffBeanOrders';
 import StaffSupplyPicker from "@/components/StaffSupplyPicker";
@@ -105,7 +106,7 @@ function SupplyBoard({ me }: {
     } }
     const all = q.data || [];
     const active = (r: SupplyRecord) => ['ordered', 'partial', 'refund_pending'].includes(r.status);
-    const shown = all.filter(r => (tab === 'needed' ? r.status === 'needed' : tab === 'ordered' ? active(r) : r.orderDate.startsWith(month)) && (!filter || r.vendor === filter) && (!search || `${r.vendor} ${r.body} ${r.staffName}`.toLowerCase().includes(search.toLowerCase())));
+    const shown = all.filter(r => (tab === 'needed' ? r.status === 'needed' : tab === 'ordered' ? active(r) : r.orderDate.startsWith(month)) && (!filter || r.vendor === filter) && matchesSearch(search, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status]]));
     const paid = shown.filter(r => !['needed', 'cancelled', 'refunded'].includes(r.status));
     const update = (patch: Partial<Form>) => setForm(f => f ? { ...f, ...patch } : f);
     return <>
@@ -128,10 +129,14 @@ function SupplyBoard({ me }: {
  </fieldset></div>}
  <div className="s-seg mt-4" role="group" aria-label="발주 상태">{[['needed', '발주 필요'], ['ordered', '입고 대기'], ['all', '전체 기록']].map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => setSupplyTab(id)}>{label}{id !== 'all' && !q.isLoading && !q.isError ? ` ${all.filter(r => id === 'needed' ? r.status === 'needed' : active(r)).length}` : ''}</button>)}</div>
  <div className="s-card mt-3 space-y-2">{tab === 'all' && <div><label className="s-label" htmlFor="supply-month">조회 월</label><input id="supply-month" className="s-input" type="month" value={month} onChange={e => { if (e.target.value)
-            setMonth(e.target.value); }}/></div>}<div className="grid grid-cols-2 gap-2"><input className="s-input" aria-label="발주 검색" placeholder="품목 · 작성자 검색" value={search} onChange={e => setSearch(e.target.value)}/><select className="s-input" aria-label="구입처 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">모든 구입처</option>{Array.from(new Set(all.map(r => r.vendor).filter(Boolean))).sort().map(x => <option key={x}>{x}</option>)}</select></div></div>
+            setMonth(e.target.value); }}/></div>}<div className="grid grid-cols-2 gap-2"><input className="s-input" aria-label="발주 검색" type="search" placeholder="품목·금액·일자" value={search} onChange={e => setSearch(e.target.value)}/><select className="s-input" aria-label="구입처 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">모든 구입처</option>{Array.from(new Set(all.map(r => r.vendor).filter(Boolean))).sort().map(x => <option key={x}>{x}</option>)}</select></div></div>
  {q.isError ? <StaffQueryError subject="발주 기록" error={q.error} loading={q.isFetching} retry={q.refetch}/> : q.isLoading ? <p className="s-empty">기록을 불러오는 중…</p> : <>
+ {(filter || search) && <div className="shift-hint flex items-center justify-between">
+   <span role="status">조건에 맞는 발주 {shown.length}건</span>
+   <button type="button" onClick={() => { setFilter(""); setSearch(""); }}>조건 초기화</button>
+ </div>}
  {tab === 'all' && <div className="px-2 mb-3 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>조회 결과 {shown.length}건 · 입력된 금액 {won(paid.reduce((s, r) => s + r.amount, 0))}원<br />금액 미입력 {paid.filter(r => !r.amount).length}건 · 발주 필요/취소/환불 완료 제외{paid.some(r => r.status === 'refund_pending') ? ' · 환불 대기 금액 포함' : ''}</div>}
- {!shown.length ? <p className="s-empty">{tab === 'needed' ? '발주할 것이 생기면 위에서 추가해 주세요.' : tab === 'ordered' ? '입고를 기다리는 발주가 없어요.' : '조건에 맞는 기록이 없어요.'}</p> : shown.map(r => <Record key={r.id} r={r} me={me.id} onEdit={() => from(r, 'edit')} onConvert={() => from(r, 'convert')} onCopy={() => from(r, 'copy')} onTemplate={() => template(r)} invalidate={invalidate}/>)}</>}
+ {!shown.length ? <p className="s-empty">{filter || search ? '조건에 맞는 기록이 없습니다.' : tab === 'needed' ? '발주할 것이 생기면 위에서 추가해 주세요.' : tab === 'ordered' ? '입고를 기다리는 발주가 없어요.' : '조건에 맞는 기록이 없어요.'}</p> : shown.map(r => <Record key={r.id} r={r} me={me.id} onEdit={() => from(r, 'edit')} onConvert={() => from(r, 'convert')} onCopy={() => from(r, 'copy')} onTemplate={() => template(r)} invalidate={invalidate}/>)}</>}
  <p className="mt-4 px-2 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>주문과 결제는 이용하던 구매처에서 진행해 주세요. 이 화면은 발주와 입고 기록을 공유하는 곳이에요.</p>
  </>}
  </>;

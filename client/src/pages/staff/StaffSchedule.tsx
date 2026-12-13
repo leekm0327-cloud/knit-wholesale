@@ -1,3 +1,4 @@
+import { Choices } from "@/components/StaffTools";
 import { ScheduleWeek } from "@/components/ScheduleWeek";
 import {visibleShiftTypes} from '@shared/shift-types';
 import {useShiftTypes} from '@/components/ShiftTypesEditor';
@@ -75,16 +76,14 @@ export default function StaffSchedule() {
     return m;
   }, [data]);
 
-  // 이번 달 내 근무일 수 (이 달에 속한 날짜만)
-  const myDays = useMemo(() => {
-    const days = new Set<string>();
-    for (const s of data?.shifts ?? []) {
-      if (!me || s.staffId !== me.id) continue;
-      const d = new Date(s.workDate + "T00:00:00");
-      if (d.getMonth() === cursor.m && d.getFullYear() === cursor.y) days.add(s.workDate);
-    }
-    return days.size;
+  const [view, setView] = useState("team");
+  const mine = useMemo(() => {
+    const month = ymd(new Date(cursor.y, cursor.m, 1)).slice(0, 7);
+    return (data?.shifts ?? [])
+      .filter(s => me && s.staffId === me.id && s.workDate.startsWith(month))
+      .sort((a,b) => a.workDate.localeCompare(b.workDate) || a.startTime.localeCompare(b.startTime));
   }, [data, me, cursor]);
+  const myDays = new Set(mine.map(s => s.workDate)).size;
 
   function moveMonth(delta: number) {
     setCursor((c) => {
@@ -132,6 +131,9 @@ export default function StaffSchedule() {
         </button>
       </div>
 
+      <Choices label="근무표 보기" value={view} change={setView} choices={[
+        ["team", "전체 근무표"], ["mine", "내 근무만"],
+      ]}/>
       {isError ? <StaffQueryError retry={refetch} /> : isLoading ? (
         <div className="mt-2.5 space-y-2.5">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -142,6 +144,17 @@ export default function StaffSchedule() {
             />
           ))}
         </div>
+      ) : view === "mine" ? (
+        mine.length ? <ul className="shift-list" aria-label="내 근무 일정">
+          {mine.map(shift => {
+            const d = new Date(shift.workDate + "T00:00:00");
+            const current = shift.workDate === todayStr;
+            return <li key={shift.id} aria-current={current ? "date" : undefined}>
+              <time dateTime={shift.workDate}>{d.getMonth()+1}.{d.getDate()} {DOW[(d.getDay()+6)%7]}{current && " · 오늘"}</time>
+              <span>{shiftConfig.label(shift.position)}　{shift.startTime}–{shift.endTime}</span>
+            </li>;
+          })}
+        </ul> : <p className="s-empty" role="status">이 달에 배정된 근무가 없습니다.</p>
       ) : (
         weeks.map((week) => {
           const myCount = week.filter((d) =>
