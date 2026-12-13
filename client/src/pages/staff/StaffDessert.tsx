@@ -69,6 +69,7 @@ export default function StaffDessert() {
   const [term, setTerm] = useState("");
   const [kind, setKind] = useState<Kind>(() => window.history.state?.staffTask === "waste" ? "discard" : "produce");
   const [draft, setDraft] = useState<Record<number, string>>({});
+  const [draftSource, setDraftSource] = useState<{key:string; data:DayRes}>();
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [addingItem, setAddingItem] = useState(false);
@@ -103,6 +104,7 @@ export default function StaffDessert() {
       }
     }
     setDraft(next);
+    setDraftSource({ key: draftKey, data });
     setDirty(restored);
   }, [data, kind, date, draftKey, me]);
 
@@ -132,16 +134,8 @@ export default function StaffDessert() {
     writeDraft({ ...draft, [itemId]: value.replace(/[^0-9]/g, "") });
   }
 
-  function confirmZero() {
-    if (term.trim() || !pending.length || busy || isFetching) return;
-    const next = { ...draft };
-    for (const r of pending) next[r.itemId] = "0";
-    writeDraft(next);
-  }
-
   async function save() {
-    if (!data || data.date !== date || busy || itemBusy || isError || isFetching) return;
-    if (kind === "discard" && (incomplete.length || !discardChanges.length)) return;
+    if (!data || !canSave) return;
     setBusy(true);
     try {
       if (kind === "discard") {
@@ -160,12 +154,15 @@ export default function StaffDessert() {
       await apiRequest("POST", "/api/staff/dessert-logs/save", {
         prodDate: date,
         kind,
-        rows: kind === "discard" ? discardChanges : data.rows.map((r) => ({ itemId: r.itemId, value: Number(draft[r.itemId]) || 0 })),
+        rows: kind === "discard"
+          ? changes.map(r => ({ itemId: r.itemId, value: r.next }))
+          : data.rows.map((r) => ({ itemId: r.itemId, value: Number(draft[r.itemId]) || 0 })),
       });
       delete cachedDrafts.current[draftKey];
       try { sessionStorage.removeItem(draftKey); } catch { /* 저장 성공은 유지 */ }
       setDirty(false);
-      toast({ title: kind === "produce" ? "생산량이 저장되었습니다." : "폐기량이 저장되었습니다." });
+      toast({ title: kind === "produce" ? "생산량이 저장되었습니다." : "폐기량이 저장되었습니다.",
+        description: blankCount ? `빈칸 ${blankCount}종을 0으로 기록했습니다.` : undefined });
       await queryClient.invalidateQueries({ queryKey: [key] });
     } catch (err) {
       toast({ variant: "destructive", title: "수량 저장을 확인하지 못했습니다.", description: staffFeedback(err) });
@@ -199,18 +196,19 @@ export default function StaffDessert() {
   const visible = rows.filter(r => matchesSearch(term, [r.name]));
   useEffect(() => setTerm(""), [date, kind]);
   const isProduce = kind === "produce";
-  const blank = (r:Row) => !draft[r.itemId]?.trim();
-  const pending = rows.filter(r => missingDiscard(r) && blank(r));
-  const incomplete = rows.filter(r => (r.qty > 0 || r.discardQty > 0) && blank(r));
-  const discardChanges = rows.filter(r => !blank(r) && (Number(draft[r.itemId]) !== r.discardQty || missingDiscard(r)))
-    .map(r => ({itemId:r.itemId, value:Number(draft[r.itemId])}));
   const totals = new Map<string, number>();
   const changes = rows.flatMap(r => {
     const before = isProduce ? r.qty : r.discardQty;
-    const next = Number(draft[r.itemId]) || 0;
+    const value = draft[r.itemId] ?? String(before);
+    const next = value === "" ? 0 : Number(value);
     totals.set(r.unit, (totals.get(r.unit) ?? 0) + next);
-    return dirty && (isProduce ? before !== next : !blank(r) && (before !== next || missingDiscard(r))) ? [{ ...r, before, next }] : [];
+    // 생산한 품목은 수량 변화가 없어도 저장 시점에 미확인 폐기를 0으로 확정한다.
+    const changed = isProduce ? dirty && before !== next : before !== next || missingDiscard(r);
+    return changed ? [{ ...r, before, next }] : [];
   });
+  const blankCount = isProduce ? 0 : changes.filter(r => draft[r.itemId] === "").length;
+  const canSave = !busy && !itemBusy && !isError && !isFetching && data?.date === date
+    && draftSource?.key === draftKey && draftSource.data === data && (isProduce || changes.length > 0);
   const total = Array.from(totals, ([unit, n]) => n.toLocaleString("ko-KR") + unit).join(" · ");
   const isToday = date === today();
 
@@ -228,7 +226,7 @@ export default function StaffDessert() {
         </button>
       </div>
       <p className="mt-2 flex items-center justify-between px-1 text-[11.5px]" style={{ color: "var(--s-muted)" }}>
-        <span>{isProduce ? "이날 만든 누적 총수량을 적어주세요." : "이날 폐기한 누적 총수량을 적어주세요."}</span>
+        <span>{isProduce ? "이날 만든 누적 총수량을 적어주세요." : "폐기한 품목만 수량을 입력해 주세요."}</span>
         <span className="s-k" style={{ fontSize: 10.5 }}>{isProduce ? "베이킹 담당" : "마감 담당"}</span>
       </p>
 
@@ -328,11 +326,9 @@ export default function StaffDessert() {
         <>
           <div className="s-sect shift-target" tabIndex={-1} id="dessert-qty">{isProduce ? "생산 누적 수량" : "폐기 누적 수량"}</div>
           {!isProduce && <div className="px-1 pb-3 text-sm leading-relaxed" data-testid="discard-check">
-            <p role="status">{incomplete.length ? "폐기 미확인 " + incomplete.length + "종 · 수량이 없으면 0을 입력하세요." :
-              discardChanges.length ? "저장할 폐기 기록 " + discardChanges.length + "종" :
+            <p role="status">{blankCount ? `저장하면 빈칸 ${blankCount}종은 0으로 기록됩니다.` :
+              changes.length ? "저장할 폐기 기록 " + changes.length + "종" :
               rows.some(r=>r.qty>0) ? "생산한 품목의 폐기량을 모두 확인했습니다." : "이날 생산 기록이 없습니다."}</p>
-            {pending.length > 0 && !term.trim() && <button type="button" className="s-pill line mt-2 min-h-11" disabled={busy || isFetching}
-              onClick={confirmZero} data-testid="confirm-zero">미입력 {pending.length}종에 폐기 0 입력</button>}
           </div>}
           {dirty && <p className="mb-2 text-[12px]" role="status" style={{ color: "var(--s-accent)" }}>작성 중인 내용이 있습니다. 저장 버튼을 눌러야 근무자들과 공유됩니다.</p>}
           <FindRow label="디저트 이름 검색" value={term} change={setTerm} count={visible.length}/>
@@ -372,7 +368,7 @@ export default function StaffDessert() {
           </div>
 
           {visible.length !== rows.length && <p className="shift-hint" role="status">
-            {isProduce ? "합계와 저장은 전체 " + rows.length + "개 품목에 적용됩니다." : "검색에서 숨겨진 변경 사항도 함께 저장합니다."}{" "}
+            {isProduce ? "합계와 저장은 전체 " + rows.length + "개 품목에 적용됩니다." : "검색 결과에 없는 품목도 함께 저장합니다."}{" "}
             <button type="button" onClick={() => setTerm("")}>전체 확인</button>
           </p>}
           {changes.length > 0 && <details className="sr-changes" data-testid="dessert-review">
@@ -391,11 +387,14 @@ export default function StaffDessert() {
             <span className="text-[19px] font-semibold tracking-tight">{total}</span>
           </div>
 
-          <button className="s-pill wide mt-2.5" onClick={save} disabled={busy || itemBusy || isFetching || (!isProduce && (incomplete.length > 0 || !discardChanges.length))} data-testid="button-save-dessert">
+          {blankCount > 0 && <p className="mt-2 text-center text-sm" id="discard-empty-note">
+            빈칸 {blankCount}종을 0으로 저장합니다.
+          </p>}
+          <button className="s-pill wide mt-2.5" onClick={save} disabled={!canSave} aria-describedby={blankCount ? "discard-empty-note" : undefined} data-testid="button-save-dessert">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {isProduce ? "생산량 저장" : "폐기량 저장"}
           </button>
-          <p className="mt-2 text-[12px]" style={{ color: "var(--s-muted)" }}>입력값으로 이날 합계를 바꿉니다. 예: 오전 20개 + 오후 10개를 만들었다면 30개.</p>
+          {isProduce && <p className="mt-2 text-[12px]" style={{ color: "var(--s-muted)" }}>입력값으로 이날 합계를 바꿉니다. 예: 오전 20개 + 오후 10개를 만들었다면 30개.</p>}
 
           <p className="mt-3 px-2 text-center text-[11px] leading-relaxed" style={{ color: "var(--s-muted)" }}>
             {isProduce
