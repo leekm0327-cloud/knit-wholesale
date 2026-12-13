@@ -1,3 +1,5 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
+import "@/components/admin-records.css";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fmtDate } from "@/lib/format";
@@ -20,14 +22,31 @@ function isLow(row: BeanStock) {
 
 export function BeanStockList({ stock }: { stock: BeanStock[] }) {
   const [filter, setFilter] = useState<"all" | "low" | "unknown">("all");
-  const lowRows = stock.filter(isLow);
-  const unknown = stock.filter(row => row.grams === null);
-  const visible = filter === "all" ? stock : filter === "low" ? lowRows : unknown;
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("default");
+  const matches = stock.filter(row => matchesSearch(search, [row.name, row.updatedBy,
+    row.updatedAt === null ? "" : fmtDate(row.updatedAt)]));
+  const lowRows = matches.filter(isLow);
+  const unknown = matches.filter(row => row.grams === null);
+  const visible = filter === "all" ? matches : filter === "low" ? lowRows : unknown;
+  if (sort === "qty") visible.sort((a,b) => (a.grams ?? Infinity) - (b.grams ?? Infinity));
+  if (sort === "name") visible.sort((a,b) => a.name.localeCompare(b.name, "ko"));
+  if (sort === "date") visible.sort((a,b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
   if (!stock.length) return <p className="erp-empty">직원 화면에서 관리할 원두를 추가하면 표시됩니다.</p>;
   return (
     <>
+    <div className="record-index no-print">
+      <input aria-label="원두 재고 검색" type="search" placeholder="원두·입력자·날짜 검색"
+        value={search} onChange={e => setSearch(e.target.value)} />
+      <select aria-label="원두 재고 정렬" value={sort} onChange={e => setSort(e.target.value)}>
+        <option value="default">기본순</option><option value="qty">재고 적은순</option>
+        <option value="date">최근 입력순</option><option value="name">원두명순</option>
+      </select>
+      <ResetFilters active={!!search || filter !== "all" || sort !== "default"}
+        reset={()=>{setSearch(""); setFilter("all"); setSort("default");}} />
+    </div>
     <div className="ops-filters ops-stock" role="group" aria-label="재고 상태">
-      <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>전체 {stock.length}</button>
+      <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>전체 {matches.length}</button>
       <button type="button" aria-pressed={filter === "low"} onClick={() => setFilter("low")}>기준 이하 {lowRows.length}</button>
       <button type="button" aria-pressed={filter === "unknown"} onClick={() => setFilter("unknown")}>미입력 {unknown.length}</button>
     </div>

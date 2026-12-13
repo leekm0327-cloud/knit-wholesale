@@ -1,3 +1,4 @@
+import { BackToSearch, DayIndex } from "@/components/AdminRecords";
 import { useTodayTarget } from '@/lib/today-target';
 import {OrderTaxLink} from '@/components/OrderTaxLink';
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -35,15 +36,20 @@ export default function AdminOrders() {
     refetchInterval: 30000,
   });
 
+  const returnOrder = useRef(new URLSearchParams(window.location.search).get("returnOrder"));
+  const [returnNotice, setReturnNotice] = useState("");
   const [view, setView] = useState(() => readOrderView(window.location.search));
   const {query, status: statusFilter, range: dateRange, from: fromDate, to: toDate, quick: quickOnly, sample: sampleOnly} = view;
-  const set = (patch: Partial<OrderView>) => setView(current => ({ ...current, ...patch }));
-  const change = set;
+  const change = (patch: Partial<OrderView>) => {
+    returnOrder.current = null;
+    setReturnNotice("");
+    setView(current => ({ ...current, ...patch }));
+  };
   useEffect(() => {
     // Persist filters for refresh/back without adding a history entry per keystroke.
     const url = new URL(window.location.href);
     if (url.hash !== "#/admin/orders") return;
-    for (const k of ["orderStatus","orderRange","orderFrom","orderTo","orderSearch","orderQuick","orderSample","fromOrderList"]) url.searchParams.delete(k);
+    for (const k of ["orderStatus","orderRange","orderFrom","orderTo","orderSearch","orderQuick","orderSample","fromOrderList","returnOrder"]) url.searchParams.delete(k);
     orderViewParams(view).forEach((value, key) => url.searchParams.set(key, value));
     window.history.replaceState(window.history.state, "", url);
   }, [view]);
@@ -93,7 +99,22 @@ export default function AdminOrders() {
 
   // Count within the current period and search, before applying the status.
   const scoped = useMemo(() => filterAdminOrders(orders || [], { ...view, status: "all" }), [orders, view]);
-  const filtered = statusFilter === "all" ? scoped : scoped.filter(o => o.status === statusFilter);
+  const filtered = useMemo(() => statusFilter === "all" ? scoped : scoped.filter(o => o.status === statusFilter), [scoped, statusFilter]);
+  useEffect(() => {
+    const id = returnOrder.current;
+    if (id && orders && !isLoading && !isError && !filtered.some(o => String(o.id) === id)) {
+      setReturnNotice("확인한 주문이 현재 목록에 없습니다. 조회 조건을 확인해 주세요.");
+      returnOrder.current = null;
+    }
+  }, [orders, filtered, isLoading, isError]);
+
+  // The list may mount after the auth check, even when the order data is cached.
+  function restoreOrder(el: HTMLDivElement | null) {
+    if (!el || !returnOrder.current) return;
+    returnOrder.current = null;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "center" });
+  }
   const pending = scoped.filter(o => o.status === "pending").length;
   const dayOf = (o: Order) => dateRange === "received" ? kstOrderDate(o.createdAt) : effectiveOrderDate(o);
   const counts = new Map<string, number>();
@@ -128,9 +149,9 @@ export default function AdminOrders() {
         <div className="admin-order-filters">
           <Input
             type="search"
-            aria-label="주문번호, 상품명, 거래처명 검색"
+            id="admin-order-search" aria-label="주문번호, 상품명, 거래처명, 날짜, 금액 검색"
             maxLength={180}
-            placeholder="주문번호, 상품명, 거래처명 검색"
+            placeholder="주문번호·상품·거래처·날짜·금액 검색"
             value={query}
             onChange={(e) => change({query:e.target.value})}
             className="admin-order-search"
@@ -202,7 +223,9 @@ export default function AdminOrders() {
         <div className="admin-order-results">
           {orders && !isError && <button type="button" className="flow-pending" aria-pressed={statusFilter === "pending"}
             onClick={() => change({status: statusFilter === "pending" ? "all" : "pending"})}>확정 대기 {pending}건</button>}
-          <span aria-live="polite">{orders && !isError ? `${filtered.length}건 표시${dateRange === "received" ? " · 취소 제외" : ""}` : ""}</span>{orderViewParams(view).size > 0 && <Button variant="ghost" size="sm" onClick={() => setView(emptyOrderView)}>필터 초기화</Button>}</div>
+          <span aria-live="polite">{orders && !isError ? `${filtered.length}건 표시${dateRange === "received" ? " · 취소 제외" : ""}` : ""}</span>{orderViewParams(view).size > 0 && <Button variant="ghost" size="sm" onClick={() => change(emptyOrderView)}>필터 초기화</Button>}</div>
+        {returnNotice && <p className="record-explain" role="status">{returnNotice}</p>}
+        {!isError && <DayIndex prefix="orders-on-" days={Array.from(counts)} label={dateRange === "received" ? "접수일" : "주문일"} />}
         <Card className="overflow-hidden">
           {isError ? <div className="p-5" role="alert">주문을 불러오지 못했습니다. <Button variant="outline" size="sm" onClick={() => refetch()}>다시 시도</Button></div> : isLoading || !orders ? (
             <div className="space-y-2 p-5">
@@ -222,13 +245,15 @@ export default function AdminOrders() {
                 return (
                   <Fragment key={o.id}>
                   {(index === 0 || day !== dayOf(filtered[index - 1])) && (
-                    <h2 className="flow-day">
+                    <h2 className="flow-day" id={"orders-on-" + day} tabIndex={-1}>
                       {dateRange === "received" ? "접수일" : "주문일"} <time dateTime={day}>{day.replaceAll("-", ".") || "날짜 미상"}</time>
                       <small>{counts.get(day)}건</small>
                     </h2>
                   )}
                   <div
                     className={`flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between ${cancelled ? "admin-order-cancelled" : ""}`}
+                    id={"reviewed-order-" + o.id} tabIndex={-1}
+                    ref={returnOrder.current === String(o.id) ? restoreOrder : undefined}
                     data-testid={`row-admin-order-${o.id}`}
                   >
                     <div className="flex min-w-0 items-start gap-3">
@@ -286,6 +311,7 @@ export default function AdminOrders() {
             </div>
           )}
         </Card>
+        <BackToSearch target="admin-order-search" visible={!isError && filtered.length >= 5} />
         <details className="admin-order-rollup"><summary>기간별 품목 집계</summary><ItemPeriodSummary endpoint="/api/admin/orders/item-summary" qtyLabel="주문 수량" amountLabel="주문 금액" /></details>
         <AlertDialog open={!!confirmation} onOpenChange={(open) => { if (!open && !toggleLock.current) setConfirmation(null); }}>
           {confirmation && <AlertDialogContent className="admin-panel admin-order-confirm" onCloseAutoFocus={e=>{

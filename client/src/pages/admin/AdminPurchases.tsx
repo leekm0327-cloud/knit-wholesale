@@ -1,3 +1,4 @@
+import { BackToSearch } from "@/components/AdminRecords";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useRef } from "react";
 import { AdminFold } from "@/components/AdminFold";
@@ -68,6 +69,10 @@ const SEND_BADGE: Record<SendState["kind"], string> = {
   changed: "bg-orange-100 text-orange-800 dark:bg-orange-950/40 dark:text-orange-300",
   duplicate: "bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300",
 };
+
+function displayedTotal(purchase: Pick<Purchase, "totalAmount">) {
+  return won(purchase.totalAmount + Math.round(purchase.totalAmount * 0.1));
+}
 
 export default function AdminPurchases() {
   const [term, setTerm] = useState("");
@@ -260,7 +265,8 @@ export default function AdminPurchases() {
   const supplierName = (sid: number) => suppliers?.find((s) => s.id === sid)?.name ?? `#${sid}`;
 
   const needle = term.trim().toLowerCase();
-  const results = (purchases ?? []).filter(row => matchesSearch(term, [row.purchaseNo, row.purchaseDate, supplierName(row.supplierId), row.items, row.memo, row.customerName, (row as any).sourceCustomer, (row as any).sourceOrderNo]));
+  const results = (purchases ?? []).filter(row => matchesSearch(term, [row.purchaseNo, row.purchaseDate, supplierName(row.supplierId),
+    won(row.totalAmount), displayedTotal(row), row.items, row.memo, row.customerName, (row as any).sourceCustomer, (row as any).sourceOrderNo]));
 
   return (
     <AdminLayout>
@@ -409,7 +415,7 @@ export default function AdminPurchases() {
         <Card className="overflow-hidden">
           <div className="desk-directory">
             <h2>발주 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
-            <input type="search" placeholder="발주번호·공급처·거래처·품목 검색" aria-label="발주 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
+            <input type="search" id="purchase-lookup" placeholder="발주번호·공급처·거래처·품목·금액" aria-label="발주 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
             <ResetFilters active={!!term} reset={()=>setTerm("")} />
           </div>
           {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
@@ -476,7 +482,7 @@ export default function AdminPurchases() {
                         </td>
                         <td data-label="품목" className="px-4 py-3 text-xs text-muted-foreground">{firstItem ? firstItem + (itemCount > 1 ? " 외 " + (itemCount - 1) + "개" : "") : itemCount + "개 품목"}</td>
                         <td data-label="부가세 포함" className="px-4 py-3 text-right">
-                          <div className="font-display tabular font-semibold text-foreground">{won(p.totalAmount + Math.round(p.totalAmount * 0.1))}</div>
+                          <div className="font-display tabular font-semibold text-foreground">{displayedTotal(p)}</div>
                           <div className="text-[10px] text-muted-foreground whitespace-nowrap">공급가 {won(p.totalAmount)} · VAT {won(Math.round(p.totalAmount * 0.1))}</div>
                         </td>
 
@@ -496,6 +502,7 @@ export default function AdminPurchases() {
               </table>
             </div>
           )}
+          <BackToSearch target="purchase-lookup" visible={!isError && results.length >= 6} />
         </Card>
       </div>
     </AdminLayout>

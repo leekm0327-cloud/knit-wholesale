@@ -1,3 +1,4 @@
+import { BackToSearch } from "@/components/AdminRecords";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -94,7 +95,7 @@ export default function AdminSupplierPayments() {
   const supplierName = (sid: number) => suppliers?.find((s) => s.id === sid)?.name ?? `#${sid}`;
 
   const needle = term.trim().toLowerCase();
-  const results = (payments ?? []).filter(row => matchesSearch(term, [supplierName(row.supplierId), row.paidAt, METHOD_LABEL[row.method], row.memo]));
+  const results = (payments ?? []).filter(row => matchesSearch(term, [supplierName(row.supplierId), row.paidAt, METHOD_LABEL[row.method], row.memo, won(row.amount)]));
 
   return (
     <AdminLayout>
@@ -160,7 +161,7 @@ export default function AdminSupplierPayments() {
         <Card className="overflow-hidden">
           <div className="desk-directory">
             <h2>지급 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
-            <input type="search" placeholder="공급처·지급일·수단·메모 검색" aria-label="지급 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
+            <input type="search" id="payment-lookup" placeholder="공급처·지급일·수단·메모·금액" aria-label="지급 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
             <ResetFilters active={!!term} reset={()=>setTerm("")} />
           </div>
           {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
@@ -208,6 +209,7 @@ export default function AdminSupplierPayments() {
               </table>
             </div>
           )}
+          <BackToSearch target="payment-lookup" visible={!isError && results.length >= 6} />
         </Card>
       </div>
     </AdminLayout>

@@ -1,3 +1,4 @@
+import { BackToSearch } from "@/components/AdminRecords";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import {useEffect,useState} from 'react';
@@ -38,8 +39,21 @@ export default function AdminSettlementReview(){
  }catch(e){setError(errMsg(e));}finally{setBusy(false);}}
  const differences = view?.rows.filter((row:any) => row.status === '수량 차이') ?? [];
  const [search,setSearch]=useState("");
+ const [expanded,setExpanded]=useState<Set<string>>(() => new Set());
+ useEffect(() => setExpanded(new Set()), [view?.id]);
  const rows = (showAll ? view?.rows ?? [] : differences).filter((r:any)=>
-   matchesSearch(search,[r.customer,r.product]));
+   matchesSearch(search,[r.customer,r.product,r.status]));
+ const allOpen = rows.length > 0 && rows.every((r:any) => expanded.has(r.key));
+ function expand(keys:string[], open:boolean) {
+   setExpanded(current => {
+     const next = new Set(current);
+     for (const key of keys) {
+       if (open) next.add(key);
+       else next.delete(key);
+     }
+     return next;
+   });
+ }
 
  return <AdminLayout><div className="flow-page settlement-review erp-page fin-page fin-settle space-y-5">
   <header><span className="eyebrow">Settlement</span><h1 className="text-2xl font-semibold">정산 대조</h1><p className="mt-2 text-sm text-muted-foreground">공장 엑셀과 카카오톡을 사이트 발주와 비교합니다. 검토 결과는 이 화면에만 저장되며 주문·발주·장부에는 영향을 주지 않습니다.</p></header>
@@ -78,15 +92,20 @@ export default function AdminSettlementReview(){
 
    <div className="settlement-controls fin-bar">
     <h2>거래처·원두별 수량 차이 <span data-attention={differences.length>0}>{num(differences.length)}건</span></h2>
-    <input type="search" aria-label="거래처·원두 검색" placeholder="거래처·원두 검색" value={search} onChange={e=>setSearch(e.target.value)}/>
+    <input type="search" id="settlement-search" data-record-anchor="" aria-label="거래처·원두 검색" placeholder="거래처·원두·상태 검색" value={search} onChange={e=>setSearch(e.target.value)}/>
     <label><input type="checkbox" checked={showAll} onChange={e=>setShowAll(e.target.checked)}/> 전체 항목 보기</label>
     <span role="status">{showAll ? "전체 항목" : "수량 차이"} 중 {num(rows.length)}건 표시</span>
+    {rows.length > 1 && <button type="button" className="work-reset" aria-expanded={allOpen}
+      onClick={()=>expand(rows.map((r:any)=>r.key),!allOpen)}>
+      표시된 {rows.length}건 근거 {allOpen ? "접기" : "펼치기"}
+    </button>}
     <ResetFilters active={!!search || showAll} reset={()=>{setSearch("");setShowAll(false)}}/>
    </div>
    <table className="settlement-items" aria-label="거래처와 원두별 수량 비교" role="table">
     <thead role="rowgroup"><tr role="row">{['거래처 / 원두','카톡','엑셀','사이트','확인'].map(h=><th scope="col" role="columnheader" key={h}>{h}</th>)}</tr></thead>
-    <tbody role="rowgroup">{rows.map((r:any)=><Row key={r.key} row={r} edit={edit}/>)}{!rows.length&&<tr role="row"><td role="cell" colSpan={5} className="p-5">{search.trim() ? "검색 조건에 맞는 항목이 없습니다." : "표시할 수량 차이가 없습니다. 추가·수정 요청과 기간 밖 내역도 확인해 주세요."}</td></tr>}</tbody>
+    <tbody role="rowgroup">{rows.map((r:any)=><Row key={r.key} row={r} edit={edit} open={expanded.has(r.key)} toggle={()=>expand([r.key],!expanded.has(r.key))}/>)}{!rows.length&&<tr role="row"><td role="cell" colSpan={5} className="p-5">{search.trim() ? "검색 조건에 맞는 항목이 없습니다." : "표시할 수량 차이가 없습니다. 추가·수정 요청과 기간 밖 내역도 확인해 주세요."}</td></tr>}</tbody>
    </table>
+   <BackToSearch target="settlement-search" visible={rows.length > 4 || allOpen} />
    <section className="settlement-issues"><h2>추가·수정 요청과 연결 발주 확인 <span data-attention={view.unresolvedIssues>0}>{view.unresolvedIssues}건</span></h2><p className="mt-1 text-xs text-muted-foreground">기본 발주 형식으로 읽히지 않은 대화입니다. 추가 수량이면 거래처·품목을 지정해 대조에 포함할 수 있습니다.</p><details className="mt-3"><summary className="cursor-pointer text-sm">원문 펼치기 ({view.issues.length}건)</summary><div className="max-h-96 space-y-3 overflow-y-auto pt-3">{view.issues.map((i:any)=><div key={i.id} className="border-b pb-3 text-sm"><div className="flex items-center justify-between gap-3"><b>{i.reference}</b><Button size="sm" variant="outline" onClick={()=>edit(i,true)}>{i.reviewed?'확인 내용 수정':'확인하기'}</Button></div><p className="whitespace-pre-wrap break-words py-2">{i.text}</p>{i.note&&<p className="text-muted-foreground">확인: {i.note}</p>}</div>)}</div></details></section>
    <p className="text-xs text-muted-foreground">수량이 같아도 원문이 맞다는 뜻은 아닙니다. 다른 날짜·단위·단가 및 삭제된 대화의 영향을 확인한 후 공장과 정산을 확정해 주세요.</p>
   </>}
@@ -97,8 +116,7 @@ export default function AdminSettlementReview(){
   </section>}
  </div></AdminLayout>;
 }
-function Row({row:r,edit}:{row:any;edit:(l:any,issue?:boolean)=>void}){
- const [open,setOpen]=useState(false);
+function Row({row:r,edit,open,toggle}:{row:any;edit:(l:any,issue?:boolean)=>void;open:boolean;toggle:()=>void}){
  return <><tr className="settlement-row" role="row">
    <th role="rowheader" scope="row"><strong>{r.customer}</strong><p>{r.product} · {r.unit}</p></th>
    {sources.map(([s, name]) => (
@@ -109,7 +127,7 @@ function Row({row:r,edit}:{row:any;edit:(l:any,issue?:boolean)=>void}){
     </td>
    ))}
    <td role="cell" className="settlement-status">
-    <button data-attention={r.status==='수량 차이'} onClick={()=>setOpen(!open)} aria-expanded={open}>
+    <button data-attention={r.status==='수량 차이'} onClick={toggle} aria-expanded={open}>
      {r.status} <span aria-hidden="true">{open?'▴':'▾'}</span>
     </button>
    </td>

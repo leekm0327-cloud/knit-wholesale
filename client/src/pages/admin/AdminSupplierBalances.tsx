@@ -1,3 +1,4 @@
+import "@/components/admin-records.css";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useState } from "react";
 import { AdminFold } from "@/components/AdminFold";
@@ -23,20 +24,24 @@ interface BalanceResponse {
 export default function AdminSupplierBalances() {
   const [, navigate] = useLocation();
   const [status, setStatus] = useState("전체");
+  const [sort, setSort] = useState("default");
   const [search, setSearch] = useState("");
   const { data, isLoading, isError, refetch } = useQuery<BalanceResponse>({
     queryKey: ["/api/admin/supplier-balances"],
     refetchInterval: 30000,
   });
 
-  const rows = (data?.balances ?? []).filter(b => matchesSearch(search, [b.name,b.contact,b.phone]));
+  const rows = (data?.balances ?? []).filter(b => matchesSearch(search, [b.name,b.contact,b.phone,won(b.balance)]));
   const groups = [
     { label: "전체", rows },
     { label: "미지급", rows: rows.filter(b => b.balance > 0) },
     { label: "선지급", rows: rows.filter(b => b.balance < 0) },
     { label: "정산", rows: rows.filter(b => b.balance === 0) },
   ];
-  const shown = groups.find(g => g.label === status)?.rows ?? rows;
+  const shown = [...(groups.find(g => g.label === status)?.rows ?? rows)];
+  if (sort === "high") shown.sort((a,b) => b.balance - a.balance);
+  if (sort === "low") shown.sort((a,b) => a.balance - b.balance);
+  if (sort === "name") shown.sort((a,b) => a.name.localeCompare(b.name, "ko"));
   return (
     <AdminLayout>
       <div className="flow-page erp-page desk-page desk-supplierbalances">
@@ -54,9 +59,15 @@ export default function AdminSupplierBalances() {
         {/* 공급처별 채무 */}
         <Card className="overflow-hidden">
           <div className="desk-directory"><h2>공급처별 채무</h2>
-            <input type="search" aria-label="공급처별 채무 검색" placeholder="공급처·담당자·연락처 검색"
+            <input type="search" aria-label="공급처별 채무 검색" placeholder="공급처·담당자·연락처·잔액"
               value={search} onChange={e => setSearch(e.target.value)} />
-            <ResetFilters active={!!search || status !== "전체"} reset={()=>{setSearch(""); setStatus("전체")}} />
+            <select className="record-sort" aria-label="공급처 정렬" value={sort} onChange={e => setSort(e.target.value)}>
+              <option value="default">기본순</option>
+              <option value="high">잔액 높은순</option>
+              <option value="low">잔액 낮은순</option>
+              <option value="name">공급처명순</option>
+            </select>
+            <ResetFilters active={!!search || status !== "전체" || sort !== "default"} reset={()=>{setSearch(""); setStatus("전체"); setSort("default");}} />
           </div>
           {!isLoading && <div className="desk-tabs">{groups.map(g => (
             <button key={g.label} aria-pressed={status === g.label} onClick={() => setStatus(g.label)}>

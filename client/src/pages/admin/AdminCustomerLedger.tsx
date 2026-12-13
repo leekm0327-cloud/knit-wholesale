@@ -1,4 +1,4 @@
-import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
+import { useLedgerRows, BackToSearch } from "@/components/AdminRecords";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
@@ -50,10 +50,9 @@ export default function AdminCustomerLedger() {
     }
   }
 
-  const [term, setTerm] = useState("");
-  const entries = (data?.rows ?? []).filter(r => {
+  const { entries, controls, active } = useLedgerRows(data?.rows ?? [], "order", ["주문", "입금"], r => {
     const fields = r.kind === "order" ? ["주문", r.orderNo, r.status === "pending" ? "미처리" : r.status === "cancelled" ? "취소" : ""] : ["입금", METHOD_LABEL[r.method] ?? r.method, r.memo];
-    return matchesSearch(term, [fmtDate(r.date), ...fields]);
+    return [fmtDate(r.date), ...fields];
   });
   const b = data?.balance;
   const payments = new Map(data?.payments.map(p => [p.id, p]));
@@ -96,12 +95,8 @@ export default function AdminCustomerLedger() {
             <div className="ar-heading">
               <h2>거래 원장</h2><p>{data.rows.length}건</p>
             </div>
-            <div className="flow-tools no-print">
-                <input type="search" value={term} aria-label="거래 원장 검색" placeholder="일자·주문번호·입금 수단·메모" onChange={e=>setTerm(e.target.value)}/>
-                <ResetFilters active={!!term} reset={()=>setTerm("")}/>
-                {term && <span role="status">{entries.length}건 표시 · 잔액은 각 거래 당시 기준입니다.</span>}
-              </div>
-              {term && !entries.length ? <p className="py-5">일치하는 거래가 없습니다.</p> : data.rows.length === 0 ? (
+            {controls}
+              {active && !entries.length ? <p className="py-5">일치하는 거래가 없습니다.</p> : data.rows.length === 0 ? (
               <p className="ar-message">거래 내역이 없습니다.</p>
             ) : (
               <table className="ar-ledger" aria-label="거래 원장" role="table">
@@ -152,6 +147,7 @@ export default function AdminCustomerLedger() {
                 </tbody>
               </table>
             )}
+            <BackToSearch target="ledger-search" visible={entries.length >= 6} />
           </>
         )}
       </div>

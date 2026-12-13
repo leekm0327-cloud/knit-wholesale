@@ -90,7 +90,8 @@ export default function AdminSmartstoreOrders(){
            { title: "발송 기한 초과", short: "기한 초과", match: o => inQueue(o, "late"), alert: true },
            { title: "취소·반품·교환", short: "취소 등", match: o => inQueue(o, "claim"), alert: true },
          ]}
-         searchText={o => [o.orderId, o.name, o.option].join(" ")}
+         searchText={o => [o.orderId, o.name, o.option, localTime(o.paidAt), o.amount, money(o.amount)].join(" ")}
+         summary={o => [o.name, o.option, `${o.quantity ?? "—"}개`, money(o.amount)].filter(Boolean).join(" · ")}
          status={{ labels: smartstoreStatusNames, value: o => o.status }}
          render={o => <>
            <span className="on-meta">

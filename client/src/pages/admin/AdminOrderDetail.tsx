@@ -65,7 +65,12 @@ export default function AdminOrderDetail() {
   const [checkingStatus,setCheckingStatus]=useState(false);
   const checkStatusLock=useRef(false);
   const savingLock = useRef(false);
-  const [returnList] = useState(() => new URLSearchParams(window.location.search).get("fromOrderList") === "1" ? orderViewHref(readOrderView(window.location.search)) : null);
+  const [returnList] = useState(() => {
+    if (new URLSearchParams(window.location.search).get("fromOrderList") !== "1") return null;
+    const back = new URL(orderViewHref(readOrderView(window.location.search)), window.location.href);
+    if (id && /^\d+$/.test(id)) back.searchParams.set("returnOrder", id);
+    return back.href;
+  });
   const [editing, setEditing] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);

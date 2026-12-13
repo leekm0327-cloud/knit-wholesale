@@ -123,13 +123,35 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
      const link = nav.querySelector<HTMLElement>('[aria-current="page"]');
      if (!link) { nav.scrollLeft = 0; return; }
      if (nav.scrollWidth > nav.clientWidth) {
-       const center = link.getBoundingClientRect().left - nav.getBoundingClientRect().left + link.offsetWidth / 2;
-       nav.scrollLeft += center - nav.clientWidth / 2;
+       // Start with a complete label and keep the active page in the visible group.
+       const left = nav.getBoundingClientRect().left;
+       const x = (item: Element) => item.getBoundingClientRect().left - left + nav.scrollLeft;
+       const start = x(nav.firstElementChild ?? link);
+       const end = x(link) + link.offsetWidth;
+       let first = link;
+       while (first.previousElementSibling instanceof HTMLElement) {
+         const previous = first.previousElementSibling;
+         if (end - x(previous) > nav.clientWidth - 2 * start) break;
+         first = previous;
+       }
+       nav.scrollLeft = x(first) - start;
      }
    };
-   reveal();
-   window.addEventListener("resize", reveal);
-   return () => window.removeEventListener("resize", reveal);
+   const edges = () => {
+     nav.toggleAttribute("data-more-before", nav.scrollLeft > 1);
+     nav.toggleAttribute("data-more-after", nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1);
+   };
+   const sync = () => { reveal(); edges(); };
+   sync();
+   nav.addEventListener("scroll", edges, { passive: true });
+   window.addEventListener("resize", sync);
+   const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
+   observer?.observe(nav);
+   return () => {
+     nav.removeEventListener("scroll", edges);
+     window.removeEventListener("resize", sync);
+     observer?.disconnect();
+   };
  }, [location, isLoading, user?.role, isOwner, authUnknown]);
  useEffect(() => {
    const key = (e: KeyboardEvent) => {

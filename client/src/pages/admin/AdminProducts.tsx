@@ -135,7 +135,7 @@ export default function AdminProducts() {
     groupFilter !== "all" && groupFilter,
     categoryFilter !== "all" && (categoryOptions.find(c => c.key === categoryFilter)?.label ?? categoryFilter),
     saleFilter !== "all" && (saleFilter === "1" ? "판매 중" : "품절"),
-    sort !== "order" && (sort === "name" ? "상품명순" : "낮은 가격순"),
+    sort !== "order" && (sort === "name" ? "상품명순" : sort === "high" ? "높은 가격순" : "낮은 가격순"),
   ].filter(Boolean);
   const resetFilters = () => { setSearch(""); setGroupFilter("all"); setCategoryFilter("all"); setSaleFilter("all"); setSort("order"); };
   const visibleProducts = (products ?? []).filter(p => {
@@ -144,8 +144,8 @@ export default function AdminProducts() {
       && (groupFilter === "all" || c?.groupLabel === groupFilter)
       && (categoryFilter === "all" || p.category === categoryFilter)
       && (saleFilter === "all" || p.available === Number(saleFilter))
-      && matchesSearch(search, [p.name, p.origin, p.ecountCode, categoryLabel(p.category)]);
-  }).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "ko") : sort === "price" ? a.price - b.price || a.id - b.id : a.sortOrder - b.sortOrder || a.id - b.id);
+      && matchesSearch(search, [p.name, p.origin, p.ecountCode, categoryLabel(p.category), won(p.price)]);
+  }).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "ko") : sort === "price" ? a.price - b.price || a.id - b.id : sort === "high" ? b.price - a.price || a.id - b.id : a.sortOrder - b.sortOrder || a.id - b.id);
   const invalidateProducts = () => queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith("/api/products") || q.queryKey[0] === "/api/admin/offer-list" });
   async function toggleHidden(p: Product) {
     setVisibilityBusy(p.id);
@@ -317,7 +317,7 @@ export default function AdminProducts() {
         <section className="product-filters" aria-label="상품 찾기">
           {categoryError && !isError && <ListRetry subject="상품 분류" retry={retryCategory} />}
           <div className="work-product-search">
-            <div className="col-span-2"><Label htmlFor="product-search">상품 검색</Label><Input id="product-search" type="search" className="mt-1.5" placeholder="상품명, 원산지, 품목코드 검색" value={search} onChange={e => setSearch(e.target.value)} /></div>
+            <div className="col-span-2"><Label htmlFor="product-search">상품 검색</Label><Input id="product-search" type="search" className="mt-1.5" placeholder="상품명·원산지·품목코드·판매가 검색" value={search} onChange={e => setSearch(e.target.value)} /></div>
             <button type="button" aria-expanded={filtersOpen} aria-controls="product-options"
               onClick={() => setFiltersOpen(!filtersOpen)}>
               필터·정렬{applied.length > 0 ? ` ${applied.length}` : ""} {filtersOpen ? "−" : "+"}
@@ -329,7 +329,7 @@ export default function AdminProducts() {
             <div><Label htmlFor="product-category-filter">상품 분류</Label><select id="product-category-filter" className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 text-sm" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="all">전체 분류</option>{categoryOptions.filter(c => groupFilter === "all" || c.groupLabel === groupFilter).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}</select></div>
             <div><Label htmlFor="product-sale-filter">판매 상태</Label><select id="product-sale-filter" className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 text-sm" value={saleFilter} onChange={e => setSaleFilter(e.target.value)}><option value="all">전체 상태</option><option value="1">판매중</option><option value="0">품절</option></select></div>
             <div><Label htmlFor="product-sort">정렬</Label><select id="product-sort" value={sort} onChange={e => setSort(e.target.value)}>
-              <option value="order">노출 순서</option><option value="name">상품명순</option><option value="price">낮은 가격순</option>
+              <option value="order">노출 순서</option><option value="name">상품명순</option><option value="price">낮은 가격순</option><option value="high">높은 가격순</option>
             </select></div>
           </div>
           <div role="group" className="management-tabs" aria-label="상품 표시 상태">

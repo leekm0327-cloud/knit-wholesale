@@ -1,3 +1,4 @@
+import "../admin-records.css";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Download, RefreshCw } from "lucide-react";
@@ -90,13 +91,14 @@ export function OrderRange({ basis, applied, busy, preset, submit, fields, extra
 type Queue<T> = { title: string; short?: string; match: (order: T) => boolean; alert?: boolean };
 type Row = { id: string; buyerName: string };
 type ListProps<T> = {
+  summary: (order: T) => string;
   orders: T[]; queues: Queue<T>[]; searchText: (order: T) => string;
   status?: { labels: Record<string, string>; value: (order: T) => string };
   render: (order: T) => ReactNode; select: (id: string) => void; download: (orders: T[]) => void;
 };
 
 const pageSize = 50;
-export function OnlineOrders<T extends Row>({ orders, queues, searchText, status, render, select, download }: ListProps<T>) {
+export function OnlineOrders<T extends Row>({ orders, queues, searchText, summary, status, render, select, download }: ListProps<T>) {
   const [queue, setQueue] = useState("");
   const [text, setText] = useState("");
   const [state, setState] = useState("");
@@ -113,6 +115,7 @@ export function OnlineOrders<T extends Row>({ orders, queues, searchText, status
   const visible = filtered.slice((current - 1) * pageSize, current * pageSize);
   const ids = new Set(chosen);
   const selected = filtered.filter(o => ids.has(o.id));
+  const otherPages = selected.filter(o => !visible.some(row => row.id === o.id)).length;
   const allVisible = visible.length > 0 && visible.every(o => ids.has(o.id));
   function resetSelection() {
     setPage(1);
@@ -147,7 +150,7 @@ export function OnlineOrders<T extends Row>({ orders, queues, searchText, status
       </div>
       {active.short && active.short !== active.title && <p className="on-filter-caption">{active.title} · {filtered.length}건</p>}
       <div className="on-search">
-        <Input type="search" aria-label="주문번호, 구매자, 상품, 옵션 검색" placeholder="번호·구매자·상품·옵션 검색"
+        <Input type="search" aria-label="주문번호, 구매자, 상품, 옵션, 날짜, 금액 검색" placeholder="번호·구매자·상품·금액 검색"
           value={text} onChange={e => { resetSelection(); setText(e.target.value); }} />
         {status && <select value={state} aria-label="상품주문 상태" onChange={e => { resetSelection(); setState(e.target.value); }}>
           <option value="">전체 상태</option>
@@ -186,6 +189,18 @@ export function OnlineOrders<T extends Row>({ orders, queues, searchText, status
                 <Download size={15} />준비 목록 CSV
               </button>
             </div>
+            {!!selected.length && <details className="record-review no-print">
+              <summary>선택 내역 확인 · {selected.length}건{otherPages > 0 && ` (다른 페이지 ${otherPages}건 포함)`}</summary>
+              <p>아래 주문이 준비 목록 CSV에 포함됩니다. 검색어나 필터를 바꾸면 선택이 해제됩니다.</p>
+              <ul>{selected.map(order => (
+                <li key={order.id}>
+                  <div><strong>{order.buyerName || "주문자 정보 없음"} · {order.id}</strong>
+                    <span>{summary(order)}</span></div>
+                  <button type="button" aria-label={order.id + " 선택에서 제외"}
+                    onClick={() => setChosen(prev => prev.filter(id => id !== order.id))}>제외</button>
+                </li>
+              ))}</ul>
+            </details>}
             {visible.map(order => (
               <div key={order.id} className="on-record" data-selected={ids.has(order.id)}>
                 <label>

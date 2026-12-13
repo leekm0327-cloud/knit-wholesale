@@ -86,9 +86,12 @@ export default function AdminVisitSetups() {
     }
   }
 
+  const [sort, setSort] = useState("default");
   const all = list ?? [];
   const items = all.filter(it => (status === "all" || it.status === status) &&
-    matchesSearch(term, [it.businessName, it.contactName, it.phone, it.preferredDate1, it.preferredDate2, it.confirmedDate, it.adminMemo, it.message]));
+    matchesSearch(term, [it.businessName, it.contactName, it.phone, it.preferredDate1, it.preferredDate2, it.confirmedDate, it.adminMemo, it.message, fmtDate(it.createdAt)]));
+  if (sort === "old") items.sort((a,b) => a.createdAt - b.createdAt);
+  if (sort === "name") items.sort((a,b) => a.businessName.localeCompare(b.businessName, "ko"));
   const newCount = all.filter((i) => i.status === "new").length;
 
   return (
@@ -103,14 +106,18 @@ export default function AdminVisitSetups() {
         </div>
 
         <div className="sales-tools">
-          <input type="search" aria-label="상호·담당자·연락처·방문일" placeholder="상호·담당자·연락처·방문일" value={term} onChange={e => setTerm(e.target.value)} />
+          <input type="search" aria-label="상호·담당자·연락처·방문일" placeholder="상호·담당자·연락처·방문일·접수일" value={term} onChange={e => setTerm(e.target.value)} />
+          <select aria-label="접수 정렬" value={sort} onChange={e => setSort(e.target.value)}>
+            <option value="default">기본순</option><option value="old">먼저 접수한 순</option>
+            <option value="name">상호명순</option>
+          </select>
           <select aria-label="진행 상태 필터" value={status} onChange={e => setStatus(e.target.value)}>
             <option value="all">모든 상태</option>
             {VISIT_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
           </select>
           {list && !isError && <>
             <button type="button" aria-pressed={status === "new"} onClick={() => setStatus(status === "new" ? "all" : "new")}>신규 {newCount}건</button>
-            <ResetFilters active={!!term || status !== "all"} reset={() => { setTerm(""); setStatus("all"); }} />
+            <ResetFilters active={!!term || sort !== "default" || status !== "all"} reset={() => { setSort("default"); setTerm(""); setStatus("all"); }} />
           <small aria-live="polite">{items.length}건 표시</small>
           </>}
         </div>

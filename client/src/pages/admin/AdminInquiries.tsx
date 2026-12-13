@@ -68,11 +68,14 @@ export default function AdminInquiries() {
   }
 
   const [typeFilter, setTypeFilter] = useState<"all" | InquiryType>("all");
+  const [sort, setSort] = useState("default");
   const all = list ?? [];
   const group = typeFilter === "all" ? all : all.filter((i) => (i.inquiryType ?? "wholesale") === typeFilter);
   const items = group.filter(it =>
     (status === "all" || (status === "new" ? it.status === "new" : it.status !== "new")) &&
-    matchesSearch(term, [it.businessName, it.contactName, it.phone, it.email, it.region, it.adminMemo, it.message]));
+    matchesSearch(term, [it.businessName, it.contactName, it.phone, it.email, it.region, it.adminMemo, it.message, fmtDate(it.createdAt)]));
+  if (sort === "old") items.sort((a,b) => a.createdAt - b.createdAt);
+  if (sort === "name") items.sort((a,b) => a.businessName.localeCompare(b.businessName, "ko"));
   const newCount = group.filter((i) => i.status === "new").length;
   const TYPE_FILTERS: { value: "all" | InquiryType; label: string }[] = [
     { value: "all", label: "전체" },
@@ -109,14 +112,18 @@ export default function AdminInquiries() {
         </div>
 
         <div className="sales-tools">
-          <input type="search" aria-label="상호·담당자·연락처·문의 내용" placeholder="상호·담당자·연락처·문의 내용" value={term} onChange={e => setTerm(e.target.value)} />
+          <input type="search" aria-label="상호·담당자·연락처·문의 내용" placeholder="상호·담당자·연락처·내용·접수일" value={term} onChange={e => setTerm(e.target.value)} />
+          <select aria-label="접수 정렬" value={sort} onChange={e => setSort(e.target.value)}>
+            <option value="default">기본순</option><option value="old">먼저 접수한 순</option>
+            <option value="name">상호명순</option>
+          </select>
           <select aria-label="진행 상태 필터" value={status} onChange={e => setStatus(e.target.value)}>
             <option value="all">모든 상태</option>
             <option value="new">신규</option><option value="contacted">연락 완료</option>
           </select>
           {list && !isError && <>
             <button type="button" aria-pressed={status === "new"} onClick={() => setStatus(status === "new" ? "all" : "new")}>신규 {newCount}건</button>
-            <ResetFilters active={!!term || status !== "all" || typeFilter !== "all"} reset={() => { setTerm(""); setStatus("all"); setTypeFilter("all"); }} />
+            <ResetFilters active={!!term || sort !== "default" || status !== "all" || typeFilter !== "all"} reset={() => { setSort("default"); setTerm(""); setStatus("all"); setTypeFilter("all"); }} />
           <small aria-live="polite">{items.length}건 표시</small>
           </>}
         </div>

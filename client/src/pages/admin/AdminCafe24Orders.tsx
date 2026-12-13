@@ -116,7 +116,8 @@ export default function AdminCafe24Orders(){
            { title: "배송 중", match: o => inQueue(o, "shipping") },
            { title: "취소·반품·교환", short: "취소 등", match: o => inQueue(o, "claim"), alert: true },
          ]}
-         searchText={o => o.items.flatMap(i => [i.name, i.option]).join(" ")}
+         searchText={o => [localTime(o.orderedAt), o.amount, money(o), ...o.items.flatMap(i => [i.name, i.option])].join(" ")}
+         summary={o => [...o.items.map(i => [i.name, i.option, `${i.quantity ?? "—"}개`].filter(Boolean).join(" · ")), money(o)].join(" / ")}
          render={o => <>
            <span className="on-meta">
              <strong data-alert={o.cancelled === "T" || o.paid !== "T"}>

@@ -1,3 +1,5 @@
+import { PartnerFind } from "@/components/PartnerFind";
+import "@/components/admin-records.css";
 import { ListRetry, matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
@@ -243,6 +245,11 @@ function Conversation({ customerId, threadName, onBack }: { customerId: number; 
         </button>
       </div>
 
+      <PartnerFind key={customerId} compact label="현재 대화 검색" placeholder="메시지·보낸 사람·날짜 찾기"
+        rows={messages.map(m => ({
+          id: "thread-msg-" + m.id,
+          fields: [m.body, fmtTime(m.createdAt), m.sender === "admin" ? "니트커피" : customerName],
+        }))} />
       {/* 메시지 목록 */}
       <div ref={scrollRef} className="work-messages" role="log" aria-label="주고받은 메시지">
         {isLoading ? (
@@ -258,7 +265,7 @@ function Conversation({ customerId, threadName, onBack }: { customerId: number; 
           messages.map((m) => {
             const mine = m.sender === "admin";
             return (
-              <div key={m.id} className="work-chat-line" data-outgoing={mine}>
+              <div key={m.id} id={"thread-msg-" + m.id} className="work-chat-line" data-outgoing={mine}>
                 <div>
                   <div className="work-chat-meta">
                     <strong>{mine ? "니트커피" : customerName || "거래처"}</strong>

@@ -1,3 +1,4 @@
+import { matchesSearch } from "./record-search";
 import type { Order, OrderItem } from "@shared/schema";
 
 const statuses = ["all", "pending", "done", "cancelled"] as const;
@@ -67,7 +68,11 @@ export function filterAdminOrders(orders: Order[], view: OrderView, now = Date.n
   return orders.filter(o => {
     if (view.quick && o.quickRequest !== 1 || view.sample && o.isSample !== 1) return false;
     if (view.status !== "all" && o.status !== view.status) return false;
-    if (query && !o.orderNo.toLowerCase().includes(query) && !orderShop(o).toLowerCase().includes(query) && !orderItems(o).some(i=>i.name.toLowerCase().includes(query))) return false;
+    if (query && !matchesSearch(query, [
+      o.orderNo, orderShop(o), ...orderItems(o).map(i => i.name),
+      view.range === "received" ? kstOrderDate(o.createdAt) : effectiveOrderDate(o),
+      `${o.totalAmount}원`,
+    ])) return false;
     if (view.range === "received") return o.status !== "cancelled" && kstOrderDate(o.createdAt) === (view.from || kstOrderDate(now));
     const date = effectiveOrderDate(o);
     if (rolledFrom && date < rolledFrom) return false;

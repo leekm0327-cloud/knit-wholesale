@@ -1,3 +1,4 @@
+import { DayIndex, BackToSearch } from "@/components/AdminRecords";
 import { matchesSearch } from "@/components/AdminListTools";
 import RoasteryDispatch, { DispatchHistory } from '@/components/RoasteryDispatch';
 import { normalizeTrackingNumber, type DispatchSummary } from '@shared/roastery-dispatch';
@@ -9,7 +10,7 @@ import {useAuth} from '@/lib/auth';
 import {API_BASE} from '@/lib/queryClient';
 import {useLocation} from 'wouter';
 import {describeShippingNotice, groupPackingLines, readShippingSheetRows, selectShippingView, suggestShippingColumns, validateShippingDraft, type ShippingNoticeRecord} from '@shared/roastery-shipping-ui';
-import { shipmentTrackingNumbers, normalizeOrderTracking } from '@shared/shipping';
+import { shipmentTrackingNumbers } from '@shared/shipping';
 import './roastery-shipping.css';
 import '@/components/admin-workflow.css';
 
@@ -175,12 +176,10 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
    ] : []),
  ];
  const term = search.trim().toLowerCase();
- const tracking = normalizeOrderTracking(term);
  const found = currentOrders.filter(o => {
-   if (!term || matchesSearch(term,[o.orderNo, o.recipient.business, ...o.items.map(i=>i.name)])) return true;
-   if (!tracking || !/^\d+$/.test(tracking)) return false;
+   if (!term) return true;
    const numbers = [o.shipment?.tracking, o.legacyTrackingNo, ...(o.dispatch?.consignments.flatMap(shipmentTrackingNumbers) ?? [])];
-   return numbers.some(number => !!number && normalizeOrderTracking(number).includes(tracking));
+   return matchesSearch(term, [o.orderNo, o.recipient.business, ...o.items.map(i => i.name), ...numbers]);
  });
  const selectedQueue = queues.find(queue => queue.key === filter) ?? queues[0];
  const visible = found.filter(selectedQueue.matches);
@@ -228,7 +227,7 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
      </button>;
    })}
  </div>
- <div className="ship-toolbar"><label>주문 검색<input type="search" placeholder="주문번호 · 거래처 · 상품명 · 송장번호" value={search} onChange={e=>setSearch(e.target.value)}/></label>{management&&<label className="ship-view-select">표시<select aria-label="표시" value={filter} onChange={e=>setFilter(e.target.value)}><option value="missing">출고할 주문</option><option value="partial">부분출고</option><option value="complete">출고 등록 완료</option><option value="review">출고 검토 필요</option><option value="notice">알림톡 결과 확인 필요</option><option value="all">전체 담당 주문</option></select></label>}<div className="ship-toolbar-actions">{search && <button type="button" onClick={() => setSearch("")}>검색 지우기</button>}<button type="button" disabled={busy} onClick={()=>act(refresh)}>새로고침</button>{partnerLayout&&<button type="button" disabled={busy} onClick={()=>document.getElementById('shipping-editor-title')?.focus()}>송장 엑셀 업로드로 이동</button>}</div></div>
+ <div className="ship-toolbar"><label>주문 검색<input id="shipping-search" type="search" placeholder="주문번호 · 거래처 · 상품명 · 송장번호" value={search} onChange={e=>setSearch(e.target.value)}/></label>{management&&<label className="ship-view-select">표시<select aria-label="표시" value={filter} onChange={e=>setFilter(e.target.value)}><option value="missing">출고할 주문</option><option value="partial">부분출고</option><option value="complete">출고 등록 완료</option><option value="review">출고 검토 필요</option><option value="notice">알림톡 결과 확인 필요</option><option value="all">전체 담당 주문</option></select></label>}<div className="ship-toolbar-actions">{search && <button type="button" onClick={() => setSearch("")}>검색 지우기</button>}<button type="button" disabled={busy} onClick={()=>act(refresh)}>새로고침</button>{partnerLayout&&<button type="button" disabled={busy} onClick={()=>document.getElementById('shipping-editor-title')?.focus()}>송장 엑셀 업로드로 이동</button>}</div></div>
  <div className="flow-links">
  <p className="ship-muted ship-queue-count" id="ship-queue-count" tabIndex={-1} role="status">{queueReady ? `${selectedQueue.label} · ${visible.length}건${term ? " 검색 결과" : ""}` : queueLoading ? "불러오는 중…" : "목록 확인 필요"}</p>
  {queueReady && management && term && filter!=="all" && found.length>visible.length &&
@@ -236,7 +235,9 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
  </div>
  {management && (filter==="all" || filter==="review") && <p className="ship-muted">한 주문이 출고 상태와 검토·알림톡 목록에 함께 표시될 수 있습니다.</p>}
  {admin&&filter==='notice'&&<p className="ship-muted">발송 요청이 접수됐는지 먼저 확인하세요. 이 화면에서는 재발송하지 않습니다.</p>}
- <section aria-label="담당 주문 목록" className="ship-list">{!queueLoading&&!error&&!visible.length&&<p className="ship-empty">{search?'검색 조건에 맞는 담당 주문이 없습니다.':'이 상태의 담당 주문이 없습니다.'}</p>}{groups.map(([day,dayOrders])=><section className="ship-day" key={day} hidden={!dayOrders.some(o => visibleIds.has(o.id))} aria-label={`주문일 ${day}`}><h2>주문일 <time dateTime={day}>{day.replaceAll('-','.')}</time><small>{dayOrders.filter(o => visibleIds.has(o.id)).length}건</small></h2>
+ {queueReady && !error && <DayIndex prefix="ship-on-" days={groups.map(([date, list]) =>
+   [date, list.filter(o => visibleIds.has(o.id)).length])} />}
+ <section aria-label="담당 주문 목록" className="ship-list">{!queueLoading&&!error&&!visible.length&&<p className="ship-empty">{search?'검색 조건에 맞는 담당 주문이 없습니다.':'이 상태의 담당 주문이 없습니다.'}</p>}{groups.map(([day,dayOrders])=><section className="ship-day" key={day} hidden={!dayOrders.some(o => visibleIds.has(o.id))} aria-label={`주문일 ${day}`}><h2 tabIndex={-1} id={"ship-on-"+day}>주문일 <time dateTime={day}>{day.replaceAll('-','.')}</time><small>{dayOrders.filter(o => visibleIds.has(o.id)).length}건</small></h2>
  {dayOrders.map(o=><article key={o.id} className="ship-order"
    hidden={!visibleIds.has(o.id)}
    onChangeCapture={() => editing.current.add(o.id)}
@@ -284,6 +285,7 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
  <button disabled={busy} onClick={()=>act(async()=>{setHistory(await request((admin?'/api/admin/roastery-shipping/':'/api/roastery/orders/')+o.id+'/history'));setHistoryId(o.id);})}>처리 이력</button></div>
  {historyId===o.id&&<div className="ship-history"><button onClick={()=>setHistoryId(null)}>이력 닫기</button>{history.length?history.map(h=><p key={h.id}>{new Date(h.created_at).toLocaleString('ko-KR')} · {({assigned:'담당 배정',preparation:'준비 상태 변경',tracking_submitted:'송장 저장',admin_tracking_submitted:'관리자 송장 저장',dispatch_reported:'발송 보고',partial_dispatched:'부분출고 등록',dispatch_completed:'전량 출고 완료',partial_dispatch_closed:'출고 마감',admin_approve:'송장 승인',admin_reject:'송장 반려','admin_confirm-dispatch':'발송 확인'} as Record<string,string>)[h.action]||h.action}</p>):<p>처리 이력이 없습니다.</p>}</div>}
  </div>}</article>)}</section>)}</section>
+ <BackToSearch target="shipping-search" visible={queueReady && visible.length >= 5} />
  {partnerLayout&&<section className="ship-panel" id="shipping-editor" aria-labelledby="shipping-editor-title">
    <div className="ship-editor-head">
      <h2 id="shipping-editor-title" tabIndex={-1}>엑셀로 송장 등록</h2>

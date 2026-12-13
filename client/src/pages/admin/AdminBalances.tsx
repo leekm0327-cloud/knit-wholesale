@@ -35,10 +35,11 @@ export default function AdminBalances() {
   });
 
   const matches = (data?.balances ?? []).filter(b =>
-    matchesSearch(search, [b.businessName, b.managerName, b.phone]));
+    matchesSearch(search, [b.businessName, b.managerName, b.phone, won(b.balance), statusOf(b.balance)]));
   const reset = () => { setFilter("전체"); setSearch(""); setSort("default"); };
   const rows = matches.filter(b => filter === "전체" || statusOf(b.balance) === filter);
   if (sort === "amount") rows.sort((a, b) => b.balance - a.balance);
+  if (sort === "low") rows.sort((a, b) => a.balance - b.balance);
   if (sort === "name") rows.sort((a, b) => a.businessName.localeCompare(b.businessName, "ko"));
 
   return (
@@ -63,11 +64,12 @@ export default function AdminBalances() {
             <div className="ar-heading">
               <h2>거래처별 잔액</h2>
               <div className="ar-search">
-                <Input type="search" aria-label="상호·담당자·연락처" placeholder="상호·담당자·연락처"
+                <Input type="search" aria-label="상호·담당자·연락처·잔액" placeholder="상호·담당자·연락처·잔액"
                   value={search} onChange={e => setSearch(e.target.value)} />
                 <select aria-label="거래처 정렬" value={sort} onChange={e => setSort(e.target.value)}>
                   <option value="default">기본순</option>
                   <option value="amount">잔액 높은순</option>
+                  <option value="low">잔액 낮은순</option>
                   <option value="name">상호명순</option>
                 </select>
               </div>

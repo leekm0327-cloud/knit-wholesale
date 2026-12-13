@@ -42,6 +42,7 @@ export default function AdminCustomerActivity() {
   const [days, setDays] = useState(7);
   const [beanOnly, setBeanOnly] = useState(true);
   const [term, setTerm] = useState("");
+  const [sort, setSort] = useState("default");
   const [never, setNever] = useState(false);
   const [onlyOverdue, setOnlyOverdue] = useState(false);
 
@@ -50,11 +51,15 @@ export default function AdminCustomerActivity() {
 
   const rows = useMemo(() => {
     const all = (data?.rows ?? []).filter(r => (!never || r.daysSince < 0) &&
-      matchesSearch(term, [r.businessName, r.managerName, r.phone]));
+      matchesSearch(term, [r.businessName, r.managerName, r.phone, r.lastOrderDate]));
     if (!onlyOverdue) return all;
     return all.filter((r) => r.overdue).sort((a, b) => b.overdueRatio - a.overdueRatio);
   }, [data, onlyOverdue, never, term]);
 
+  const displayRows = [...rows];
+  if (sort === "name") displayRows.sort((a,b) => a.businessName.localeCompare(b.businessName, "ko"));
+  if (sort === "long") displayRows.sort((a,b) => b.daysSince - a.daysSince);
+  if (sort === "recent") displayRows.sort((a,b) => (b.lastOrderDate || "").localeCompare(a.lastOrderDate || ""));
   const overdueCount = (data?.rows ?? []).filter((r) => r.overdue).length;
   const neverCount = (data?.rows ?? []).filter((r) => r.daysSince < 0).length;
 
@@ -184,11 +189,15 @@ export default function AdminCustomerActivity() {
         {/* 목록 */}
         <Card className="overflow-hidden">
           <div className="sales-tools">
-            <input type="search" aria-label="상호·담당자·연락처" placeholder="상호·담당자·연락처" value={term} onChange={e => setTerm(e.target.value)} />
+            <input type="search" aria-label="상호·담당자·연락처" placeholder="상호·담당자·연락처·마지막 주문일" value={term} onChange={e => setTerm(e.target.value)} />
             <h2 className="text-sm font-semibold text-foreground">
               {never ? "주문 이력 없음" : onlyOverdue ? "주기를 넘긴 거래처" : "미주문 거래처"}
             </h2>
-            <ResetFilters active={!!term || never || onlyOverdue} reset={() => { setTerm(""); setNever(false); setOnlyOverdue(false); }} />
+            <select value={sort} aria-label="미주문 거래처 정렬" onChange={e => setSort(e.target.value)}>
+              <option value="default">기본순</option><option value="long">미주문 기간 긴순</option>
+              <option value="recent">최근 주문순</option><option value="name">상호명순</option>
+            </select>
+            <ResetFilters active={!!term || never || onlyOverdue || sort !== "default"} reset={() => { setTerm(""); setNever(false); setOnlyOverdue(false); setSort("default"); }} />
           <span className="text-xs text-muted-foreground">{rows.length}곳</span>
           </div>
 
@@ -204,7 +213,7 @@ export default function AdminCustomerActivity() {
             </p>
           ) : (
             <div className="divide-y">
-              {rows.map((r) => (
+              {displayRows.map((r) => (
                 <div
                   key={r.customerId}
                   className="sales-client flex flex-wrap items-center gap-x-4 gap-y-2 p-4"
