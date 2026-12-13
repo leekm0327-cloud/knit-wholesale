@@ -10,6 +10,7 @@ try {
 import express, { Response, NextFunction } from 'express';
 import type { Request } from 'express';
 import { registerRoutes } from "./routes";
+import { evaluateForecasts } from "./forecast-check";
 import { serveStatic } from "./static";
 import { createServer } from "node:http";
 import { startPartialDispatchNotices } from './partial-dispatch-notice';
@@ -130,6 +131,16 @@ app.use((req, res, next) => {
     },
     () => {
       log(`serving on port ${port}`);
+      // One bounded, read-only calculation after startup. No public route.
+      if (process.env.NODE_ENV === "production" && process.env.RAILWAY_DEPLOYMENT_ID &&
+          Date.now() >= Date.parse("2026-12-13T16:20:00+09:00") &&
+          Date.now() < Date.parse("2026-12-13T18:00:00+09:00")) {
+        setImmediate(() => {
+          evaluateForecasts(sqlite, "2026-12-13")
+            .then(result => console.log("[forecast-review] " + JSON.stringify(result)))
+            .catch(() => console.log("[forecast-review] unavailable"));
+        });
+      }
     },
   );
 })();
