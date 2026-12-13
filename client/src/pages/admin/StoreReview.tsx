@@ -170,7 +170,7 @@ export function BakePlan({userId,today}:Context) {
   const q=useQuery<DessertLog[]>({
     queryKey:["/api/admin/staff/dessert-logs","owner-plan",userId,today],
     queryFn:async ({signal})=>{
-      const d=await read("/api/admin/staff/dessert-logs?from="+dayPlus(today,-56)+"&to="+dayPlus(today,-1),signal);
+      const d=await read("/api/admin/staff/dessert-logs?from="+dayPlus(today,-112)+"&to="+dayPlus(today,-1),signal);
       if (!Array.isArray(d) || !d.every(r=>typeof r?.itemName==="string" && typeof r?.unit==="string")) throw new Error("생산 일지 오류");
       return d;
     },
@@ -185,7 +185,7 @@ export function BakePlan({userId,today}:Context) {
         <button type="button" aria-pressed={next} onClick={()=>setNext(true)}>내일</button>
       </div>
     </div>
-    <p>최근 8주 동안 같은 요일에 생산한 수량에서 폐기한 수량을 뺀 뒤 중앙값을 구했습니다. 당일 전체 생산량 기준입니다.</p>
+    <p>최근 8주 중 같은 요일의 생산량에서 폐기량을 뺀 값의 중앙값입니다. 과거 오차가 줄어든 품목은 최근 기록으로 보정합니다.</p>
     {q.isPending ? <p role="status">생산 일지를 확인하고 있습니다.</p> :
      q.isError ? <Retry label="생산 일지" run={q.refetch}/> :
      !rows.length ? <p>최근 8주에 생산 일지가 없습니다.</p> :
@@ -193,6 +193,13 @@ export function BakePlan({userId,today}:Context) {
        <div className="store-head"><strong>{r.name}</strong><b>{r.quantity===null ? "기록 부족" : r.quantity.toLocaleString("ko-KR")+r.unit}</b></div>
        <p>{weekday}요일 {r.count}일 기록
          {r.quantity!==null ? " · 폐기 제외 "+(r.low===r.high ? r.low : r.low+"~"+r.high)+r.unit : " · 최소 3일 필요"}</p>
+       {r.quantity!==null && <details>
+         <summary>{r.adjusted ? "최근 3일치로 보정 · 근거 보기" : "계산 근거 보기"}</summary>
+         <p>지난 16주 일지에서 같은 요일만 골라 각 날짜보다 앞서 기록된 수량으로 그날의 폐기 제외 수량을 예측했습니다.</p>
+         {r.review.usualError===null ? <p>비교 가능한 날이 {r.review.count}일입니다. 4일부터 보정 여부를 판단합니다.</p> :
+           <p>과거 {r.review.count}일의 평균 오차　8주 기준 {r.review.usualError.toFixed(1)}{r.unit} · 최근 3일치 {r.review.recentError.toFixed(1)}{r.unit}</p>}
+         <p>같은 요일 최근 3일치가 비교한 날의 60% 이상에서 더 정확하고 평균 오차가 15% 이상 줄면 최근 3일치의 중앙값을 사용합니다.</p>
+       </details>}
      </div>)}
     <p>생산과 폐기를 모두 기록한 날만 사용합니다. 조기 품절과 이월 재고, 예약 주문은 직접 확인해 주세요.</p>
     <Link href="/admin/staff/logs?tab=dessert">생산·폐기 일지 열기 →</Link>

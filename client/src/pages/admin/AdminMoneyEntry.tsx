@@ -471,8 +471,8 @@ export default function AdminMoneyEntry() {
             </div>
           </div>
           <div className="mt-4 space-y-1.5">
-            <Label className="text-xs">메모 (선택)</Label>
-            <Input
+            <Label htmlFor="entry-money-memo" className="text-xs">메모 (선택)</Label>
+            <Input id="entry-money-memo"
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
               onKeyDown={(e) => {

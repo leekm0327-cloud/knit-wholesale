@@ -242,7 +242,7 @@ export default function AdminOrderNew() {
           <div className="space-y-4">
             {/* 거래처 선택 */}
             <Card className="p-5">
-              <label className="mb-2 block text-sm font-semibold text-foreground">01　거래처 선택</label>
+              <label htmlFor="order-customer" className="mb-2 block text-sm font-semibold text-foreground">01　거래처 선택</label>
               <div className="sales-tools">
                 <input type="search" aria-label="상호·담당자·연락처" placeholder="상호·담당자·연락처" value={buyer} onChange={e => setBuyer(e.target.value)} />
                 <ResetFilters active={!!buyer} reset={()=>setBuyer("")} />
@@ -257,7 +257,7 @@ export default function AdminOrderNew() {
                   setLines([]);
                 }}
               >
-                <SelectTrigger data-testid="select-admin-order-customer">
+                <SelectTrigger id="order-customer" data-testid="select-admin-order-customer">
                   <SelectValue placeholder="거래처를 선택하세요">{selectedCustomer && selectedCustomer.businessName + " (" + selectedCustomer.managerName + ")"}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -278,7 +278,7 @@ export default function AdminOrderNew() {
 
             {/* 품목 추가 */}
             <Card className="p-5">
-              <label className="mb-2 block text-sm font-semibold text-foreground">02　품목 추가</label>
+              <label htmlFor="order-product" className="mb-2 block text-sm font-semibold text-foreground">02　품목 추가</label>
               <div className="sales-tools">
                 <input type="search" aria-label="상품명" placeholder="상품명" value={goods} onChange={e => { setGoods(e.target.value); setAddProductId(""); }} />
                 <ResetFilters active={!!goods} reset={()=>setGoods("")} />
@@ -286,7 +286,7 @@ export default function AdminOrderNew() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <Select value={addProductId} onValueChange={setAddProductId}>
-                  <SelectTrigger className="sales-product flex-1 min-w-0" data-testid="select-admin-order-product">
+                  <SelectTrigger className="sales-product flex-1 min-w-0" id="order-product" data-testid="select-admin-order-product">
                     <SelectValue placeholder="상품을 선택하세요" />
                   </SelectTrigger>
                   <SelectContent>
@@ -496,12 +496,12 @@ export default function AdminOrderNew() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-semibold text-foreground">메모</label>
+                <label htmlFor="order-note" className="mb-1 block text-sm font-semibold text-foreground">메모</label>
                 <Input
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="주문 메모 (선택)"
-                  data-testid="input-admin-order-note"
+                  id="order-note" data-testid="input-admin-order-note"
                 />
               </div>
               <label className="flex items-center gap-2 text-sm text-foreground">

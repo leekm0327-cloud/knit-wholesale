@@ -170,8 +170,8 @@ export default function AdminProductCategories() {
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="text-xs">표시명 *</Label>
-              <Input
+              <Label htmlFor="entry-category-label" className="text-xs">표시명 *</Label>
+              <Input id="entry-category-label"
                 value={newLabel}
                 onChange={(e) => {
                   setNewLabel(e.target.value);
@@ -181,8 +181,8 @@ export default function AdminProductCategories() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">코드값 (영문, 비우면 자동)</Label>
-              <Input
+              <Label htmlFor="entry-category-code" className="text-xs">코드값 (영문, 비우면 자동)</Label>
+              <Input id="entry-category-code"
                 value={newKey}
                 onChange={(e) => setNewKey(e.target.value)}
                 placeholder={newLabel ? slugify(newLabel) || "cold_brew" : "예: cold_brew"}

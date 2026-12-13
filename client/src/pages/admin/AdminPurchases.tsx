@@ -305,9 +305,9 @@ export default function AdminPurchases() {
           <Card className="mb-6 p-5">
           <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="text-xs">공급처 *</Label>
+              <Label htmlFor="entry-purchase-supplier" className="text-xs">공급처 *</Label>
               <Select value={supplierId} onValueChange={setSupplierId}>
-                <SelectTrigger data-testid="select-purchase-supplier">
+                <SelectTrigger id="entry-purchase-supplier" data-testid="select-purchase-supplier">
                   <SelectValue placeholder="공급처 선택" />
                 </SelectTrigger>
                 <SelectContent>
@@ -333,8 +333,8 @@ export default function AdminPurchases() {
               <p className="text-[11px] text-muted-foreground">자체 매장에서 사용할 매입은 매장을 선택하세요. 선택한 부문의 원가로 반영됩니다.</p>
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label className="text-xs">거래처 (선택)</Label>
-              <Input
+              <Label htmlFor="entry-purchase-customer" className="text-xs">거래처 (선택)</Label>
+              <Input id="entry-purchase-customer"
                 list="purchase-customer-list"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
@@ -357,7 +357,7 @@ export default function AdminPurchases() {
                 <div className="space-y-1">
                   <Label className="text-[11px] text-muted-foreground">제품</Label>
                   <Select value={l.productId ? String(l.productId) : "manual"} onValueChange={(v) => pickProduct(idx, v)}>
-                    <SelectTrigger data-testid={`select-line-product-${idx}`}>
+                    <SelectTrigger aria-label={String(idx + 1)+"번째 매입 상품"} data-testid={`select-line-product-${idx}`}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -370,7 +370,7 @@ export default function AdminPurchases() {
                 </div>
                 <div className="space-y-1">
                   <Label className="text-[11px] text-muted-foreground">품목명</Label>
-                  <Input value={l.name} onChange={(e) => updateLine(idx, { name: e.target.value })} placeholder="품목명" data-testid={`input-line-name-${idx}`} />
+                  <Input value={l.name} onChange={(e) => updateLine(idx, { name: e.target.value })} aria-label={String(idx + 1)+"번째 매입 품목명"} placeholder="품목명" data-testid={`input-line-name-${idx}`} />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor={"knit-line-qty-" + idx} className="text-[11px] text-muted-foreground">수량</Label>
@@ -400,8 +400,8 @@ export default function AdminPurchases() {
           </Button>
 
           <div className="mt-4 space-y-1.5">
-            <Label className="text-xs">메모</Label>
-            <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="비고" data-testid="input-purchase-memo" />
+            <Label htmlFor="entry-purchase-memo" className="text-xs">메모</Label>
+            <Textarea id="entry-purchase-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="비고" data-testid="input-purchase-memo" />
           </div>
 
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-border pt-4">
@@ -605,9 +605,9 @@ function RepriceCard({ products }: { products: Product[] }) {
           </p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="text-xs">상품 *</Label>
+              <Label htmlFor="entry-reprice-product" className="text-xs">상품 *</Label>
               <Select value={productId} onValueChange={(v) => { setProductId(v); setPreview(null); }}>
-                <SelectTrigger data-testid="select-reprice-product">
+                <SelectTrigger id="entry-reprice-product" data-testid="select-reprice-product">
                   <SelectValue placeholder="상품 선택" />
                 </SelectTrigger>
                 <SelectContent>
@@ -618,8 +618,8 @@ function RepriceCard({ products }: { products: Product[] }) {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">새 매입단가 *</Label>
-              <Input
+              <Label htmlFor="entry-reprice-cost" className="text-xs">새 매입단가 *</Label>
+              <Input id="entry-reprice-cost"
                 inputMode="numeric"
                 value={price}
                 onChange={(e) => { setPrice(e.target.value.replace(/[^0-9]/g, "")); setPreview(null); }}

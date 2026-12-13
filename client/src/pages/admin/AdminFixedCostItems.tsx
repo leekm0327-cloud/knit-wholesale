@@ -133,8 +133,8 @@ export default function AdminFixedCostItems() {
           <Card className="mb-6 p-5">
           <div className="fin-new-fixed">
             <div className="flex-1 space-y-1.5">
-              <Label className="text-xs">새 항목명</Label>
-              <Input
+              <Label htmlFor="entry-fixed-name" className="text-xs">새 항목명</Label>
+              <Input id="entry-fixed-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(); }}
@@ -143,8 +143,8 @@ export default function AdminFixedCostItems() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">부문</Label>
-              <select
+              <Label htmlFor="entry-fixed-sector" className="text-xs">부문</Label>
+              <select id="entry-fixed-sector"
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 value={sector}
                 onChange={(e) => setSector(e.target.value as Sector)}
@@ -156,8 +156,8 @@ export default function AdminFixedCostItems() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">비용 구분</Label>
-              <select
+              <Label htmlFor="entry-fixed-type" className="text-xs">비용 구분</Label>
+              <select id="entry-fixed-type"
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 value={costType}
                 onChange={(e) => setCostType(e.target.value as CostType)}

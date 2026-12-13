@@ -303,9 +303,9 @@ export default function AdminAlimtalk() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <Label className="text-xs text-muted-foreground">발신프로필키 (PFID)</Label>
+                  <Label htmlFor="entry-sender-key" className="text-xs text-muted-foreground">발신프로필키 (PFID)</Label>
                   <div className="mt-1 flex gap-1">
-                    <Input
+                    <Input id="entry-sender-key"
                       defaultValue={s?.pfId}
                       onBlur={(e) => saveMut.mutate({ pfId: e.target.value })}
                       placeholder="KA01PF..."
@@ -318,8 +318,8 @@ export default function AdminAlimtalk() {
                 </div>
 
                 <div>
-                  <Label className="text-xs text-muted-foreground">발신번호</Label>
-                  <Input
+                  <Label htmlFor="entry-sender-phone" className="text-xs text-muted-foreground">발신번호</Label>
+                  <Input id="entry-sender-phone"
                     defaultValue={s?.sender}
                     onBlur={(e) => saveMut.mutate({ sender: e.target.value })}
                     placeholder="숫자만 (예: 01012345678)"
@@ -359,8 +359,8 @@ export default function AdminAlimtalk() {
                 </label>
 
                 <div>
-                  <Label className="text-xs text-muted-foreground">테스트로 받을 번호</Label>
-                  <Input
+                  <Label htmlFor="entry-test-phone" className="text-xs text-muted-foreground">테스트로 받을 번호</Label>
+                  <Input id="entry-test-phone"
                     defaultValue={s?.testPhone}
                     onBlur={(e) => saveMut.mutate({ testPhone: e.target.value })}
                     placeholder="휴대폰 번호"
@@ -399,8 +399,8 @@ export default function AdminAlimtalk() {
                     사용
                   </label>
                 </div>
-                <Label className="text-xs text-muted-foreground">받을 번호 (여러 개면 쉼표로 구분)</Label>
-                <Input
+                <Label htmlFor="entry-alert-phone" className="text-xs text-muted-foreground">받을 번호 (여러 개면 쉼표로 구분)</Label>
+                <Input id="entry-alert-phone"
                   defaultValue={s?.alertPhone}
                   onBlur={(e) => saveMut.mutate({ alertPhone: e.target.value })}
                   placeholder="휴대폰 번호"

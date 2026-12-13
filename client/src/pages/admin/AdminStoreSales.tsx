@@ -126,8 +126,8 @@ export default function AdminStoreSales() {
               <Input id="knit-sales-date" type="date" value={saleDate} onChange={(e) => setSaleDate(e.target.value)} data-testid="input-sale-date" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">부문 *</Label>
-              <select
+              <Label htmlFor="entry-sales-sector" className="text-xs">부문 *</Label>
+              <select id="entry-sales-sector"
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 value={sector}
                 onChange={(e) => setSector(e.target.value as Sector)}
@@ -144,8 +144,8 @@ export default function AdminStoreSales() {
             </div>
           </div>
           <div className="mt-4 space-y-1.5">
-            <Label className="text-xs">메모</Label>
-            <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="비고" data-testid="input-sale-memo" />
+            <Label htmlFor="entry-sales-memo" className="text-xs">메모</Label>
+            <Textarea id="entry-sales-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="비고" data-testid="input-sale-memo" />
           </div>
           <div className="mt-4 flex justify-end">
             <Button onClick={submit} disabled={busy} data-testid="button-submit-sale">

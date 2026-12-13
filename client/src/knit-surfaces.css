@@ -644,3 +644,73 @@ body[data-knit-surface=staff] .espresso-sensory .sensory-groups button[aria-pres
     max-height: min(94dvh, 780px, var(--menu-height, 94dvh));
   }
 }
+
+/* Enlarge actual hit areas, including the labels around compact controls. */
+@media screen {
+  body[data-knit-surface] :is(
+    .personal-shortcut, .erp-table td > button, .erp-error button,
+    .ar-message button, .people-empty button, .ar-description button, .ar-shop button,
+    .account-directory .customer-sort, .account-identity button, .account-pending-row button,
+    .account-directory td button, .order-progress button, .order-progress a,
+    .sales-consult input:not([type=checkbox]), .sales-quotes input:not([type=checkbox]),
+    .sales-consult textarea, .sales-consult button, [data-testid=button-reprice-toggle],
+    [data-testid=button-delete-thread], .sales-summary [data-testid^="button-toggle-"],
+    .sales-summary [data-testid^="button-detail-"], .sales-new button[data-knit-button],
+    .erp-breadcrumb a, .erp-subnav a, .ops-jump > *, .ops-filters button,
+    .on-periods button, .sales-tabs button, .desk-tabs button, .people-tabs button,
+    .ops-tabs button, .ar-tabs button, .desk-jumps button, .ops-options button,
+    .work-presets button, .desk-link, .management-tabs button, .ship-view-links a,
+    .support-board-tabs button, .support-nav a, .inquiry-progress button
+  ) {
+    min-block-size:44px;
+    min-inline-size:44px;
+  }
+  body[data-knit-surface] :is(
+    .landing-bar > a, .footer-row a[href^="tel:"], .support-heading p a,
+    .partner-support article footer a, .admin-fold-content p a,
+    .offer-error a, .f-row > a, a.fin-link, details p a.underline,
+    details > a.underline, a[href*="pf.kakao.com/"], details a[href^="mailto:"]
+  ) {
+    display:inline-flex;align-items:center;vertical-align:middle;
+    min-height:44px;max-width:100%;overflow-wrap:anywhere;
+  }
+  body[data-knit-surface] :is(.erp-breadcrumb a,.erp-subnav a,.order-progress a,.ship-view-links a) {
+    align-content:center;text-align:center;
+  }
+  body[data-knit-surface] :is(.sales-consult .quote-choice,.invoice-choice) {
+    display:inline-grid; place-items:center; min-width:44px; min-height:44px;
+    cursor:pointer;align-self:flex-start;
+  }
+  body[data-knit-surface] :is(
+    label:has(> [role=checkbox]),label.flex:has(> input[type=checkbox]),
+    label.ops-check, .product-availability, .sales-consult button
+  ) {min-height:44px}
+  body[data-knit-surface] .product-availability [role=switch] {position:relative}
+  body[data-knit-surface] .product-availability [role=switch]::before {
+    content:"";position:absolute;inset:-12px -2px;
+  }
+  body[data-knit-surface] .sales-consult button {display:grid;place-items:center;flex-shrink:0}
+  body[data-knit-surface] .sales-consult > div {min-width:0}
+  body[data-knit-surface] .sales-consult > div:last-child input {min-width:0}
+  body[data-knit-surface] .erp-topbar .erp-breadcrumb a {line-height:44px}
+  body[data-knit-surface] :is(.store-detail,.staff-ui) details > summary {cursor:pointer}
+}
+@media screen {
+  body[data-knit-surface=admin] .on-record {grid-template-columns:44px minmax(0,1fr)}
+  body[data-knit-surface=admin] .on-record > label {text-align:center}
+  body[data-knit-surface=admin] :is(
+    .work-conversation button[aria-label="뒤로"], .sales-board button[data-testid^="tab-"],
+    button[aria-label="채널에서 불러오기"], .sales-quotes :is(th button[title="칸 삭제"], td button[title="원두 삭제"])
+  ) {
+    min-width:44px;min-height:44px;flex-shrink:0;
+  }
+  body[data-knit-surface=admin] :is(.sales-quotes th button, .sales-quotes td button[title="원두 삭제"], .work-conversation button) > svg:only-child {
+    margin-inline:auto;
+  }
+  body[data-knit-surface=admin] :is(.offer-controls label, label:has(>input[type=checkbox]):not(.flex,.grid,.inline-flex,.invoice-choice,.quote-choice,.ops-check,.on-record>label)) {
+    min-height:44px;align-content:center;
+  }
+  body[data-knit-surface=admin] td[data-label="선택"] > .invoice-choice {display:inline-grid}
+  body[data-knit-surface=admin] .admin-today .ops-jump {column-gap:clamp(2px,calc(7vw - 20px),30px)}
+  body[data-knit-surface=admin] .offer-controls label {display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+}

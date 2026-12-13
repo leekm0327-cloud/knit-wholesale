@@ -249,23 +249,23 @@ export default function AdminQuotes() {
           {/* 견적자(니트커피) */}
           <div className="mt-5 mb-2 text-xs font-semibold text-muted-foreground">견적자 (니트커피)</div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5"><Label className="text-xs">담당자</Label>
-              <Input value={managerName} onChange={(e) => setManagerName(e.target.value)} placeholder="담당자명" /></div>
-            <div className="space-y-1.5"><Label className="text-xs">연락처</Label>
-              <Input value={managerPhone} onChange={(e) => setManagerPhone(e.target.value)} placeholder="010-…" /></div>
+            <div className="space-y-1.5"><Label htmlFor="entry-quote-manager" className="text-xs">담당자</Label>
+              <Input id="entry-quote-manager" value={managerName} onChange={(e) => setManagerName(e.target.value)} placeholder="담당자명" /></div>
+            <div className="space-y-1.5"><Label htmlFor="entry-quote-manager-phone" className="text-xs">연락처</Label>
+              <Input id="entry-quote-manager-phone" value={managerPhone} onChange={(e) => setManagerPhone(e.target.value)} placeholder="010-…" /></div>
           </div>
 
           {/* 견적 받는 분 */}
           <div className="mt-5 mb-2 text-xs font-semibold text-muted-foreground">견적 받는 분 (사업자등록번호·담당자·연락처는 선택)</div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5"><Label className="text-xs">회사명(거래처명) *</Label>
-              <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="○○ 카페" data-testid="input-quote-customer" /></div>
-            <div className="space-y-1.5"><Label className="text-xs">사업자등록번호</Label>
-              <Input value={customerBizNo} onChange={(e) => setCustomerBizNo(e.target.value)} placeholder="000-00-00000" /></div>
-            <div className="space-y-1.5"><Label className="text-xs">담당자</Label>
-              <Input value={customerManager} onChange={(e) => setCustomerManager(e.target.value)} placeholder="담당자명" /></div>
-            <div className="space-y-1.5"><Label className="text-xs">연락처</Label>
-              <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="010-…" /></div>
+            <div className="space-y-1.5"><Label htmlFor="entry-quote-company" className="text-xs">회사명(거래처명) *</Label>
+              <Input id="entry-quote-company" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="○○ 카페" data-testid="input-quote-customer" /></div>
+            <div className="space-y-1.5"><Label htmlFor="entry-quote-biz" className="text-xs">사업자등록번호</Label>
+              <Input id="entry-quote-biz" value={customerBizNo} onChange={(e) => setCustomerBizNo(e.target.value)} placeholder="000-00-00000" /></div>
+            <div className="space-y-1.5"><Label htmlFor="entry-quote-buyer" className="text-xs">담당자</Label>
+              <Input id="entry-quote-buyer" value={customerManager} onChange={(e) => setCustomerManager(e.target.value)} placeholder="담당자명" /></div>
+            <div className="space-y-1.5"><Label htmlFor="entry-quote-buyer-phone" className="text-xs">연락처</Label>
+              <Input id="entry-quote-buyer-phone" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="010-…" /></div>
           </div>
 
           {/* 원두 × 사용량 매트릭스 */}
@@ -286,7 +286,7 @@ export default function AdminQuotes() {
                           <span className="text-[11px] text-muted-foreground">월</span>
                           <Input aria-label={`월 사용량 ${i+1} (kg)`} type="number" min="0" step="1" value={usageNum(h)} onChange={(e) => setHeader(i, usageHeaderOf(e.target.value))} placeholder="00" className="h-8 w-14 text-right text-xs" data-testid={`input-col-${i}`} />
                           <span className="text-[11px] text-muted-foreground">kg</span>
-                          <button onClick={() => removeCol(i)} className="ml-0.5 text-muted-foreground hover:text-destructive" title="칸 삭제"><X className="h-3.5 w-3.5" /></button>
+                          <button type="button" aria-label={String(i+1)+"번째 월 사용량 칸 삭제"} onClick={() => removeCol(i)} className="ml-0.5 text-muted-foreground hover:text-destructive" title="칸 삭제"><X className="h-3.5 w-3.5" /></button>
                         </div>
                       </th>
                     ))}
@@ -334,15 +334,18 @@ export default function AdminQuotes() {
             <div className="space-y-1.5">
               {consulting.map((c, i) => (
                 <div key={i} className="sales-consult flex items-start gap-2 border-t py-3" data-testid={`consulting-${i}`}>
-                  <input type="checkbox" checked={c.checked} onChange={() => toggleConsulting(i)} className="mt-1 h-4 w-4 accent-[#6b6a45]" />
+                  <label className="quote-choice">
+                    <input type="checkbox" checked={c.checked} onChange={() => toggleConsulting(i)} className="h-4 w-4 accent-[#6b6a45]" />
+                    <span className="sr-only">{i+1}번째 컨설팅 {c.label} 견적에 포함</span>
+                  </label>
                   <div className="min-w-0 flex-1">
-                    <Input value={c.label} onChange={(e) => setConsultingLabel(i, e.target.value)} placeholder="항목명" className="h-8 text-xs font-medium" />
-                    <Textarea value={c.desc} onChange={(e) => setConsultingDesc(i, e.target.value)} placeholder="항목 설명 (수정 가능)" rows={2} className="mt-1 min-h-[34px] resize-none text-[11px] leading-snug" data-testid={`consulting-desc-${i}`} />
+                    <Input aria-label={String(i+1)+"번째 컨설팅 항목명"} value={c.label} onChange={(e) => setConsultingLabel(i, e.target.value)} placeholder="항목명" className="h-8 text-xs font-medium" />
+                    <Textarea aria-label={String(i+1)+"번째 컨설팅 설명"} value={c.desc} onChange={(e) => setConsultingDesc(i, e.target.value)} placeholder="항목 설명 (수정 가능)" rows={2} className="mt-1 min-h-[34px] resize-none text-[11px] leading-snug" data-testid={`consulting-desc-${i}`} />
                   </div>
                   <div className="flex items-center gap-1">
                     <span className="text-xs text-muted-foreground">₩</span>
-                    <Input value={c.price ? c.price.toLocaleString() : ""} onChange={(e) => setConsultingPrice(i, e.target.value)} placeholder="0" className="h-8 w-28 text-right text-xs" data-testid={`consulting-price-${i}`} />
-                    <button onClick={() => removeConsulting(i)} className="text-muted-foreground hover:text-destructive" title="삭제"><Trash2 className="h-3.5 w-3.5" /></button>
+                    <Input aria-label={String(i+1)+"번째 컨설팅 금액(원)"} value={c.price ? c.price.toLocaleString() : ""} onChange={(e) => setConsultingPrice(i, e.target.value)} placeholder="0" className="h-8 w-28 text-right text-xs" data-testid={`consulting-price-${i}`} />
+                    <button type="button" aria-label={String(i+1)+"번째 컨설팅 항목 삭제"} onClick={() => removeConsulting(i)} className="text-muted-foreground hover:text-destructive" title="삭제"><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
                 </div>
               ))}

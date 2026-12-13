@@ -148,8 +148,8 @@ export default function AdminExpenseCleanup() {
         <Card className="mb-6 p-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">새 항목</Label>
-              <select
+              <Label htmlFor="entry-cleanup-category" className="text-xs">새 항목</Label>
+              <select id="entry-cleanup-category"
                 className="flex h-9 w-48 rounded-md border border-input bg-transparent px-3 text-sm"
                 value={newCategory}
                 onChange={(e) => setNewCategory(e.target.value)}
@@ -167,8 +167,8 @@ export default function AdminExpenseCleanup() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">새 부문</Label>
-              <select
+              <Label htmlFor="entry-cleanup-sector" className="text-xs">새 부문</Label>
+              <select id="entry-cleanup-sector"
                 className="flex h-9 w-40 rounded-md border border-input bg-transparent px-3 text-sm"
                 value={newSector}
                 onChange={(e) => setNewSector(e.target.value)}
@@ -237,7 +237,7 @@ export default function AdminExpenseCleanup() {
                       data-testid={`group-${g.key}`}
                     >
                       <td data-label="선택" className="px-3 py-2.5 text-center">
-                        <input type="checkbox" aria-label={g.memo+" 선택"} checked={selected.has(g.key)} onChange={() => toggle(g.key)} onClick={(e) => e.stopPropagation()} />
+                        <label className="invoice-choice" onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={g.memo+" 선택"} checked={selected.has(g.key)} onChange={() => toggle(g.key)} /></label>
                       </td>
                       <td data-label="메모" className="max-w-[280px] truncate px-3 py-2.5 font-medium text-foreground">{g.memo}</td>
                       <td data-label="현재 항목" className="px-3 py-2.5 text-xs text-muted-foreground">{g.category}</td>

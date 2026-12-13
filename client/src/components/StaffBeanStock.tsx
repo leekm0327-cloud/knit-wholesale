@@ -22,7 +22,14 @@ function Forecast({ history, grams }: {history:Count[]; grams:number|null}) {
         f.date===today ? "오늘 소진 예상" : f.date.slice(5).replace("-", "/") + " 소진 예상"}</strong>
       {f.date ? <>
         <p>하루 약 {f.rate.toLocaleString("ko-KR",{maximumFractionDigits:1})}g 감소 · {f.days}일간 실측 {f.samples}회</p>
-        <p className="text-xs mt-1 leading-relaxed">{f.asOf.slice(5).replace("-", "/")} 실측 기준입니다. 최근 14일 중 재고가 늘어난 이후의 감소량으로 계산합니다. 입고나 수량 정정이 있으면 실제와 다를 수 있어요.</p>
+        <p className="text-xs mt-1 leading-relaxed">{f.asOf.slice(5).replace("-", "/")} 실측 기준입니다. 최근 14일 안에서 재고가 늘기 전의 기록은 제외합니다. 입고나 수량 정정이 있으면 실제와 다를 수 있어요.</p>
+        <details className="mt-1 text-xs leading-relaxed">
+          <summary className="cursor-pointer min-h-11 py-3 text-sm">{f.adjusted ? "최근 실측 3회로 보정" : "소진 예상 계산 근거"}</summary>
+          <p>이전 기록만으로 다음 실측까지 하루 평균 감소량을 예측해 실제 감소량과 비교합니다.</p>
+          {f.review.usualError===null ? <p>비교 가능한 구간이 {f.review.count}개입니다. 4개부터 보정 여부를 판단합니다.</p> :
+            <p>과거 {f.review.count}구간의 평균 오차　전체 {f.review.usualError.toFixed(1)}g/일 · 최근 3회 {f.review.recentError.toFixed(1)}g/일</p>}
+          <p>최근 3회 기준이 60% 이상의 구간에서 더 정확하고 평균 오차가 15% 이상 줄어들 때만 보정을 검토합니다.</p>
+        </details>
       </> : <p>{f.note}</p>}
     </div>;
 }

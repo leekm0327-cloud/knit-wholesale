@@ -113,9 +113,9 @@ export default function AdminSupplierPayments() {
           <Card className="mb-6 p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="text-xs">공급처 *</Label>
+              <Label htmlFor="entry-payment-supplier" className="text-xs">공급처 *</Label>
               <Select value={supplierId} onValueChange={setSupplierId}>
-                <SelectTrigger data-testid="select-payment-supplier">
+                <SelectTrigger id="entry-payment-supplier" data-testid="select-payment-supplier">
                   <SelectValue placeholder="공급처 선택" />
                 </SelectTrigger>
                 <SelectContent>
@@ -134,9 +134,9 @@ export default function AdminSupplierPayments() {
               <Input id="knit-supplier-paid-at" type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} data-testid="input-payment-date" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">지급 수단</Label>
+              <Label htmlFor="entry-payment-method" className="text-xs">지급 수단</Label>
               <Select value={method} onValueChange={setMethod}>
-                <SelectTrigger data-testid="select-payment-method">
+                <SelectTrigger id="entry-payment-method" data-testid="select-payment-method">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -148,8 +148,8 @@ export default function AdminSupplierPayments() {
             </div>
           </div>
           <div className="mt-4 space-y-1.5">
-            <Label className="text-xs">메모</Label>
-            <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="비고" data-testid="input-payment-memo" />
+            <Label htmlFor="entry-payment-memo" className="text-xs">메모</Label>
+            <Textarea id="entry-payment-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="비고" data-testid="input-payment-memo" />
           </div>
           <div className="mt-4 flex justify-end">
             <Button onClick={submit} disabled={busy} data-testid="button-submit-payment">

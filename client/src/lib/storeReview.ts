@@ -1,3 +1,4 @@
+import { reviewForecast, type Trial } from "./forecastReview";
 import type { Attendance, DessertLog, HandoverRow, PrepTask } from "@shared/schema";
 import { dayPlus, kstStamp } from "@shared/staff-alerts";
 
@@ -50,25 +51,43 @@ export function laborRatio(sales:number, amount:number|null) {
 
 type Batch = Pick<DessertLog, "itemId"|"itemName"|"unit"|"prodDate"|"producedAt"|"discardedAt"|"producedByName"|"discardedByName"|"qty"|"discardQty">;
 
+const medianAmount = (values:number[])=>{
+  const sorted = [...values].sort((a,b)=>a-b);
+  const n = sorted.length;
+  return Math.round((sorted[Math.floor((n-1)/2)]+sorted[Math.floor(n/2)])/2);
+};
+
 export function productionPlan(rows:Batch[], today:string, target:string) {
-  const groups = new Map<string,{name:string; unit:string; days:Map<string,number|null>}>();
-  const first = dayPlus(today,-56);
-  const dates = new Set(Array.from({length:8},(_,i)=>dayPlus(target,-7*(i+1))));
+  const groups = new Map<string,{name:string; unit:string; days:Map<string,number|null>; active:boolean}>();
+  const first = dayPlus(today,-112), visible = dayPlus(today,-56);
+  const dates = Array.from({length:16},(_,i)=>dayPlus(target,-7*(i+1)));
   for (const r of rows) {
     if (r.prodDate>=today || r.prodDate<first || !r.itemName.trim() || !r.unit.trim()) continue;
     const key = JSON.stringify([r.itemId,r.itemName.trim(),r.unit.trim()]);
-    const group = groups.get(key) ?? {name:r.itemName,unit:r.unit,days:new Map<string,number|null>()};
+    const group = groups.get(key) ?? {name:r.itemName,unit:r.unit,days:new Map<string,number|null>(),active:false};
+    if(r.prodDate>=visible) group.active=true;
     groups.set(key,group);
-    if (!dates.has(r.prodDate)) continue;
+    if (!dates.includes(r.prodDate)) continue;
     const paired = (r.producedAt || r.producedByName) && (r.discardedAt || r.discardedByName);
     const valid = paired && Number.isInteger(r.qty) && r.qty>0 && Number.isInteger(r.discardQty)
       && r.discardQty>=0 && r.discardQty<=r.qty && !group.days.has(r.prodDate);
     group.days.set(r.prodDate,valid ? r.qty-r.discardQty : null);
   }
-  return Array.from(groups,([key,g])=>{
-    const values = [...g.days.values()].filter((x):x is number=>x!==null).sort((a,b)=>a-b);
-    const n=values.length;
-    const quantity=n>=3 ? Math.round((values[Math.floor((n-1)/2)]+values[Math.floor(n/2)])/2) : null;
-    return {key,name:g.name,unit:g.unit,quantity,count:n,low:values[0],high:values[n-1]};
+  return [...groups].filter(([,g])=>g.active).map(([key,g])=>{
+    const series=dates.map(d=>g.days.get(d));
+    const prior=(i:number)=>series.slice(i,i+8).filter((v):v is number=>v!=null);
+    const trials:Trial[]=[];
+    for(let i=0;i<8;i++) {
+      const actual=series[i];
+      const train=prior(i+1);
+      if (actual==null || train.length<4) continue;
+      trials.push({actual,usual:medianAmount(train),recent:medianAmount(train.slice(0,3))});
+    }
+    const review=reviewForecast(trials);
+    const values=prior(0), count=values.length;
+    const usual=count>=3 ? medianAmount(values) : null;
+    const adjusted=review.useRecent && count>3 && medianAmount(values.slice(0,3))!==usual;
+    const quantity=adjusted ? medianAmount(values.slice(0,3)) : usual;
+    return {key,name:g.name,unit:g.unit,quantity,count,low:count?Math.min(...values):undefined,high:count?Math.max(...values):undefined,review,adjusted};
   }).sort((a,b)=>Number(a.quantity===null)-Number(b.quantity===null)||a.name.localeCompare(b.name,"ko"));
 }
