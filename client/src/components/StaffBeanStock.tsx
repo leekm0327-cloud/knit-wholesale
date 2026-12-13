@@ -1,3 +1,5 @@
+import { kstDay } from "@shared/staff-alerts";
+import { beanForecast, type Count } from "@/lib/beanForecast";
 import { difference } from "@/components/StaffReview";
 import { Choices, FindRow, matchesSearch } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
@@ -11,6 +13,19 @@ import StaffQueryError from './StaffQueryError';
 const key = '/api/staff/bean-stock';
 const stamp = (v: number) => new Date(v).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 import { belowMinimum as isLow } from "@/lib/storeActivity";
+
+function Forecast({ history, grams }: {history:Count[]; grams:number|null}) {
+    const today = kstDay();
+    const f = beanForecast(history,grams,today);
+    return <div className="py-3 border-t text-sm leading-relaxed" role="status">
+      <strong>{!f.date ? "소진 예상" : f.date < today ? "예상 소진일 경과 · 재고 확인" :
+        f.date===today ? "오늘 소진 예상" : f.date.slice(5).replace("-", "/") + " 소진 예상"}</strong>
+      {f.date ? <>
+        <p>하루 약 {f.rate.toLocaleString("ko-KR",{maximumFractionDigits:1})}g 감소 · {f.days}일간 실측 {f.samples}회</p>
+        <p className="text-xs mt-1 leading-relaxed">{f.asOf.slice(5).replace("-", "/")} 실측 기준입니다. 최근 14일 중 재고가 늘어난 이후의 감소량으로 계산합니다. 입고나 수량 정정이 있으면 실제와 다를 수 있어요.</p>
+      </> : <p>{f.note}</p>}
+    </div>;
+}
 
 export default function StaffBeanStock() {
     const q = useQuery<BeanStock[]>({ queryKey: [key], staleTime: 30000, refetchOnWindowFocus: true });
@@ -59,7 +74,7 @@ function BeanRow({ row: r, adding = false, hidden = false }: {
         tracked: number;
         staffName: string;
         createdAt: number;
-    }[]>({ queryKey: [`${key}/${r.productId}/history`], enabled: history });
+    }[]>({ queryKey: [`${key}/${r.productId}/history`], enabled: history && !hidden, staleTime:30000, refetchOnWindowFocus:true });
     const [version, setVersion] = useState(r.version);
     const low = isLow(r);
     const valid = (s: string) => s === '' || /^\d+(\.\d{1,3})?$/.test(s) && Number(s) <= 10000;
@@ -117,6 +132,6 @@ function BeanRow({ row: r, adding = false, hidden = false }: {
         queryClient.invalidateQueries({ queryKey: [key] });
     } }}>닫기</button>{!adding && <button className="s-pill line" onClick={() => { if (confirm('매장 원두 목록에서 숨길까요? 재고 기록은 보관됩니다.'))
         save(false); }}>숨기기</button>}</div></fieldset>}
- {!adding && <button className="mt-3 text-xs underline min-h-9" style={{ color: 'var(--s-muted)' }} aria-expanded={history} onClick={() => setHistory(!history)}>변경 내역 {history ? '닫기' : '보기'}</button>}{history && (h.isError ? <StaffQueryError subject="재고 변경 내역" error={h.error} loading={h.isFetching} retry={h.refetch}/> : h.isLoading ? <p className="text-xs">불러오는 중…</p> : <div className="border-t pt-2">{h.data?.map((v, i) => <p key={i} className="py-1 text-xs leading-relaxed">{v.grams === null ? '미입력' : `${v.grams / 1000}kg`} · {v.staffName} · {stamp(v.createdAt)}{!v.tracked ? ' · 목록에서 숨김' : ''}</p>)}</div>)}
+ {!adding && <button className="mt-2 text-sm underline min-h-11" style={{ color: 'var(--s-muted)' }} aria-label={r.name + " 소진 예상 및 변경 내역 " + (history ? "닫기" : "보기")} aria-expanded={history} onClick={() => setHistory(!history)}>소진 예상 · 변경 내역 {history ? '닫기' : '보기'}</button>}{history && (h.isError || (!h.isLoading && !Array.isArray(h.data)) ? <StaffQueryError subject="재고 변경 내역" error={h.error} loading={h.isFetching} retry={h.refetch}/> : h.isLoading ? <p className="text-xs">불러오는 중…</p> : <><Forecast history={h.data ?? []} grams={r.grams}/><div className="border-t pt-2">{h.data?.map((v, i) => <p key={i} className="py-1 text-xs leading-relaxed">{v.grams === null ? '미입력' : `${v.grams / 1000}kg`} · {v.staffName} · {stamp(v.createdAt)}{!v.tracked ? ' · 목록에서 숨김' : ''}</p>)}</div></>)}
  </div>;
 }

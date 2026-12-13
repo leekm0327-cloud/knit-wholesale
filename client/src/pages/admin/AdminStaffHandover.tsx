@@ -39,10 +39,12 @@ export default function AdminStaffHandover() {
   const { user } = useAuth();
   // 서버가 requireOwner 로 막는 삭제는 매니저에게 버튼 자체를 보이지 않는다 (누르면 403 나던 문제)
   const isOwner = (user as any)?.adminRole === "owner";
-  const [from, setFrom] = useState(addDays(today(), -13));
-  const [to, setTo] = useState(addDays(today(), 14));
+  const reviewTask = window.history.state?.reviewTask;
+  const currentDay = reviewTask === "prep" || reviewTask === "notes";
+  const [from, setFrom] = useState(currentDay ? today() : addDays(today(), -13));
+  const [to, setTo] = useState(currentDay ? today() : addDays(today(), 14));
 
-  const [section, setSection] = useState("인수인계");
+  const [section, setSection] = useState(reviewTask === "prep" ? "준비 작업" : "인수인계");
   const [pendingOnly, setPendingOnly] = useState(false);
   const [importantOnly, setImportantOnly] = useState(false);
   const [openOnly, setOpenOnly] = useState(false);

@@ -70,7 +70,7 @@ export default function OperationsHome(){
  <Link href="/admin/staff/schedule"><small>오늘 근무</small><strong>{count(ops.isError,ops.isPending||data?.today!==today,new Set(team.map(t=>t.staffId)).size)}</strong><em>근무표 기준 · 명</em></Link>
  </div>
  {enabled && user.adminRole === 'owner' && <details className="owner-brief" onToggle={e=>setBriefOpen(e.currentTarget.open)}>
-   <summary>대표 현황 <span>매출 · 인건비 · 근무 · 재고</span></summary>
+   <summary>대표 현황 <span>일일 리포트 · 업무 · 생산 · 인건비</span></summary>
    {briefOpen && <Suspense fallback={<p role="status">대표 현황을 불러오는 중…</p>}>
      <OwnerBrief key={user.id} userId={user.id} today={today} data={data} failed={ops.isError}
        refresh={()=>void ops.refetch()} jump={id=>{if(id==="supply")setSupplyFilter("all");jump(id)}}/>

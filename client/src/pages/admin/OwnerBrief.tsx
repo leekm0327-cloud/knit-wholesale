@@ -2,29 +2,19 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { dayPlus, kstStamp } from "@shared/staff-alerts";
-import type { Attendance, DashboardSummary, EspressoLog, DessertLog } from "@shared/schema";
-import { API_BASE } from "@/lib/queryClient";
+import type { Attendance, EspressoLog, DessertLog } from "@shared/schema";
+import { BakePlan, DayReport, LaborTrend, StaffReview, read, summaryQuery } from "./StoreReview";
 import { won } from "@/lib/format";
 import { arrival, belowMinimum, payrollBreakdown, type StockLevel } from "@/lib/storeActivity";
 import type { Operations } from "./OperationsHome";
 
 type Props = { userId:number; today:string; data?:Operations; failed:boolean; refresh:()=>void; jump:(key:string)=>void };
-const read = async (url:string, signal:AbortSignal) => {
-  const res = await fetch(API_BASE + url, {credentials:"include", signal});
-  if (!res.ok) throw new Error("매장 현황을 불러오지 못했습니다.");
-  return res.json();
-};
-
 function StoreCosts({ today, userId }: Pick<Props, "today"|"userId">) {
   const [last, setLast] = useState(false);
   const first = today.slice(0,7) + "-01";
   const to = last ? dayPlus(first,-1) : today;
   const from = to.slice(0,7) + "-01";
-  const q = useQuery<DashboardSummary>({
-    queryKey:["/api/admin/dashboard/summary", "owner-store", userId, from, to],
-    queryFn:({signal}) => read("/api/admin/dashboard/summary?from=" + from + "&to=" + to + "&sector=store&granularity=day", signal),
-    gcTime:0, staleTime:60000, refetchOnWindowFocus:true,
-  });
+  const q = useQuery(summaryQuery(userId,from,to));
   const d = q.data;
   const valid = !q.isError && d?.from === from && d.to === to && d.sector === "store"
     && Array.isArray(d.expenseByCategory) && Number.isFinite(d.storeSales);
@@ -78,7 +68,7 @@ function DailyRecords({today, userId}:Pick<Props, "today"|"userId">) {
         {bakery.isPending ? " · 생산·폐기 확인 중" : cakeError ? " · 생산·폐기 조회 실패" :
           " · 생산 " + made + "종 · 폐기 " + discarded + "종"}
       </span></Link>
-    <p>생산·폐기는 수량이 0이어도 기록을 남긴 품목을 셉니다.</p>
+    <p>생산·폐기는 오늘 일지에 남아 있는 품목 수입니다.</p>
     {(shotError || cakeError) && <button className="review-retry" type="button" onClick={()=>{
       if (shotError) void shots.refetch();
       if (cakeError) void bakery.refetch();
@@ -90,7 +80,9 @@ function stockLabel(row: StockLevel) {
   return row.name + " " + ((row.minimumGrams! - row.grams!) / 1000).toLocaleString("ko-KR") + "kg 부족";
 }
 export default function OwnerBrief({userId,today,data,failed,refresh,jump}:Props) {
+  const [view,setView]=useState("일일 리포트");
   const attendance = useQuery<{rows:Attendance[]; from:string; to:string}>({
+    enabled:view==="일일 리포트" || view==="직원별 업무",
     queryKey:["/api/admin/staff/attendance", "owner-today",userId,today],
     queryFn:({signal}) => read("/api/admin/staff/attendance?from=" + today + "&to=" + today, signal),
     gcTime:0, staleTime:30000, refetchInterval:60000, refetchOnWindowFocus:true,
@@ -108,7 +100,19 @@ export default function OwnerBrief({userId,today,data,failed,refresh,jump}:Props
   const notCounted = timed ? data.stock.filter(r => r.grams === null) : [];
   const late = timed ? data.supply.filter(r => arrival(r,today) === "late") : [];
   const needed = timed ? data.supply.filter(r => r.status === "needed") : [];
-  return <div className="owner-review">
+  return <>
+    <div className="store-nav" role="group" aria-label="대표 현황 보기">
+      {["일일 리포트","직원별 업무","생산 제안","인건비 추이"].map(label=>
+        <button key={label} type="button" aria-pressed={view===label} onClick={()=>setView(label)}>{label}</button>)}
+    </div>
+    <div className="owner-review">
+    {view==="직원별 업무" ? <StaffReview today={today} userId={userId} data={timed?data:undefined}
+      attendance={present ? list.rows : undefined} waiting={attendance.isPending || (!data && !failed)}
+      retry={()=>{if(!present) void attendance.refetch(); if(!timed) refresh();}}/> :
+     view==="생산 제안" ? <BakePlan today={today} userId={userId}/> :
+     view==="인건비 추이" ? <LaborTrend today={today} userId={userId}/> :
+     <>
+    <DayReport today={today} userId={userId} data={timed?data:undefined}/>
     <StoreCosts today={today} userId={userId}/>
     <section className="owner-now">
       <h3>오늘 매장 상황</h3>
@@ -127,5 +131,7 @@ export default function OwnerBrief({userId,today,data,failed,refresh,jump}:Props
       <DailyRecords today={today} userId={userId}/>
       <button type="button" className="owner-task" onClick={() => jump("tasks")}><strong>할 일</strong><span>직원 요청과 미처리 업무 ↓</span></button>
     </section>
-  </div>;
+    </>}
+    </div>
+  </>;
 }
