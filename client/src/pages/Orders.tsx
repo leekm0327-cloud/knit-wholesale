@@ -1,3 +1,4 @@
+import { partnerSearch } from "@/components/PartnerFind";
 import { readLines } from "@/lib/documentData";
 import { CustomerShipping, CustomerOrderState, customerOrderState, visibleTracking } from '@/components/CustomerShipping';
 import type {CustomerShipping as Shipping} from '@shared/shipping';
@@ -26,6 +27,7 @@ export default function Orders() {
   const [, navigate] = useLocation();
   const { data: orders, isLoading, isError, refetch } = useQuery<(Order & {shipping?:Shipping|null})[]>({ refetchInterval: 15000, refetchOnWindowFocus: true, staleTime: 0, queryKey: ["/api/orders/mine"] });
 
+  const [withTracking, setWithTracking] = useState(false);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateRange, setDateRange] = useState("all");
@@ -34,17 +36,15 @@ export default function Orders() {
 
   const filtered = useMemo(() => {
     if (!orders) return [];
-    const q = query.trim().toLowerCase();
-    const tracking = q.replace(/[\s-]/g, "");
+    const matches = partnerSearch(query);
     const now = Date.now();
     return orders.filter((o) => {
-      if (q) {
-        const inOrderNo = o.orderNo.toLowerCase().includes(q);
-        const inItems = readLines(o.items).some(it => it.name.toLowerCase().includes(q));
-        const inTracking = tracking && visibleTracking(o.shipping).some(number =>
-          number.toLowerCase().replace(/[\s-]/g, "").includes(tracking));
-        if (!inOrderNo && !inItems && !inTracking) return false;
-      }
+      const numbers = visibleTracking(o.shipping).filter(Boolean);
+      if (withTracking && !numbers.length) return false;
+      if (query.trim() && !matches([
+        o.orderNo, fmtDate(o.createdAt), won(o.totalAmount),
+        ...readLines(o.items).map(it => it.name), ...numbers,
+      ])) return false;
       // 상태
       if (statusFilter !== "all" && customerOrderState(o.status, o.shipping, o.isSample === 1).key !== statusFilter) return false;
       // 기간
@@ -63,12 +63,13 @@ export default function Orders() {
       }
       return true;
     });
-  }, [orders, query, statusFilter, dateRange, fromDate, toDate]);
+  }, [orders, query, statusFilter, dateRange, fromDate, toDate, withTracking]);
 
-  const hasFilters = !!query.trim() || statusFilter !== "all" || dateRange !== "all";
+  const hasFilters = withTracking || !!query.trim() || statusFilter !== "all" || dateRange !== "all";
   const invalidDates = dateRange === "custom" && fromDate && toDate && fromDate > toDate;
   function resetFilters() {
     setQuery("");
+    setWithTracking(false);
     setStatusFilter("all");
     setDateRange("all");
     setFromDate("");
@@ -89,9 +90,9 @@ export default function Orders() {
         {hasOrders && (
           <div className="partner-order-filters mb-4 flex flex-wrap items-center gap-2">
             <Input
-              aria-label="주문번호, 상품명 또는 송장번호 검색"
+              aria-label="주문번호, 상품명, 송장번호, 주문일 또는 합계 검색"
               type="search"
-              placeholder="주문번호, 상품명, 송장번호 검색"
+              placeholder="주문번호·상품·송장·날짜·합계 검색"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="max-w-xs"
@@ -148,6 +149,8 @@ export default function Orders() {
 
         {hasOrders && !isError && (
           <div className="partner-results">
+            <label className="partner-check"><input type="checkbox" checked={withTracking}
+              onChange={e=>setWithTracking(e.target.checked)}/>송장 있는 주문만</label>
             <span role="status">{invalidDates ? "기간 확인 필요" : hasFilters ? `검색 결과 ${filtered.length}건 / 전체 ${orders.length}건` : `전체 ${orders.length}건`}</span>
             {hasFilters && <button type="button" onClick={resetFilters}>조건 초기화</button>}
             <button type="button" onClick={() => navigate("/statement")}>거래내역서 →</button>

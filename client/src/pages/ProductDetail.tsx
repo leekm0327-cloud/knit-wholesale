@@ -1,3 +1,4 @@
+import { goToPartnerItem } from "@/components/PartnerFind";
 import { productDetailKind, storedDetailObject, PRODUCT_SPEC_FIELDS, productGalleryImages } from "@shared/product-detail-kind";
 import type { ProductCategory } from "@shared/schema";
 import { useState } from "react";
@@ -144,8 +145,11 @@ function ProductDetailView({ product }: { product: Product }) {
           </p>
         )}
         <div className="partner-links">
-          <button type="button" onClick={() => document.getElementById("product-purchase")?.focus()}>단가와 수량 ↓</button>
-          {images.length > 0 && <button type="button" onClick={() => document.getElementById("product-images")?.focus()}>상세 이미지 ↓</button>}
+          <button type="button" onClick={() => goToPartnerItem("product-purchase")}>단가와 수량 ↓</button>
+          {kind.coffee && detail && recipeInfo(detail).available && (
+            <button type="button" onClick={()=>goToPartnerItem("partner-recipe")}>권장 레시피 ↓</button>
+          )}
+          {images.length > 0 && <button type="button" onClick={() => goToPartnerItem("product-images")}>상세 이미지 ↓</button>}
           {inCart > 0 && <Link href="/cart">장바구니 {inCart} EA →</Link>}
         </div>
       </header>
@@ -356,7 +360,7 @@ function RecipeRow({ label, value }: { label: string; value?: string }) {
 }
 
 // 권장 레시피 섹션 — recipeType(에스프레소/필터 중 택1)에 따라 해당 유형만 표시
-function RecipeSection({ detail }: { detail: ProductDetail }) {
+function recipeInfo(detail: ProductDetail) {
   const d = detail as ProductDetail & {
     recipeType?: string;
     espBasket?: string; espTemp?: string; espDose?: string; espYield?: string; espTime?: string;
@@ -364,9 +368,14 @@ function RecipeSection({ detail }: { detail: ProductDetail }) {
   };
   const isEsp = d.recipeType === "espresso" && [d.espBasket, d.espTemp, d.espDose, d.espYield, d.espTime].some((v) => v && v.trim());
   const isFil = d.recipeType === "filter" && [d.filDripper, d.filPaper, d.filDose, d.filGrind, d.filWater, d.filTemp, d.filTime].some((v) => v && v.trim());
-  if (!isEsp && !isFil) return null;
+  return { d, isEsp, isFil, available: !!(isEsp || isFil) };
+}
+
+function RecipeSection({ detail }: { detail: ProductDetail }) {
+  const {d, isEsp, isFil, available} = recipeInfo(detail);
+  if (!available) return null;
   return (
-    <div className="mt-6 border-t border-border pt-6">
+    <div id="partner-recipe" tabIndex={-1} className="mt-6 border-t border-border pt-6">
       <h3 className="mb-4 font-ui text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">권장 레시피</h3>
       {isEsp && (
         <div className="max-w-md">

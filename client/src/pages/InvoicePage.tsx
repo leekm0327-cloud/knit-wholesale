@@ -1,3 +1,4 @@
+import { CopyOrderNumber } from "@/components/PartnerFind";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
 import { AppHeader } from "@/components/AppHeader";
@@ -46,6 +47,7 @@ export default function InvoicePage() {
               <div>
                 <p>{order.status === "cancelled" ? "취소된 주문 · 보관용" : order.isSample === 1 ? "샘플 주문" : "주문별 거래명세서"}</p>
                 <h1>{order.orderNo}</h1>
+                <CopyOrderNumber key={order.orderNo} value={order.orderNo} />
               </div>
               <button className="doc-button" onClick={() => printDocument(`거래명세서_${order.orderNo}`)} data-testid="button-print">
                 <Printer size={16} /> 인쇄 / PDF 저장

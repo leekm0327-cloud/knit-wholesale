@@ -1,3 +1,4 @@
+import { partnerSearch } from "@/components/PartnerFind";
 import { pendingBeans } from "@/lib/pendingBeans";
 import { productDetailKind } from "@shared/product-detail-kind";
 import "./catalog.css";
@@ -226,13 +227,14 @@ function CatalogDesk() {
   }, [available, CATEGORY_ORDER]);
   const selected = available.filter(p => (qtyMap[p.id] ?? 0) > 0);
   const term = search.trim().toLowerCase();
+  const match = useMemo(() => partnerSearch(term), [term]);
   const results = useMemo(() => available.filter(p => {
     if (!term) return true;
     const group = categories.find(c => c.key === p.category);
     const info = getCoffeeInfo(p);
-    return [p.name, p.origin, group?.label, group?.groupLabel, ...info.rows.map(([, value]) => value),
-      ...info.components.map(c => c.name)].join(" ").toLowerCase().includes(term);
-  }), [available, categories, term]);
+    return match([p.name, p.origin, group?.label, group?.groupLabel, ...info.rows.map(([, value]) => value),
+      ...info.components.map(c => c.name)]);
+  }), [available, categories, term, match]);
   const visible = results.filter(p => (!category || p.category === category)
     && (activeMode === "selected" ? qtyMap[p.id] > 0 : activeMode === "all" || frequentIds.has(p.id)));
   const hiddenCount = selected.length - visible.filter(p => qtyMap[p.id] > 0).length;
@@ -320,8 +322,13 @@ function CatalogDesk() {
                 {categories.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
               </select>
               <span role="status">{visible.length}개 품목</span>
-              {(term || category || activeMode === "selected") && <button type="button" onClick={() => chooseList("all")}>전체 보기</button>}
+              {(term || category || activeMode === "selected") && <button type="button" onClick={() => chooseList("all")}>조건 초기화</button>}
             </div>
+            {term && category && !visible.length && !!results.length && (
+              <div className="partner-shortcuts">
+                <button type="button" onClick={()=>setCategory("")}>모든 분류에서 검색 결과 {results.length}개 보기</button>
+              </div>
+            )}
             {!isLoading && !isError && hiddenCount > 0 && (
               <div className="desk-hidden" data-testid="selection-outside-filter">
                 <p role="status">목록에 보이지 않는 {hiddenCount}개 품목도 합계에 포함됩니다.</p>

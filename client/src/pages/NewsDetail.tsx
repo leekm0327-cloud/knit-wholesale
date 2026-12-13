@@ -1,3 +1,4 @@
+import { goToPartnerItem } from "@/components/PartnerFind";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import { PartnerSupport, SupportError } from "@/components/PartnerSupport";
@@ -44,7 +45,7 @@ export default function NewsDetail() {
           <article>
             <header className="story-heading">
               {data.publishedAt ? <time>{fmtDate(data.publishedAt)}</time> : null}
-              <h1 data-testid="text-news-title">{data.title}</h1>
+              <h1 id="news-start" tabIndex={-1} data-testid="text-news-title">{data.title}</h1>
             </header>
 
             {data.coverImage && <img src={data.coverImage} alt="" className="mt-6 w-full object-cover" />}
@@ -61,6 +62,7 @@ export default function NewsDetail() {
             </div>
             <footer>
               <Link href="/news">← 소식 목록</Link>
+              <button type="button" className="partner-top-link" onClick={() => goToPartnerItem("news-start")}>맨 위로 ↑</button>
               <Link href="/chat">1:1 문의 →</Link>
             </footer>
           </article>

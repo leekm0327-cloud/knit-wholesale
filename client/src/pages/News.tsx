@@ -1,3 +1,4 @@
+import { partnerSearch } from "@/components/PartnerFind";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -17,8 +18,9 @@ export default function News() {
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const { data: list, isLoading, isError, isFetching, refetch } = useQuery<NewsSummary[]>({ queryKey: ["/api/news"] });
 
+  const match = partnerSearch(query);
   const visible = (list ?? []).filter(n =>
-    (!pinnedOnly || n.pinned === 1) && n.title.toLowerCase().includes(query.trim().toLowerCase())
+    (!pinnedOnly || n.pinned === 1) && match([n.title, n.publishedAt ? fmtDate(n.publishedAt).split(" ")[0] : ""])
   );
   return (
     <PartnerSupport page="news" title="니트커피 소식">
@@ -27,7 +29,7 @@ export default function News() {
             <button type="button" aria-pressed={!pinnedOnly} onClick={() => setPinnedOnly(false)}>전체 소식{list && <span> {list.length}</span>}</button>
             <button type="button" aria-pressed={pinnedOnly} onClick={() => setPinnedOnly(true)}>주요 소식{list && <span> {list.filter(n => n.pinned === 1).length}</span>}</button>
           </div>
-          <SupportSearch label={pinnedOnly ? "주요 소식 검색" : "소식 제목 검색"} query={query} onQuery={setQuery} count={list ? visible.length : undefined} />
+          <SupportSearch label={pinnedOnly ? "주요 소식 제목·날짜 검색" : "소식 제목·날짜 검색"} query={query} onQuery={setQuery} count={list ? visible.length : undefined} />
         </div>
         {isError ? (
           <SupportError label="소식을 불러오지 못했습니다." retry={() => refetch()} busy={isFetching} />

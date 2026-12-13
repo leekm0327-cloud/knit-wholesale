@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { PartnerFind } from "@/components/PartnerFind";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { StatementDoc, StatementPrintStyle, printStatement, type TransactionResult } from "./StatementDoc";
@@ -70,8 +71,48 @@ export function StatementTools({ customerId, children }: Props) {
   const result = current && !isFetching && !isError ? data : undefined;
   const base = valid ? start : presets["이번 달"].start;
   const hasOpening = Number.isFinite(result?.openingBalance);
+  const sheet = useRef<HTMLDivElement>(null);
+  const [lookup, setLookup] = useState<{id: string; fields: string[]}[]>([]);
+
+  // Index the rendered order and payment lines only. Skip headings, party details and totals.
+  useEffect(() => {
+    if (admin || !result || !sheet.current) {
+      setLookup([]);
+      return;
+    }
+    const lines = Array.from(sheet.current.querySelectorAll<HTMLTableRowElement>(".txn-doc .table-scroll tbody > tr"));
+    const ids = [
+      ...result.orders.flatMap(order => order.parsedItems.length
+        ? order.parsedItems.map((_, i) => `txn-order-${order.id}-${i}`)
+        : ["txn-order-" + order.id]),
+      ...(result.payments ?? []).map(p => "txn-pay-" + p.id),
+    ];
+    if (lines.length !== ids.length) {
+      setLookup([]);
+      return;
+    }
+    let orderHeader = "";
+    setLookup(lines.map((line, index) => {
+      const id = ids[index];
+      line.id = id;
+      line.tabIndex = -1;
+      const payment = id.startsWith("txn-pay-");
+      // The full date and number are printed only on the first line of each order.
+      const header = line.cells[0]?.querySelector(".doc-full-number")?.textContent?.trim();
+      if (header || line.cells.length === 1) orderHeader = header ?? "";
+      const fields = Array.from(line.cells, cell => cell.textContent ?? "");
+      fields.push(payment ? "입금" : orderHeader);
+      return {id, fields};
+    }));
+    return () => {
+      for (const line of lines) {
+        line.removeAttribute("id");
+        line.removeAttribute("tabindex");
+      }
+    };
+  }, [result, admin]);
   return (
-    <div className="doc-statement">
+    <div className="doc-statement" ref={sheet}>
       <form className="doc-filters no-print" onSubmit={e => { e.preventDefault(); search(); }}>
         {children}
         <div className="doc-presets" role="group" aria-label="조회 기간">
@@ -124,6 +165,10 @@ export function StatementTools({ customerId, children }: Props) {
                 <dd>{won(hasOpening ? Math.abs(result.unpaidAmount) : result.totalAmount - result.paidAmount)}</dd></div>
             </dl>
           </div>
+          {!admin && <PartnerFind key={applied} label="거래내역서에서 찾기"
+            placeholder="주문번호·품목·거래일·입금 내역 찾기"
+            hint="해당 행으로 이동합니다. 합계와 인쇄 범위는 그대로 유지됩니다."
+            rows={lookup} />}
           <StatementDoc result={result} />
         </>
       )}

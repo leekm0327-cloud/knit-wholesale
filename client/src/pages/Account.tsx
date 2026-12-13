@@ -1,3 +1,4 @@
+import { PartnerFilter, partnerSearch } from "@/components/PartnerFind";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -54,6 +55,14 @@ export default function Account() {
     enabled: !!user,
     refetchInterval: 60000,
   });
+
+  const [ledgerQuery, setLedgerQuery] = useState("");
+  const [ledgerLimit, setLedgerLimit] = useState(8);
+  const matchLedger = partnerSearch(ledgerQuery);
+  const ledgerRows = (ledger?.rows ?? []).filter(r => matchLedger([
+    fmtDate(r.date), ...(r.kind === "order" ? ["주문", r.orderNo, won(r.debit)]
+      : ["입금", METHOD_LABEL[r.method] ?? r.method, won(r.credit)]),
+  ]));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -119,9 +128,12 @@ export default function Account() {
             </div>
             {ledger.rows.length > 0 && (
               <details className="border-t">
-                <summary className="cursor-pointer px-5 py-3 text-sm font-medium">최근 거래 {Math.min(ledger.rows.length, 8)}건</summary>
+                <summary className="cursor-pointer px-5 py-3 text-sm font-medium">거래 내역 {ledger.rows.length}건</summary>
+                <PartnerFilter label="거래 내역 검색" placeholder="주문번호·입금 방법·날짜·금액 검색"
+                  count={ledgerRows.length} query={ledgerQuery}
+                  onQuery={value => { setLedgerQuery(value); setLedgerLimit(8); }} />
                 <div className="divide-y">
-                  {ledger.rows.slice(0, 8).map((r) => (
+                  {ledgerRows.slice(0, ledgerLimit).map((r) => (
                     <div key={`${r.kind}-${r.id}`} className="partner-ledger-line" data-kind={r.kind}>
                       <span>{r.kind === "order" ? "주문" : "입금"}</span>
                       <span className="text-muted-foreground">{fmtDate(r.date)}</span>
@@ -133,6 +145,11 @@ export default function Account() {
                     </div>
                   ))}
                 </div>
+                {ledgerRows.length > ledgerLimit && <div className="partner-shortcuts">
+                  <button type="button" onClick={() => setLedgerLimit(n => n + 8)}>
+                    거래 {Math.min(8, ledgerRows.length - ledgerLimit)}건 더 보기
+                  </button>
+                </div>}
               </details>
             )}
             <div className="flex items-center justify-between gap-3 border-t px-5 py-2.5 text-[11px] text-muted-foreground">

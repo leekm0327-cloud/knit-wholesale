@@ -1,3 +1,4 @@
+import { partnerSearch } from "@/components/PartnerFind";
 import { Link } from "wouter";
 import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -35,7 +36,9 @@ export default function Board() {
   });
 
   const term = search.trim().toLowerCase();
-  const results = (posts ?? []).filter(p => p.title.toLowerCase().includes(term));
+  const match = partnerSearch(term);
+  const results = (posts ?? []).filter(p =>
+    match([p.title, p.authorBusinessName, p.authorManagerName, fmtDateTime(p.createdAt)]));
 
   // 공지 탭은 관리자만 작성 가능
   const canWrite = tab === "notice" ? isAdmin : !!user;
@@ -77,14 +80,14 @@ export default function Board() {
         </div>
 
         {/* 글 목록 */}
-        <SupportSearch label="게시글 제목 검색" query={search} onQuery={setSearch} count={posts ? results.length : undefined} />
+        <SupportSearch label="제목·작성자·날짜 검색" query={search} onQuery={setSearch} count={posts ? results.length : undefined} />
         {isError ? (
           <SupportError label="게시글을 불러오지 못했습니다." retry={() => refetch()} busy={isFetching} />
         ) : isLoading ? (
           <p className="support-status" role="status">게시글을 불러오고 있습니다.</p>
         ) : !results.length ? (
           <div className="support-status" role="status">
-            {term ? "검색 결과가 없습니다. 다른 제목을 입력해 주세요." : "아직 등록된 글이 없습니다."}
+            {term ? "검색 결과가 없습니다. 다른 단어를 입력해 주세요." : "아직 등록된 글이 없습니다."}
           </div>
         ) : (
           <ul className="divide-y divide-border border-y border-border">

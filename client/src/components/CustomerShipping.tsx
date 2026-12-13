@@ -71,6 +71,9 @@ export function CustomerShipping({ shipping, compact = false }: { shipping?: Shi
       return (
         <p className="doc-dispatch">
           {consignments.length === 1 ? shipmentMethodLabel(consignments[0]) : `${consignments.length}회 출고`}{boxes > 1 && ` · 택배 ${boxes}상자`}{boxes > 0 && <span>{visibleTracking(shipping).join(" · ")}</span>}
+          {boxes === 1 && consignments.map(leg => shipmentTrackingNumbers(leg).map(tracking => (
+            <TrackingLink key={leg.id + "-" + tracking} carrier={leg.carrier} tracking={tracking}/>
+          )))}
         </p>
       );
     }
@@ -107,7 +110,7 @@ export function CustomerShipping({ shipping, compact = false }: { shipping?: Shi
     if (compact) return null;
     return <p className="customer-shipping-panel mb-6 text-sm" role="status">{shipping.state === 'review_required' ? '송장 정보 확인 중' : '출고 정보 확인 중'}</p>;
   }
-  if (compact) return <p className="doc-dispatch">{carrierNames[shipping.carrier] || "택배"}<span>{shipping.tracking}</span></p>;
+  if (compact) return <p className="doc-dispatch">{carrierNames[shipping.carrier] || "택배"}<span>{shipping.tracking}</span><TrackingLink carrier={shipping.carrier} tracking={shipping.tracking} /></p>;
   return (
     <section className="customer-shipping-panel mb-6 space-y-2 text-sm" aria-label="송장 정보">
       <h2 className="font-semibold">{shipping.state === 'dispatch_confirmed' ? '발송 확인' : '송장 등록 · 집하 미확인'}</h2>

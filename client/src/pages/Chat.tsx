@@ -1,3 +1,4 @@
+import { PartnerFind } from "@/components/PartnerFind";
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { PartnerSupport, SupportError } from "@/components/PartnerSupport";
@@ -73,6 +74,11 @@ export default function Chat() {
     <PartnerSupport page="chat" title="니트커피 문의" description="메시지를 남겨 주세요. 담당자의 답변은 여기서 확인할 수 있습니다.">
         <section className="support-conversation" aria-label="문의 내역과 메시지 작성">
           {isError && <SupportError label="대화를 불러오지 못했습니다." retry={() => refetch()} busy={isFetching} />}
+          <PartnerFind compact label="대화 검색" placeholder="메시지·보낸 사람·날짜 찾기"
+            rows={messages.map(m => ({
+              id: "chat-line-"+m.id,
+              fields: [m.body, m.sender === "customer" ? "나" : "니트커피", conversationDate(new Date(m.createdAt))],
+            }))} />
           <div ref={scrollRef} role="log" tabIndex={0} aria-label="니트커피와 나눈 대화" className="support-messages"
             onScroll={e => {
               const box = e.currentTarget;
@@ -94,7 +100,7 @@ export default function Chat() {
                 return (
                   <div className="conversation-line" key={m.id}>
                     {newDay && <p className="conversation-day">{conversationDate(date)}</p>}
-                    <article data-mine={mine}>
+                    <article id={"chat-line-"+m.id} tabIndex={-1} data-mine={mine}>
                       <header>
                         <strong>{mine ? "나" : "니트커피"}</strong>
                         <time>{date.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>

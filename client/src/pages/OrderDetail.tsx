@@ -1,3 +1,4 @@
+import { CopyOrderNumber, PartnerFind, PartnerLinks } from "@/components/PartnerFind";
 import {CustomerShipping, CustomerOrderState} from '@/components/CustomerShipping';
 import type {CustomerShipping as Shipping} from '@shared/shipping';
 import "./order-history.css";
@@ -136,6 +137,7 @@ export default function OrderDetail() {
                   {fmtDate(order.createdAt)} · 합계 {won(order.totalAmount)}
                   {order.desiredDate ? ` · 희망 배송일 ${order.desiredDate}` : ""}
                 </p>
+                {!editing && <CopyOrderNumber key={order.orderNo} value={order.orderNo} />}
               </div>
 
               {/* pending 상태일 때만 수정/취소 버튼 노출 */}
@@ -156,6 +158,9 @@ export default function OrderDetail() {
               )}
             </section>
 
+            {!editing && <PartnerLinks label="주문 상세 바로가기" links={[
+              ["placed-lines","주문 상품"],["placed-invoice","배송지·요청사항·명세서"]
+            ]}/>}
             <CustomerShipping shipping={order.shipping} />
             {!order.shipping && order.status !== "cancelled" && <p className="mb-5 text-sm text-muted-foreground">
               {order.status === "pending" ? "주문을 받았습니다. 준비가 시작되기 전까지 주문 내역을 수정하거나 취소할 수 있습니다." : "배송 정보가 등록되면 이곳에서 확인할 수 있습니다."}
@@ -169,11 +174,13 @@ export default function OrderDetail() {
               />
             ) : (
               <div>
-                <section className="order-quick" aria-label="주문 상품">
+                <section id="placed-lines" tabIndex={-1} className="order-quick" aria-label="주문 상품">
                   <h2>주문 상품 {lines.length > 0 && `${lines.length}품목`} <span className="text-xs text-muted-foreground">· 공급가 기준</span></h2>
                   {!lines.length && <p role="alert">품목 정보를 확인할 수 없습니다. 주문번호와 함께 문의해 주세요.</p>}
+                  {lines.length >= 4 && <PartnerFind label="주문 상품 찾기" placeholder="품목명·금액으로 찾기"
+                    rows={lines.map((it,i)=>({id:"placed-line-"+i, fields:[it.name, it.unitPrice, it.amount]}))}/>}
                   {lines.map((it, i) => (
-                    <div className="quick-item" key={i}>
+                    <div className="quick-item" id={"placed-line-"+i} tabIndex={-1} key={i}>
                       <span>{it.name}{Number.isFinite(it.unitPrice) && <small>단가 {won(it.unitPrice)}</small>}</span>
                       <strong>{it.qty} EA</strong><span>{won(it.amount)}</span>
                     </div>
@@ -184,7 +191,7 @@ export default function OrderDetail() {
                   </div>
                   <p>다시 담기는 현재 판매 상품과 적용 단가를 기준으로 합니다.</p>
                 </section>
-                <details className="invoice-fold">
+                <details id="placed-invoice" tabIndex={-1} className="invoice-fold">
                   <summary>배송 정보 · 요청사항 · 거래명세서</summary>
                   <Invoice order={order} />
                 </details>

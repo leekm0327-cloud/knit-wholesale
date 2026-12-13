@@ -1,3 +1,4 @@
+import { PartnerLinks } from "@/components/PartnerFind";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -78,6 +79,9 @@ export default function VisitSetup() {
               <h2><MapPin size={18} aria-hidden="true" /> 방문 안내</h2>
               <p>첫 방문 세팅은 <strong>무료</strong>입니다. 거리가 먼 지역은 출장비를 별도로 협의할 수 있습니다.</p>
               <p>희망일을 알려주시면 담당자가 연락드려 일정을 확정합니다.</p>
+              <PartnerLinks label="방문 신청 바로가기" links={[
+                ["visit-date1", "희망일"], ["visit-phone", "연락처"], ["visit-message", "요청사항"],
+              ]} />
             </aside>
             <form onSubmit={submit} className="space-y-6">
               {/* 신청 거래처 (읽기 전용 안내) */}

@@ -1,3 +1,4 @@
+import { PartnerFilter, partnerSearch } from "@/components/PartnerFind";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -141,6 +142,14 @@ export default function SampleRequest() {
   }
 
   const eligible = eligibility?.eligible === true;
+  const [beanQuery, setBeanQuery] = useState("");
+  const matchBean = partnerSearch(beanQuery);
+  const shownBeans = beans.filter(p => {
+    if (!beanQuery.trim()) return true;
+    const info = parseSampleInfo(p);
+    return matchBean([p.name, p.origin, CATEGORY_LABEL[p.category], ...info.components.map(c => c.name),
+      ...info.rows.map(([, value]) => value)]);
+  });
   const chosen = beans.filter(p => selected.includes(p.id));
   const unavailable = selected.filter(id => !beans.some(p => p.id === id));
 
@@ -177,6 +186,11 @@ export default function SampleRequest() {
           prodError ? <SupportError label="원두 목록을 불러오지 못했습니다." retry={() => reloadProducts()} busy={reloading} /> :
           <div className="sample-desk">
             <div className="space-y-3">
+              {(beans.length > 1 || beanQuery) && <PartnerFilter label="샘플 원두 검색" placeholder="원두명·산지·노트 검색"
+                count={shownBeans.length} query={beanQuery} onQuery={setBeanQuery} />}
+              {chosen.some(p => !shownBeans.includes(p)) && (
+                <p className="text-sm">검색 결과에 보이지 않는 원두도 선택한 목록에 남아 있습니다.</p>
+              )}
               {prodLoading ? (
                 <p role="status" className="py-8 text-sm text-muted-foreground">신청 가능한 원두를 불러오고 있습니다.</p>
               ) : beans.length === 0 ? (
@@ -184,7 +198,7 @@ export default function SampleRequest() {
                   신청 가능한 원두가 없습니다.
                 </p>
               ) : (
-                beans.map((p) => {
+                shownBeans.map((p) => {
                   const on = selected.includes(p.id);
                   const open = expanded.has(p.id);
                   const info = parseSampleInfo(p);

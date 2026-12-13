@@ -79,6 +79,7 @@
   .doc-statement .txn-doc h2:has(+ .table-scroll table)::after {display:none}
   .doc-sheet.print-card {container:invoice / inline-size;border:0;border-top:1px solid #252723;padding:24px 0 0}
   .doc-sheet .doc-parties {column-gap:32px}
+  .doc-sheet .doc-parties .break-words {overflow-wrap:anywhere}
   .doc-sheet .doc-section {padding-top:16px;border-top:1px solid #dedede}
   .doc-sheet .doc-section>div:first-child {font-size:14px;color:#1a1c19;letter-spacing:0}
   .doc-sheet .doc-section.doc-quick>div:first-child {color:#a03d21}
@@ -116,7 +117,7 @@
     .doc-products tbody td:last-child {text-align:right}
     .doc-products tbody td:last-child::before {content:"금액";float:left;color:#636761;font-size:13px;font-weight:450}
     .doc-sheet .doc-products tbody td {white-space:normal}
-    .doc-sheet>.grid {grid-template-columns:1fr;gap:12px}
+    .doc-sheet>.grid {grid-template-columns:minmax(0,1fr);gap:12px}
   }
   @container statement (max-width:640px) {
     .doc-statement .txn-doc .table-scroll :is(table,tbody,tfoot) {display:block;min-width:0!important;width:100%}

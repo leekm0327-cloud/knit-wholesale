@@ -1,3 +1,4 @@
+import { partnerSearch } from "@/components/PartnerFind";
 import { PartnerSupport, SupportSearch } from "@/components/PartnerSupport";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
@@ -80,10 +81,15 @@ export default function Help() {
       id, document.getElementById(id)?.textContent?.toLowerCase().replace(/\s/g, "") ?? "",
     ])));
   }, []);
-  const term = query.toLowerCase().replace(/\s/g, "");
-  const matches = sections.filter(({ id }) => !term || index[id]?.includes(term));
+  const match = partnerSearch(query);
+  const matches = sections.filter(({ id }) => match([index[id]]));
   function jump(id: string) {
     const section = document.getElementById(id);
+    if (query.trim()) {
+      section?.querySelectorAll("details").forEach(detail => {
+        if (match([detail.textContent])) detail.open = true;
+      });
+    }
     section?.focus({ preventScroll: true });
     section?.scrollIntoView({ block: "start" });
   }

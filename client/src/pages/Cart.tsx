@@ -1,3 +1,4 @@
+import { PartnerFind, PartnerLinks, goToPartnerItem } from "@/components/PartnerFind";
 import { pendingBeans } from "@/lib/pendingBeans";
 import { useState, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -133,7 +134,7 @@ export default function Cart() {
           <p>{quote ? "배송지와 부가세가 포함된 최종 금액을 확인하세요." : "담은 품목의 수량과 단가를 확인하세요."}</p>
         </div>
         {!!items.length && !submitUnknown && (
-          <button type="button" className="partner-jump" onClick={() => document.getElementById("cart-overview")?.focus()}>
+          <button type="button" className="partner-jump" onClick={() => goToPartnerItem("cart-overview")}>
             <span>{quote ? (quote.mergeOrderNo ? "합산 최종 금액" : "최종 금액") : `${items.length}품목 · 예상 합계`}</span>
             <strong>{won(quote ? quote.totalAmount : total)} ↓</strong>
           </button>
@@ -170,6 +171,12 @@ export default function Cart() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
             {/* 품목 리스트 */}
             <div className="space-y-3">
+              {items.length > 1 && <PartnerLinks label="장바구니 바로가기" links={[
+                ["cart-line-"+items[0].productId,"담은 품목"],["note","요청사항"],["cart-overview","주문 요약"]
+              ]}/>}
+              {items.length >= 4 && <PartnerFind label="담은 품목 찾기" placeholder="품목명·분류로 찾기"
+                rows={items.map(i=>({id:"cart-line-"+i.productId,fields:[i.name,CATEGORY_LABEL[i.category]]}))}
+                hint="품목의 위치만 찾습니다. 수량과 합계는 그대로 유지됩니다."/>}
               {items.map((i) => (
                 <Card
                   key={i.productId}
