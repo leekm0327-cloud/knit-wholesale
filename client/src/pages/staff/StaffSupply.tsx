@@ -15,10 +15,7 @@ import { errMsg } from '@/lib/format';
 import { canEditSupply, supplyLabels, type SupplyState, type SupplyRecord, type SupplyTemplate, type SupplyEvent } from '@shared/supply-workflow';
 import type { SupplyVendor } from '@shared/schema';
 const today = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-function arrival(r: SupplyRecord, now: string) {
-    if (!["ordered", "partial"].includes(r.status) || !r.expectedDate) return "";
-    return r.expectedDate < now ? "late" : r.expectedDate === now ? "today" : "";
-}
+import { arrival } from "@/lib/storeActivity";
 const won = (n: number) => n.toLocaleString('ko-KR');
 const when = (n: number) => new Date(n).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 type Form = {
@@ -47,8 +44,11 @@ function SupplyBoard({ me }: {
     const { toast } = useToast();
     const [location, navigate] = useLocation();
     const area = location.endsWith('/stock') ? 'stock' : location.endsWith('/bean-orders') ? 'bean-orders' : 'ordered';
-    const [due, setDue] = useState("all");
-    const [supplyTab, setSupplyTab] = useState('ordered');
+    const [due, setDue] = useState<string>(() => {
+        const task = window.history.state?.staffTask;
+        return task === "late" || task === "today" ? task : "all";
+    });
+    const [supplyTab, setSupplyTab] = useState(() => window.history.state?.staffTask === 'needed' ? 'needed' : 'ordered');
     const tab = area === 'ordered' ? supplyTab : area;
     const [month, setMonth] = useState(today().slice(0, 7)), [filter, setFilter] = useState(''), [search, setSearch] = useState(''), [busy, setBusy] = useState(false);
     const draftKey = `knit.supplyDraft:${me.id}`;
@@ -68,7 +68,7 @@ function SupplyBoard({ me }: {
     catch { } }, [form, draftKey]);
     useEffect(() => { if (!form)
         return; const guard = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard); }, [!!form]);
-    const q = useQuery<SupplyRecord[]>({ queryKey: ['supply-board', month], enabled: area === 'ordered', queryFn: async () => { const res = await apiRequest('GET', `/api/staff/supply-board?month=${month}`); return res.json(); } });
+    const q = useQuery<SupplyRecord[]>({ queryKey: ['supply-board', month], staleTime: 30000, refetchOnWindowFocus: true, enabled: area === 'ordered', queryFn: async () => { const res = await apiRequest('GET', `/api/staff/supply-board?month=${month}`); return res.json(); } });
     const v = useQuery<SupplyVendor[]>({ queryKey: ['/api/staff/supply-vendors'], enabled: area === 'ordered' });
     const t = useQuery<SupplyTemplate[]>({ queryKey: ['/api/staff/supply-templates'], enabled: area === 'ordered' });
     const invalidate = () => { queryClient.invalidateQueries({ queryKey: ['supply-board'] }); queryClient.invalidateQueries({ queryKey: ['/api/staff/supply-orders'] }); };

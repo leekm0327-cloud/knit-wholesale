@@ -83,12 +83,12 @@ export default function StaffEspresso() {
   const { data: me } = useStaff();
   const [term, setTerm] = useState("");
   const [scope, setScope] = useState("all");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => window.history.state?.staffTask === "recipe");
   const [d, setD] = useState<Draft>(emptyDraft);
   const [beanEtc, setBeanEtc] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const { data: logs, isLoading, isError, error, isFetching, refetch } = useQuery<EspressoLog[]>({ queryKey: ["/api/staff/espresso-logs"] });
+  const { data: logs, isLoading, isError, error, isFetching, refetch } = useQuery<EspressoLog[]>({ queryKey: ["/api/staff/espresso-logs"], staleTime: 30000, refetchOnWindowFocus: true });
   // 요즘 세팅 — 공개 통계 API(전체 기간 · 긍정 평가 기준)를 그대로 쓴다. 서버가 30초 캐시한다.
   const { data: stats } = useQuery<EspressoStats>({ queryKey: ["/api/espresso-log-stats"] });
 

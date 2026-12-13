@@ -10,12 +10,15 @@ import type { BeanStock } from '@shared/supply-workflow';
 import StaffQueryError from './StaffQueryError';
 const key = '/api/staff/bean-stock';
 const stamp = (v: number) => new Date(v).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const isLow = (r: BeanStock) => r.grams !== null && r.minimumGrams !== null && r.grams < r.minimumGrams;
+import { belowMinimum as isLow } from "@/lib/storeActivity";
 
 export default function StaffBeanStock() {
-    const q = useQuery<BeanStock[]>({ queryKey: [key] });
+    const q = useQuery<BeanStock[]>({ queryKey: [key], staleTime: 30000, refetchOnWindowFocus: true });
     const [term, setTerm] = useState("");
-    const [scope, setScope] = useState("all");
+    const [scope, setScope] = useState<string>(() => {
+        const task = window.history.state?.staffTask;
+        return task === "low" || task === "missing" ? task : "all";
+    });
     const [adding, setAdding] = useState(false), [search, setSearch] = useState('');
     if (q.isError)
         return <StaffQueryError subject="원두 재고" error={q.error} loading={q.isFetching} retry={q.refetch}/>;

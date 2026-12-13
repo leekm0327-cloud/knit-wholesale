@@ -1,0 +1,49 @@
+@media screen {
+  .admin-today .owner-brief,.desk-stafflogs .record-review {
+    --review-rule:var(--knit-rule,#d9dbd8);
+    --review-green:var(--knit-action,#185b45);
+    --review-note:var(--knit-muted,#595d59);
+    min-width:0;
+    font-size:14px; line-height:1.55; font-variant-numeric:tabular-nums;
+    border-block:1px solid var(--review-rule); margin:14px 0;
+    overflow-wrap:anywhere;
+  }
+  .owner-brief summary,.record-review summary {
+    line-height:1.6; cursor:pointer; padding:11px 0; min-height:44px; font-weight:600;
+    color:var(--review-green);
+  }
+  .owner-brief>summary { font-size:16px; }
+  .owner-brief>summary span { font-weight:450; font-size:13px; color:var(--review-note); margin-left:8px; }
+  .owner-review { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; padding:8px 0 14px; }
+  .owner-review h3,.record-review h2 { font-size:16px; line-height:1.5; font-weight:620; }
+  .owner-title,.record-review-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:2px 12px; }
+  .owner-title button,.record-review button,.owner-review .review-retry {
+    min-height:44px; padding:8px; line-height:1.5; cursor:pointer; color:var(--review-note);
+  }
+  .owner-review .review-retry { color:var(--knit-alert,#9a431b); text-decoration:underline; text-underline-offset:4px; }
+  .owner-title button[aria-pressed=true], .record-review button:not(:disabled),.owner-costs a {
+    color:var(--review-green); text-decoration:underline; text-underline-offset:5px; font-weight:600;
+  }
+  .owner-review p,.record-review p { font-size:13px; line-height:1.65; color:var(--review-note); margin:0 0 5px; }
+  .owner-review dl { margin:12px 0 0; }
+  .owner-review dl>div { border-top:1px solid var(--review-rule); display:flex; justify-content:space-between; gap:10px; align-items:baseline; flex-wrap:wrap; padding:11px 0; }
+  .owner-review dt { font-size:13px; color:var(--review-note); }
+  .owner-review dd { font-size:17px; font-weight:600; }
+  .owner-review dd a { font-size:14px; }
+  .owner-now h3 { margin:8px 0 10px; }
+  .owner-now .owner-task { display:grid; width:100%; gap:10px; grid-template-columns:5em minmax(0,1fr); align-items:baseline; min-height:44px; text-align:left; padding:11px 0; border-top:1px solid var(--review-rule); }
+  .owner-task strong { color:var(--review-green); font-weight:600; }
+  .owner-task span { text-align:right; }
+  .owner-task small,.desk-stafflogs .record-signal,.record-review h2 span {
+    color:var(--knit-alert,#9a431b); font-size:13px; font-weight:550;
+  }
+  .owner-task small,.desk-stafflogs .record-signal { display:block; margin-top:5px; overflow-wrap:anywhere; }
+  .record-review { padding:6px 0; }
+  .record-review h2 span { margin-left:4px; }
+  .record-review summary { font-size:13px; }
+  .desk-stafflogs .divide-y { overflow-wrap:anywhere; }
+  :is(.record-review,.owner-brief) :is(summary,button,a):focus-visible { outline:2px solid var(--review-green); outline-offset:1px; }
+  @media (min-width:1024px) {
+    .owner-review { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:42px; }
+  }
+}

@@ -61,7 +61,7 @@ export default function StaffDessert() {
   const { toast } = useToast();
   const [date, setDate] = useState(today());
   const [term, setTerm] = useState("");
-  const [kind, setKind] = useState<Kind>("produce");
+  const [kind, setKind] = useState<Kind>(() => window.history.state?.staffTask === "waste" ? "discard" : "produce");
   const [draft, setDraft] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);

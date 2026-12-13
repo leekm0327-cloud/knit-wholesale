@@ -1,7 +1,7 @@
 import TodayTasks from './TodayTasks';
 import { BeanStockList, type BeanStock } from './AdminBeanStock';
 import { Plus } from 'lucide-react';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense, useMemo } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { AdminLayout } from '@/components/AdminLayout';
@@ -14,7 +14,9 @@ import type { Order } from '@shared/schema';
 import { adminOrderState, emptyOrderView, kstOrderDate, orderItems, orderShop, orderViewHref } from '@/lib/admin-order-view';
 import './admin-order-ux.css';
 
-type Operations = {today:string;team:{id:number;staffId:number;name:string;startTime:string;endTime:string;position:string}[];stock:BeanStock[];supply:{id:number;vendor:string;body:string;orderDate:string;status:string;expectedDate:string}[]};
+import "./operations-review.css";
+const OwnerBrief = lazy(() => import("./OwnerBrief"));
+export type Operations = {today:string;team:{id:number;staffId:number;name:string;startTime:string;endTime:string;position:string}[];stock:BeanStock[];supply:{id:number;vendor:string;body:string;orderDate:string;status:import("@shared/supply-workflow").SupplyState;expectedDate:string}[]};
 const statusName:Record<string,string>={needed:'발주 필요',ordered:'입고 대기',partial:'일부 입고',refund_pending:'환불 대기'};
 
 function QueryState({query,children}:{query:{isError:boolean;isPending:boolean;refetch:()=>unknown};children:React.ReactNode}){return query.isError?<div className="erp-error" role="alert">데이터를 불러오지 못했습니다.<button onClick={()=>query.refetch()}>다시 시도</button></div>:query.isPending?<p className="erp-empty">불러오는 중…</p>:<>{children}</>;}
@@ -23,6 +25,7 @@ export default function OperationsHome(){
  const {user}=useAuth();const {toast}=useToast();const enabled=user?.role==='admin';
  const oq=useQuery<Order[]>({queryKey:['/api/admin/orders'],enabled,staleTime:0,refetchOnWindowFocus:true,refetchInterval:30000});
  const ops=useQuery<Operations>({queryKey:['/api/admin/operations'],enabled,staleTime:0,refetchOnWindowFocus:true,refetchInterval:60000});
+ const [briefOpen,setBriefOpen]=useState(false);
  const [selected,setSelected]=useState<Order|null>(null);
  const [today,setToday]=useState(()=>kstOrderDate(Date.now()));
  useEffect(()=>{const timer=window.setInterval(()=>setToday(kstOrderDate(Date.now())),30000);return()=>clearInterval(timer);},[]);
@@ -36,8 +39,12 @@ export default function OperationsHome(){
    target?.focus({preventScroll:true});
  };
  const scrollToSupply = () => { setSupplyFilter("receipts"); jump("supply"); };
- const orders=[...(oq.data||[])].sort((a,b)=>b.createdAt-a.createdAt);
- const pending=orders.filter(o=>o.status==='pending');
+ const {orders,pending,todayCount}=useMemo(()=>{
+   const orders=[...(oq.data||[])].sort((a,b)=>b.createdAt-a.createdAt);
+   const pending=orders.filter(o=>o.status==='pending');
+   const todayCount=orders.filter(o=>o.status!=='cancelled'&&kstOrderDate(o.createdAt)===today).length;
+   return {orders,pending,todayCount};
+ },[oq.data,today]);
  const data=ops.data;
  const receipts=data?.supply.filter(s=>s.status==='ordered'||s.status==='partial')||[];
  const visibleSupply = supplyFilter === "receipts" ? receipts :
@@ -57,11 +64,18 @@ export default function OperationsHome(){
    <Link href="/admin/orders/new"><Plus size={17} aria-hidden="true" /> 주문 등록</Link>
  </div>
  <div className="erp-stats">
- <a href={todayHref}><small>오늘 접수 주문</small><strong>{count(oq.isError,oq.isPending,orders.filter(o=>kstOrderDate(o.createdAt)===today&&o.status!=='cancelled').length)}</strong><em>취소 제외 · 한국 시간</em></a>
+ <a href={todayHref}><small>오늘 접수 주문</small><strong>{count(oq.isError,oq.isPending,todayCount)}</strong><em>취소 제외 · 한국 시간</em></a>
  <a href={pendingHref} data-attention={!oq.isError && pending.length > 0}><small>접수 확정 대기</small><strong>{count(oq.isError,oq.isPending,pending.length)}</strong><em>전체 기간</em></a>
  <button type="button" onClick={scrollToSupply}><small>입고 대기</small><strong>{count(ops.isError,ops.isPending,receipts.length)}</strong><em>직원 발주 · 일부 입고 포함</em></button>
  <Link href="/admin/staff/schedule"><small>오늘 근무</small><strong>{count(ops.isError,ops.isPending||data?.today!==today,new Set(team.map(t=>t.staffId)).size)}</strong><em>근무표 기준 · 명</em></Link>
  </div>
+ {enabled && user.adminRole === 'owner' && <details className="owner-brief" onToggle={e=>setBriefOpen(e.currentTarget.open)}>
+   <summary>대표 현황 <span>매출 · 인건비 · 근무 · 재고</span></summary>
+   {briefOpen && <Suspense fallback={<p role="status">대표 현황을 불러오는 중…</p>}>
+     <OwnerBrief key={user.id} userId={user.id} today={today} data={data} failed={ops.isError}
+       refresh={()=>void ops.refetch()} jump={id=>{if(id==="supply")setSupplyFilter("all");jump(id)}}/>
+   </Suspense>}
+ </details>}
  <nav className="ops-jump" aria-label="오늘 화면 바로가기">
    {[["tasks","할 일"],["orders","주문"],["supply","발주"],["stock","재고"],["team","근무"]].map(([id,label]) =>
      <button key={id} type="button" onClick={() => jump(id)}>{label}</button>)}

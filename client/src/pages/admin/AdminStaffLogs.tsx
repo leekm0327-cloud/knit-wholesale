@@ -1,8 +1,10 @@
+import { dessertSignals, shotSignals, qualityGuide } from "@/lib/qualitySignals";
+import "./operations-review.css";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { EspressoSensorySummary } from "@/components/EspressoSensory";
 import { readNotes } from "@shared/espresso-sensory";
 import { AdminFold } from "@/components/AdminFold";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -34,20 +36,29 @@ export default function AdminStaffLogs() {
 
   const valid = !!from && !!to && from <= to;
   const [term, setTerm] = useState("");
+  const [onlyReview, setOnlyReview] = useState(false);
   const qs = `from=${from}&to=${to}${staffId ? `&staffId=${staffId}` : ""}`;
   const { data: staffList } = useQuery<PublicStaff[]>({ queryKey: ["/api/admin/staff"] });
   const { data: espresso, isLoading: l1, isError: e1, refetch: reloadBeans } = useQuery<EspressoLog[]>({
     queryKey: [`/api/admin/staff/espresso-logs?${qs}`],
-    enabled: valid && tab === "espresso",
+    staleTime: 30000, refetchOnWindowFocus: true, enabled: valid && tab === "espresso",
   });
   const { data: dessert, isLoading: l2, isError: e2, refetch: reloadDessert } = useQuery<DessertLog[]>({
     queryKey: [`/api/admin/staff/dessert-logs?${qs}`],
-    enabled: valid && tab === "dessert",
+    staleTime: 30000, refetchOnWindowFocus: true, enabled: valid && tab === "dessert",
   });
 
+  const { flagged, compared } = useMemo(() => tab === "espresso"
+    ? shotSignals(espresso ?? []) : dessertSignals(dessert ?? []), [tab, espresso, dessert]);
   const needle = term.trim().toLowerCase();
-  const beans = (espresso ?? []).filter(l => matchesSearch(needle, [l.beanName, l.machine, l.staffName, l.memo]));
-  const cakes = (dessert ?? []).filter(l => matchesSearch(needle, [l.itemName, l.producedByName, l.discardedByName, l.memo]));
+  const shotResults = (espresso ?? []).filter(l => matchesSearch(needle, [l.beanName, l.machine, l.staffName, l.memo]));
+  const cakeResults = (dessert ?? []).filter(l => matchesSearch(needle, [l.itemName, l.producedByName, l.discardedByName, l.memo]));
+  const showFlagged = (r: {id:number}) => flagged.has(r.id);
+  const matches = tab === "espresso" ? shotResults : cakeResults;
+  const reviewCount = matches.filter(showFlagged).length;
+  const beans = onlyReview ? shotResults.filter(showFlagged) : shotResults;
+  const cakes = onlyReview ? cakeResults.filter(showFlagged) : cakeResults;
+  const reason = (id:number) => flagged.get(id)?.reasons.map(note => <p className="record-signal" key={note}>{note}</p>);
   const failed = tab === "espresso" ? e1 : e2;
   const loading = tab === "espresso" ? l1 : l2;
 
@@ -59,8 +70,8 @@ export default function AdminStaffLogs() {
         <AdminFold id="AdminStaffLogs.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">직원들이 남긴 추출 기록과 생산일지를 기간별로 확인합니다.</p></AdminFold>
 
         <div className="desk-tabs">
-          <TabButton active={tab === "espresso"} onClick={() => { setTerm(""); setTab("espresso"); }} icon={Coffee} label="에스프레소 추출" />
-          <TabButton active={tab === "dessert"} onClick={() => { setTerm(""); setTab("dessert"); }} icon={CakeSlice} label="디저트 생산·폐기" />
+          <TabButton active={tab === "espresso"} onClick={() => { setTerm(""); setOnlyReview(false); setTab("espresso"); }} icon={Coffee} label="에스프레소 추출" />
+          <TabButton active={tab === "dessert"} onClick={() => { setTerm(""); setOnlyReview(false); setTab("dessert"); }} icon={CakeSlice} label="디저트 생산·폐기" />
         </div>
 
         {tab === "dessert" && <Card className="mb-5 flex flex-wrap items-center justify-between gap-3 p-4"><p className="text-sm text-muted-foreground">입력할 디저트의 이름·단위·사용 여부를 변경하려면 목록 관리로 이동하세요.</p><Link href="/admin/dessert-items" className="inline-flex min-h-10 items-center text-sm font-semibold underline">디저트 목록 관리</Link></Card>}
@@ -92,11 +103,22 @@ export default function AdminStaffLogs() {
               placeholder={tab === "espresso" ? "원두·머신·메모" : "디저트·담당자·메모"} /></label>
             <div className="desk-result">
               {valid && !failed && !loading && <span role="status">{tab==="espresso" ? beans.length : cakes.length}건 표시</span>}
-              <ResetFilters active={!!term || !!staffId} reset={()=>{setStaffId("");setTerm("")}}/>
+              <ResetFilters active={!!term || !!staffId || onlyReview} reset={()=>{setStaffId("");setTerm("");setOnlyReview(false)}}/>
             </div>
           </div>
         </Card>
 
+        {valid && !failed && !loading && <section className="record-review" aria-label="품질 점검">
+          <div className="record-review-top">
+            <h2>품질 점검 <span>{reviewCount}건</span></h2>
+            <button type="button" disabled={!onlyReview && !reviewCount} aria-pressed={onlyReview}
+              onClick={() => setOnlyReview(v => !v)}>{onlyReview ? "전체 기록 보기" : "확인할 기록만"}</button>
+          </div>
+          <p role="status">{!compared ? "비교할 이전 기록이 부족합니다. 조회 기간을 늘려 보세요." :
+            "변화 비교 " + compared + "건 · " + (reviewCount ? "표시된 기록을 확인해 주세요." : "현재 검색 결과에 표시할 변화가 없습니다.")}</p>
+          <details><summary>비교 기준</summary><p>{qualityGuide[tab]}</p>
+            <p>조회 기간과 직원 조건을 먼저 적용합니다. 검색어는 표시할 기록만 좁힙니다. 설정이나 생산 계획이 바뀐 날은 메모도 함께 확인하세요.</p></details>
+        </section>}
         <Card className="overflow-hidden">
           {!valid ? <p className="desk-empty" role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
             : failed ? <p className="desk-empty" role="alert">기록을 불러오지 못했습니다. <button onClick={() => void (tab === "espresso" ? reloadBeans() : reloadDessert())}>다시 조회</button></p>
@@ -124,6 +146,7 @@ export default function AdminStaffLogs() {
                         {l.doseG || 0}g → {l.yieldG || 0}g · {l.timeSec || 0}초 · {l.waterTemp || 0}℃
                         {l.grindSetting ? ` · 분쇄 ${l.grindSetting}` : ""}{l.tds ? ` · TDS ${l.tds}` : ""}
                       </div>
+                      {reason(l.id)}
                       {tags.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
                           {tags.map((t) => <Badge key={t} variant="outline" className="text-[10px]">{t}</Badge>)}
@@ -150,13 +173,14 @@ export default function AdminStaffLogs() {
                       {l.producedByName ? ` · 생산 ${l.producedByName}` : ""}
                       {l.discardedByName ? ` · 폐기 ${l.discardedByName}` : ""}
                     </div>
+                    {reason(l.id)}
                     {l.memo && <p className="mt-1.5 text-xs text-muted-foreground">{l.memo}</p>}
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="font-display tabular text-base font-semibold text-foreground">
                       {l.qty}<span className="ml-0.5 text-xs font-normal text-muted-foreground">{l.unit}</span>
                     </div>
-                    {l.discardQty > 0 && <div className="text-[11px] text-destructive">폐기 {l.discardQty}</div>}
+                    {(l.discardQty > 0 || l.discardedAt || l.discardedByName) ? <div className="text-[11px] text-muted-foreground">폐기 {l.discardQty}{l.unit}</div> : <small>폐기 미기록</small>}
                   </div>
                 </div>
               ))}

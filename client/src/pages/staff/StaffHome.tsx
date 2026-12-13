@@ -1,3 +1,4 @@
+import ShiftBrief from "@/components/ShiftBrief";
 import { SectionLinks } from "@/components/StaffTools";
 import "@/components/staff-personal.css";
 import {useShiftTypes} from '@/components/ShiftTypesEditor';
@@ -17,8 +18,8 @@ import { LogIn, LogOut, Loader2, ChevronRight, AlertCircle, Check, Package, Shop
 
 function hhmm(ts: number | null | undefined): string {
   if (!ts) return "--:--";
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const d = new Date(ts + 9 * 3600000);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
 
 export function fmtMinutes(m: number): string {
@@ -36,14 +37,15 @@ function fmtToday(iso: string): string {
 }
 
 export default function StaffHome() {
-  const {label:slotLabel}=useShiftTypes(false);
+  const {label:slotLabel, types, isSuccess: hasRoles}=useShiftTypes(false);
   const { data: me } = useStaff();
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const [reading, setReading] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const { data, isLoading, isError, refetch, error, isFetching } = useQuery<StaffHomeData>({
     queryKey: ["/api/staff/home"],
-    refetchInterval: 60000,
+    enabled: !!me, staleTime: 15000, refetchOnWindowFocus: true, refetchInterval: 60000,
   });
 
   const openDay = (staffDay?: string) => navigate("/staff/schedule", { state: { staffDay } });
@@ -70,11 +72,18 @@ export default function StaffHome() {
   }
 
   async function readHandover(id: number) {
+    if (reading !== null) return;
+    setReading(id);
     try {
       await apiRequest("POST", `/api/staff/handover/${id}/read`);
-      queryClient.invalidateQueries({ queryKey: ["/api/staff/home"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["/api/staff/home"] }),
+        queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith("/api/staff/handover?date=") }),
+      ]);
     } catch (err) {
       toast({ variant: "destructive", title: "인수인계 확인을 저장하지 못했습니다.", description: staffFeedback(err) });
+    } finally {
+      setReading(null);
     }
   }
 
@@ -141,6 +150,9 @@ export default function StaffHome() {
           </dl>
         </section>
 
+        {workedIn && !workedOut && me && me.id === data.staff.id && <ShiftBrief
+          key={me.id + "-" + data.today} day={data}
+          role={(hasRoles && types.find(t => t.id === data.shift?.position)?.role) || "none"} />}
         <StaffWorkStatus />
         {me && !isStaffMobile(me.phone || '') && <button type="button" className="personal-shortcut" onClick={() => navigate('/staff/me')} data-testid="register-my-phone"><span className="text-sm font-medium">알림 받을 휴대전화번호 등록하기 →</span><p className="mt-1 text-xs" style={{ color: 'var(--s-muted)' }}>근무·업무 기록 안내를 받을 본인 번호를 확인해 주세요.</p></button>}
 
@@ -174,6 +186,7 @@ export default function StaffHome() {
                 <p className="mt-1 whitespace-pre-wrap text-[13px] leading-relaxed">{h.body}</p>
                 <button
                   className="s-pill mt-2 flex items-center gap-1"
+                  disabled={reading !== null} aria-busy={reading === h.id}
                   onClick={() => readHandover(h.id)}
                   data-testid={`home-read-handover-${h.id}`}
                 >

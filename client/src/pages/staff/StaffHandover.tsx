@@ -28,8 +28,8 @@ function fmtDay(iso: string): string {
 }
 
 function hhmm(ts: number): string {
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const d = new Date(ts + 9 * 3600000);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
 
 export default function StaffHandover() {
@@ -40,10 +40,10 @@ export default function StaffHandover() {
   const [busy, setBusy] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [editBody, setEditBody] = useState("");
-  const [writing, setWriting] = useState(false);
+  const [writing, setWriting] = useState(() => window.history.state?.staffTask === "write");
 
   const key = `/api/staff/handover?date=${date}`;
-  const { data, isLoading, isError, error, isFetching, refetch } = useQuery<HandoverDay>({ queryKey: [key] });
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery<HandoverDay>({ queryKey: [key], staleTime: 15000, refetchOnWindowFocus: true });
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: [key] });
@@ -282,7 +282,7 @@ export default function StaffHandover() {
           onChange={(e) => setBody(e.target.value)}
           rows={3}
           placeholder="다음 근무자가 알아야 할 것을 적어주세요."
-          aria-label="인수인계 내용" data-testid="input-handover-body"
+          autoFocus={window.history.state?.staffTask === "write"} aria-label="인수인계 내용" data-testid="input-handover-body"
         />
         <div className="s-li" style={{ paddingBottom: 0 }}>
           <span className="text-[13px]" style={{ color: "var(--s-muted)" }}>

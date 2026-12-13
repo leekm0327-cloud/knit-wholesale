@@ -1,0 +1,11 @@
+.shift-brief { border-block:1px solid var(--s-line,#d4d6d2); margin:12px 0 16px; padding:12px 0 3px; font-variant-numeric:tabular-nums; }
+.shift-brief header,.shift-brief button { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; text-align:left; }
+.shift-brief h2 { font-size:14px; font-weight:650; }
+.shift-brief button,.shift-brief summary { width:100%; min-height:44px; line-height:1.55; font-size:14px; font-weight:550; cursor:pointer; padding-block:8px; }
+.shift-brief small,.shift-brief p { font-size:13px; color:var(--s-muted,#595d59); font-weight:450; }
+.shift-brief p { padding-block:12px; }
+.shift-brief button small { flex:1; text-align:right; min-width:86px; }
+.shift-brief button small[data-alert=true],.shift-brief .shift-retry { color:var(--knit-alert,#9a431b); }
+.shift-brief summary { border-top:1px solid var(--s-line,#d4d6d2); color:var(--knit-action,#185b45); font-size:13px; }
+.shift-brief button+button,.shift-brief details+button { border-top:1px solid var(--s-line,#d4d6d2); }
+.shift-brief button:focus-visible,.shift-brief summary:focus-visible { outline:2px solid var(--knit-action,#185b45); outline-offset:1px; }
