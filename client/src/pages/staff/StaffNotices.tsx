@@ -1,3 +1,4 @@
+import { entryScope } from "@/components/StaffReview";
 import { Choices, FindRow, matchesSearch } from "@/components/StaffTools";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +14,7 @@ type Row = Announcement & { read: boolean };
 
 export default function StaffNotices() {
   const [openId, setOpenId] = useState<number | null>(null);
-  const [scope, setScope] = useState("all");
+  const [scope, setScope] = useState(() => entryScope("unread"));
   const [term, setTerm] = useState("");
   const [readErrors, setReadErrors] = useState<Set<number>>(new Set());
   const { data, isLoading, isError, refetch, isFetching, error } = useQuery<Row[]>({ queryKey: ["/api/staff/announcements"] });
@@ -44,10 +45,11 @@ export default function StaffNotices() {
 
   const matches = (data ?? []).filter(a => matchesSearch(term, [a.title, a.body, a.authorName, fmtDate(a.createdAt)]));
   const unread = matches.filter(a => !a.read);
+  const important = matches.filter(a => a.important === 1);
   const pinned = matches.filter(a => a.pinned === 1);
   // Keep the open notice visible after the server acknowledges the read.
   const rows = scope === "unread" ? matches.filter(a => !a.read || a.id === openId) :
-    scope === "pinned" ? pinned : matches;
+    scope === "important" ? important : scope === "pinned" ? pinned : matches;
 
   return (
     <StaffLayout title="공지사항" subtitle="알림">
@@ -60,11 +62,11 @@ export default function StaffNotices() {
           <Choices label="공지 필터" value={scope} change={next => {
             if (scope !== next) { setScope(next); setOpenId(null); }
           }} choices={[
-            ["all", "전체", matches.length], ["unread", "읽지 않음", unread.length], ["pinned", "고정", pinned.length],
+            ["all", "전체", matches.length], ["unread", "읽지 않음", unread.length], ["pinned", "고정", pinned.length], ["important", "중요", important.length],
           ]}/>
           {!!data?.length && <FindRow label="제목·내용·작성자 검색" value={term} change={setTerm} count={rows.length}/>}
           {!rows.length && <p className="s-empty" role="status">{term.trim() ? "검색 결과가 없습니다." :
-            scope === "unread" ? "읽지 않은 공지가 없습니다." : scope === "pinned" ? "고정된 공지가 없습니다." : "등록된 공지가 없습니다."}</p>}
+            scope === "unread" ? "읽지 않은 공지가 없습니다." : scope === "important" ? "중요 공지가 없습니다." : scope === "pinned" ? "고정된 공지가 없습니다." : "등록된 공지가 없습니다."}</p>}
           {rows.map((a) => {
             const isOpen = openId === a.id;
             return (

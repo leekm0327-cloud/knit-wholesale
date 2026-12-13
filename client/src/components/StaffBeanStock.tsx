@@ -1,3 +1,4 @@
+import { difference } from "@/components/StaffReview";
 import { Choices, FindRow, matchesSearch } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import { useState } from 'react';
@@ -58,12 +59,16 @@ function BeanRow({ row: r, adding = false, hidden = false }: {
     }[]>({ queryKey: [`${key}/${r.productId}/history`], enabled: history });
     const [version, setVersion] = useState(r.version);
     const low = isLow(r);
+    const valid = (s: string) => s === '' || /^\d+(\.\d{1,3})?$/.test(s) && Number(s) <= 10000;
+    const invalid = !valid(qty) || !valid(minimum);
+    const grams = qty === '' ? null : Math.round(Number(qty) * 1000);
+    const target = minimum === '' ? null : Math.round(Number(minimum) * 1000);
+    const fmt = (g: number) => g.toLocaleString("ko-KR") + " g";
     function open() { setQty(r.grams === null ? '' : String(r.grams / 1000)); setMinimum(r.minimumGrams === null ? '' : String(r.minimumGrams / 1000)); setVersion(r.version); setEditing(true); }
     async function save(tracked = true) {
         if (busy)
             return;
-        const valid = (s: string) => s === '' || /^\d+(\.\d{1,3})?$/.test(s) && Number(s) <= 10000;
-        if (!valid(qty) || !valid(minimum)) {
+        if (invalid) {
             toast({ variant: 'destructive', title: '0 이상의 kg 수량을 소수점 셋째 자리까지 입력해 주세요.' });
             return;
         }
@@ -94,9 +99,17 @@ function BeanRow({ row: r, adding = false, hidden = false }: {
     finally {
         setBusy(false);
     } }
-    return <div hidden={hidden} className={adding ? 'border-t py-3 mt-3 shift-hidden' : 's-card shift-hidden'} data-low={low} data-testid={`bean-stock-${r.productId}`}><div className="flex justify-between gap-3 items-center"><div className="min-w-0"><h3 className="text-sm font-semibold break-words">{r.name}</h3>{!r.available && <span className="text-xs" style={{ color: 'var(--s-muted)' }}>도매사이트 품절 상품</span>}{!adding && <p className="mt-1 text-xs" style={{ color: 'var(--s-muted)' }}>{r.updatedAt ? `${r.updatedBy} · ${stamp(r.updatedAt)}` : '아직 입력하지 않았어요'}</p>}</div><button className="s-pill line shrink-0 work-stock-amount" aria-expanded={editing} aria-label={`${r.name} ${adding ? "선택" : r.grams === null ? "재고 입력" : String(r.grams / 1000) + " kg 재고 수정"}`} onClick={open} disabled={busy}>{adding ? '선택' : r.grams === null ? '입력' : `${r.grams / 1000} kg`}</button></div>
- {low && <div className="work-low"><span className="text-xs" style={{ color: 'var(--knit-alert, #b04626)' }}>재고 부족 · 기준 {r.minimumGrams! / 1000} kg</span><button className="s-pill line" onClick={request} disabled={busy}>발주 필요에 추가</button></div>}
- {editing && <fieldset disabled={busy} className="mt-4"><div className="work-stock-form"><label className="s-label">현재 총재고 (kg)<input className="s-input" inputMode="decimal" placeholder="예: 5.5" value={qty} onChange={e => setQty(e.target.value)} aria-label={`${r.name} 재고 kg`}/></label><label className="s-label">부족 기준 (kg · 선택)<input className="s-input" inputMode="decimal" value={minimum} onChange={e => setMinimum(e.target.value)} placeholder="기준 없음"/></label></div><p className="mt-2 text-xs" style={{ color: 'var(--s-muted)' }}>빈칸은 미입력, 0은 재고 없음이에요.</p><div className="mt-3 flex gap-2"><button className="s-pill" onClick={() => save()}>{busy ? '저장 중…' : '저장'}</button><button className="s-pill line" onClick={() => { if (confirm('입력한 값을 닫고 최신 재고를 다시 확인할까요?')) {
+    return <div hidden={hidden} className={adding ? 'border-t py-3 mt-3 shift-hidden' : 's-card shift-hidden'} data-low={low} data-testid={`bean-stock-${r.productId}`}><div className="flex justify-between gap-3 items-center"><div className="min-w-0"><h3 className="text-sm font-semibold break-words">{r.name}</h3>{!r.available && <span className="text-xs" style={{ color: 'var(--s-muted)' }}>도매사이트 품절 상품</span>}{!adding && <p className="mt-1 text-xs" style={{ color: 'var(--s-muted)' }}>{r.updatedAt ? `${r.updatedBy} · ${stamp(r.updatedAt)}` : '아직 입력하지 않았어요'}</p>}</div><button className="s-pill line shrink-0 work-stock-amount" aria-expanded={editing} aria-label={`${r.name} ${adding ? "선택" : r.grams === null ? "재고 입력" : String(r.grams / 1000) + " kg 재고 수정"}`} onClick={open} disabled={busy || editing}>{adding ? '선택' : r.grams === null ? '입력' : `${r.grams / 1000} kg`}</button></div>
+ {low && !editing && <div className="work-low"><span className="text-xs" style={{ color: 'var(--knit-alert, #b04626)' }}>{fmt(r.minimumGrams! - r.grams!)} 부족 · 기준 {r.minimumGrams! / 1000} kg</span><button className="s-pill line" onClick={request} disabled={busy}>발주 필요에 추가</button></div>}
+ {editing && <fieldset disabled={busy} className="mt-4"><div className="work-stock-form"><label className="s-label">현재 총재고 (kg)<input className="s-input" inputMode="decimal" placeholder="예: 5.5" value={qty} onChange={e => setQty(e.target.value)} aria-label={`${r.name} 재고 kg`}/></label><label className="s-label">부족 기준 (kg · 선택)<input className="s-input" inputMode="decimal" value={minimum} onChange={e => setMinimum(e.target.value)} placeholder="기준 없음"/></label></div><p className="mt-2 text-xs" style={{ color: 'var(--s-muted)' }}>빈칸은 미입력, 0은 재고 없음이에요.</p>
+   <div className="sr-stock" role="status">
+     {invalid ? <span>0~10,000 kg 범위에서 소수점 셋째 자리까지 입력하세요.</span> :
+       grams === null ? <span>{r.grams === null ? "재고 미입력" : "저장하면 기존 수량(" + fmt(r.grams) + ")이 미입력으로 바뀝니다."}</span> :
+       <>
+         <div className="sr-line"><strong>{fmt(grams)}</strong><span>{r.grams === null ? "기존 수량 미입력" : "직전 대비 " + difference(grams, r.grams, " g")}</span></div>
+         {target !== null && <div data-low={grams < target}>{grams < target ? "기준까지 " + fmt(target - grams) + " 부족" : "기준 충족"}</div>}
+       </>}
+   </div><div className="mt-3 flex gap-2"><button className="s-pill" disabled={invalid} onClick={() => save()}>{busy ? '저장 중…' : '저장'}</button><button className="s-pill line" onClick={() => { if (confirm('입력한 값을 닫고 최신 재고를 다시 확인할까요?')) {
         setEditing(false);
         queryClient.invalidateQueries({ queryKey: [key] });
     } }}>닫기</button>{!adding && <button className="s-pill line" onClick={() => { if (confirm('매장 원두 목록에서 숨길까요? 재고 기록은 보관됩니다.'))

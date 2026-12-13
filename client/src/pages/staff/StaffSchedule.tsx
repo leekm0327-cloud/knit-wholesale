@@ -1,10 +1,11 @@
+import { entryDay } from "@/components/StaffReview";
 import { Choices } from "@/components/StaffTools";
 import { ScheduleWeek } from "@/components/ScheduleWeek";
 import {visibleShiftTypes} from '@shared/shift-types';
 import {useShiftTypes} from '@/components/ShiftTypesEditor';
 import {ScheduleRequests,ScheduleLeaveNotice} from "@/components/ScheduleRequests";
 import StaffQueryError from "@/components/StaffQueryError";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StaffLayout, useStaff } from "@/components/StaffLayout";
 import { staffColor } from "@/lib/staffColors";
@@ -52,8 +53,10 @@ import { StaffCalendarCard } from "@/components/StaffCalendar";
 export default function StaffSchedule() {
   const shiftConfig=useShiftTypes(false);
   const { data: me } = useStaff();
-  const today = new Date();
-  const [cursor, setCursor] = useState({ y: today.getFullYear(), m: today.getMonth() });
+  const today = new Date(new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10) + "T00:00:00");
+  const [start] = useState(entryDay);
+  const [day, setDay] = useState(start ?? ymd(today));
+  const cursor = useMemo(() => ({ y: Number(day.slice(0, 4)), m: Number(day.slice(5, 7)) - 1 }), [day]);
 
   const weeks = useMemo(() => weeksOfMonth(cursor.y, cursor.m), [cursor]);
   // 이번 주·다음 주만 펼치고 나머지는 접는다. 한 달 5주를 다 그리면 화면이 세로로 너무 길었다.
@@ -76,7 +79,28 @@ export default function StaffSchedule() {
     return m;
   }, [data]);
 
-  const [view, setView] = useState("team");
+  const [view, setView] = useState(start ? "day" : "team");
+  const dayHeading = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (view !== "day" || !me) return;
+    const frame = requestAnimationFrame(() => {
+      const heading = dayHeading.current;
+      if (!heading) return;
+      heading.focus({ preventScroll: true });
+      if (heading.getBoundingClientRect().top > window.innerHeight * 0.38 || heading.getBoundingClientRect().top < 0) {
+        heading.scrollIntoView({ block: "start" });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view, me?.id]);
+  const daily = (data?.shifts ?? []).filter(s => s.workDate === day)
+    .sort((a, b) => a.startTime.localeCompare(b.startTime) || a.endTime.localeCompare(b.endTime));
+  const selectedDay = new Date(day + "T00:00:00");
+  function moveDay(delta: number) {
+    const next = new Date(selectedDay);
+    next.setDate(next.getDate() + delta);
+    setDay(ymd(next));
+  }
   const mine = useMemo(() => {
     const month = ymd(new Date(cursor.y, cursor.m, 1)).slice(0, 7);
     return (data?.shifts ?? [])
@@ -86,10 +110,8 @@ export default function StaffSchedule() {
   const myDays = new Set(mine.map(s => s.workDate)).size;
 
   function moveMonth(delta: number) {
-    setCursor((c) => {
-      const d = new Date(c.y, c.m + delta, 1);
-      return { y: d.getFullYear(), m: d.getMonth() };
-    });
+    const monthStart = ymd(new Date(cursor.y, cursor.m + delta, 1));
+    setDay(monthStart.slice(0, 7) === todayStr.slice(0, 7) ? todayStr : monthStart);
   }
 
   return (
@@ -108,7 +130,7 @@ export default function StaffSchedule() {
         </button>
 
         <button
-          onClick={() => setCursor({ y: today.getFullYear(), m: today.getMonth() })}
+          onClick={() => setDay(todayStr)}
           className="text-center"
           disabled={isThisMonth}
         >
@@ -116,7 +138,7 @@ export default function StaffSchedule() {
             {cursor.y}년 {cursor.m + 1}월
           </div>
           <div className="s-k" style={{ marginTop: 1 }}>
-            {isThisMonth ? `내 근무 ${myDays}일` : "이번 달로"}
+            {isThisMonth && !data ? "이번 달" : isThisMonth ? `내 근무 ${myDays}일` : "이번 달로"}
           </div>
         </button>
 
@@ -132,8 +154,19 @@ export default function StaffSchedule() {
       </div>
 
       <Choices label="근무표 보기" value={view} change={setView} choices={[
-        ["team", "전체 근무표"], ["mine", "내 근무만"],
+        ["team", "전체 근무표"], ["mine", "내 근무만"], ["day", "하루 보기"],
       ]}/>
+      {view === "day" && <div className="sr-day shift-target" ref={dayHeading} role="group" aria-label="근무 날짜 선택" tabIndex={-1}>
+        <button type="button" aria-label="전날" onClick={() => moveDay(-1)}><ChevronLeft size={17}/></button>
+        <label>
+          {selectedDay.getMonth()+1}월 {selectedDay.getDate()}일 {DOW[(selectedDay.getDay()+6)%7]}요일
+          <input aria-label="근무 날짜" type="date" min="2000-01-01" max="2099-12-31" value={day} onChange={e => {
+            const value = e.currentTarget.value;
+            if (/^20\d\d-\d\d-\d\d$/.test(value)) setDay(value);
+          }}/>
+        </label>
+        <button type="button" aria-label="다음 날" onClick={() => moveDay(1)}><ChevronRight size={17}/></button>
+      </div>}
       {isError ? <StaffQueryError retry={refetch} /> : isLoading ? (
         <div className="mt-2.5 space-y-2.5">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -144,6 +177,20 @@ export default function StaffSchedule() {
             />
           ))}
         </div>
+      ) : view === "day" ? (
+        <section aria-label="하루 근무표">
+          <div className="sr-line">
+            <span aria-live="polite">{daily.length ? "근무 " + new Set(daily.map(s => s.staffId)).size + "명" : "배정된 근무가 없습니다."}</span>
+            {day !== todayStr && <button type="button" onClick={() => setDay(todayStr)}>오늘로</button>}
+          </div>
+          <ul className="sr-roster">
+            {daily.map(s => <li key={s.id} data-mine={s.staffId === me?.id}>
+              <span>{s.startTime}–{s.endTime}</span>
+              <span>{nameOf.get(s.staffId) || "이름 미등록"}{s.staffId === me?.id && <b>(나)</b>}</span>
+              <span>{shiftConfig.label(s.position)}</span>
+            </li>)}
+          </ul>
+        </section>
       ) : view === "mine" ? (
         mine.length ? <ul className="shift-list" aria-label="내 근무 일정">
           {mine.map(shift => {
@@ -151,7 +198,9 @@ export default function StaffSchedule() {
             const current = shift.workDate === todayStr;
             return <li key={shift.id} aria-current={current ? "date" : undefined}>
               <time dateTime={shift.workDate}>{d.getMonth()+1}.{d.getDate()} {DOW[(d.getDay()+6)%7]}{current && " · 오늘"}</time>
-              <span>{shiftConfig.label(shift.position)}　{shift.startTime}–{shift.endTime}</span>
+              <button className="sr-shift" type="button" onClick={() => { setDay(shift.workDate); setView("day"); }}>
+                {shiftConfig.label(shift.position)}　{shift.startTime}–{shift.endTime} ›
+              </button>
             </li>;
           })}
         </ul> : <p className="s-empty" role="status">이 달에 배정된 근무가 없습니다.</p>
@@ -251,7 +300,7 @@ export default function StaffSchedule() {
         })
       )}
 
-      <p className="roster-legend">날짜 아래 초록색 점은 내가 근무하는 날입니다.</p>
+      {view === "team" && <p className="roster-legend">날짜 아래 초록색 점은 내가 근무하는 날입니다.</p>}
 
       {/* 앞으로 2주 일정(단체 주문·행사·준비 작업) — 홈에 있던 것을 여기로 옮겼다. 홈은 오늘 것만 보여준다 */}
       <StaffCalendarCard shiftLabel={shiftConfig.label} />

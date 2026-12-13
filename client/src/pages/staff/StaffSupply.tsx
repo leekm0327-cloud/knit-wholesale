@@ -1,4 +1,4 @@
-import { matchesSearch } from "@/components/StaffTools";
+import { Choices, matchesSearch } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import StaffBeanOrders from '@/components/StaffBeanOrders';
 import StaffSupplyPicker from "@/components/StaffSupplyPicker";
@@ -15,6 +15,10 @@ import { errMsg } from '@/lib/format';
 import { canEditSupply, supplyLabels, type SupplyState, type SupplyRecord, type SupplyTemplate, type SupplyEvent } from '@shared/supply-workflow';
 import type { SupplyVendor } from '@shared/schema';
 const today = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+function arrival(r: SupplyRecord, now: string) {
+    if (!["ordered", "partial"].includes(r.status) || !r.expectedDate) return "";
+    return r.expectedDate < now ? "late" : r.expectedDate === now ? "today" : "";
+}
 const won = (n: number) => n.toLocaleString('ko-KR');
 const when = (n: number) => new Date(n).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 type Form = {
@@ -43,6 +47,7 @@ function SupplyBoard({ me }: {
     const { toast } = useToast();
     const [location, navigate] = useLocation();
     const area = location.endsWith('/stock') ? 'stock' : location.endsWith('/bean-orders') ? 'bean-orders' : 'ordered';
+    const [due, setDue] = useState("all");
     const [supplyTab, setSupplyTab] = useState('ordered');
     const tab = area === 'ordered' ? supplyTab : area;
     const [month, setMonth] = useState(today().slice(0, 7)), [filter, setFilter] = useState(''), [search, setSearch] = useState(''), [busy, setBusy] = useState(false);
@@ -106,7 +111,14 @@ function SupplyBoard({ me }: {
     } }
     const all = q.data || [];
     const active = (r: SupplyRecord) => ['ordered', 'partial', 'refund_pending'].includes(r.status);
-    const shown = all.filter(r => (tab === 'needed' ? r.status === 'needed' : tab === 'ordered' ? active(r) : r.orderDate.startsWith(month)) && (!filter || r.vendor === filter) && matchesSearch(search, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status]]));
+    const now = today();
+    const records = all.filter(r => tab === 'needed' ? r.status === 'needed' : tab === 'ordered' ? active(r) : r.orderDate.startsWith(month));
+    const matched = records.filter(r => (!filter || r.vendor === filter) &&
+        matchesSearch(search, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status], r.note, r.destination, r.expectedDate]));
+    const matchesDue = (r: SupplyRecord, id: string) => id === 'all' || arrival(r, now) === id || r.status === id;
+    const narrowed = tab === 'ordered' && due !== 'all';
+    const shown = narrowed ? matched.filter(r => matchesDue(r, due)) : matched;
+    const visible = new Set(shown.map(r => r.id));
     const paid = shown.filter(r => !['needed', 'cancelled', 'refunded'].includes(r.status));
     const update = (patch: Partial<Form>) => setForm(f => f ? { ...f, ...patch } : f);
     return <>
@@ -127,22 +139,28 @@ function SupplyBoard({ me }: {
  <details open={!!form.destination || !!form.expectedDate || !!form.link || !!form.note}><summary className="text-sm cursor-pointer min-h-9">배송지 · 구매 링크 · 메모 (선택)</summary><div className="space-y-3 mt-2"><div><label className="s-label">배송지</label><input className="s-input" maxLength={100} value={form.destination} onChange={e => update({ destination: e.target.value })} placeholder="예: 매장 / 아뜰리에"/></div><div><label className="s-label">도착 예정일</label><input className="s-input" type="date" value={form.expectedDate} onChange={e => update({ expectedDate: e.target.value })}/></div><div><label className="s-label">구매 링크</label><input className="s-input" type="url" value={form.link} onChange={e => update({ link: e.target.value })} placeholder="https://"/></div><div><label className="s-label">규격 · 전달사항</label><textarea className="s-input" rows={2} maxLength={1000} value={form.note} onChange={e => update({ note: e.target.value })}/></div></div></details>
  <button className="s-pill wide" onClick={save}>{busy ? '저장 중…' : '저장'}</button><p className="text-xs" style={{ color: 'var(--s-muted)' }}>저장 전에는 다른 직원에게 보이지 않아요.</p>
  </fieldset></div>}
- <div className="s-seg mt-4" role="group" aria-label="발주 상태">{[['needed', '발주 필요'], ['ordered', '입고 대기'], ['all', '전체 기록']].map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => setSupplyTab(id)}>{label}{id !== 'all' && !q.isLoading && !q.isError ? ` ${all.filter(r => id === 'needed' ? r.status === 'needed' : active(r)).length}` : ''}</button>)}</div>
+ <div className="s-seg mt-4" role="group" aria-label="발주 상태">{[['needed', '발주 필요'], ['ordered', '입고 대기'], ['all', '전체 기록']].map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => {setSupplyTab(id); setDue("all");}}>{label}{id !== 'all' && !q.isLoading && !q.isError ? ` ${all.filter(r => id === 'needed' ? r.status === 'needed' : active(r)).length}` : ''}</button>)}</div>
  <div className="s-card mt-3 space-y-2">{tab === 'all' && <div><label className="s-label" htmlFor="supply-month">조회 월</label><input id="supply-month" className="s-input" type="month" value={month} onChange={e => { if (e.target.value)
-            setMonth(e.target.value); }}/></div>}<div className="grid grid-cols-2 gap-2"><input className="s-input" aria-label="발주 검색" type="search" placeholder="품목·금액·일자" value={search} onChange={e => setSearch(e.target.value)}/><select className="s-input" aria-label="구입처 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">모든 구입처</option>{Array.from(new Set(all.map(r => r.vendor).filter(Boolean))).sort().map(x => <option key={x}>{x}</option>)}</select></div></div>
+            setMonth(e.target.value); }}/></div>}<div className="grid grid-cols-2 gap-2"><input className="s-input" aria-label="발주 검색" type="search" placeholder="품목·금액·메모 등" value={search} onChange={e => setSearch(e.target.value)}/><select className="s-input" aria-label="구입처 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">모든 구입처</option>{Array.from(new Set(all.map(r => r.vendor).filter(Boolean))).sort().map(x => <option key={x}>{x}</option>)}</select></div></div>
  {q.isError ? <StaffQueryError subject="발주 기록" error={q.error} loading={q.isFetching} retry={q.refetch}/> : q.isLoading ? <p className="s-empty">기록을 불러오는 중…</p> : <>
- {(filter || search) && <div className="shift-hint flex items-center justify-between">
+ {tab === "ordered" && <Choices label="입고 구분" value={due} change={setDue} choices={[
+   ["all", "전체"], ["late", "예정일 지남"], ["today", "오늘 예정"], ["partial", "일부 입고"], ["refund_pending", "환불 대기"],
+ ].map(([id, label]) => [id, label, matched.filter(r => matchesDue(r, id)).length] as const)}/>}
+ {(filter || search || narrowed) && <div className="shift-hint flex items-center justify-between">
    <span role="status">조건에 맞는 발주 {shown.length}건</span>
-   <button type="button" onClick={() => { setFilter(""); setSearch(""); }}>조건 초기화</button>
+   <button type="button" onClick={() => { setFilter(""); setSearch(""); setDue("all"); }}>조건 초기화</button>
  </div>}
  {tab === 'all' && <div className="px-2 mb-3 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>조회 결과 {shown.length}건 · 입력된 금액 {won(paid.reduce((s, r) => s + r.amount, 0))}원<br />금액 미입력 {paid.filter(r => !r.amount).length}건 · 발주 필요/취소/환불 완료 제외{paid.some(r => r.status === 'refund_pending') ? ' · 환불 대기 금액 포함' : ''}</div>}
- {!shown.length ? <p className="s-empty">{filter || search ? '조건에 맞는 기록이 없습니다.' : tab === 'needed' ? '발주할 것이 생기면 위에서 추가해 주세요.' : tab === 'ordered' ? '입고를 기다리는 발주가 없어요.' : '조건에 맞는 기록이 없어요.'}</p> : shown.map(r => <Record key={r.id} r={r} me={me.id} onEdit={() => from(r, 'edit')} onConvert={() => from(r, 'convert')} onCopy={() => from(r, 'copy')} onTemplate={() => template(r)} invalidate={invalidate}/>)}</>}
+ {!shown.length && <p className="s-empty">{filter || search || narrowed ? '조건에 맞는 기록이 없습니다.' : tab === 'needed' ? '발주할 것이 생기면 위에서 추가해 주세요.' : tab === 'ordered' ? '입고를 기다리는 발주가 없어요.' : '조건에 맞는 기록이 없어요.'}</p>}
+ {records.map(r => <Record timing={arrival(r, now)} hidden={!visible.has(r.id)} key={r.id} r={r} me={me.id} onEdit={() => from(r, 'edit')} onConvert={() => from(r, 'convert')} onCopy={() => from(r, 'copy')} onTemplate={() => template(r)} invalidate={invalidate}/>)}</>}
  <p className="mt-4 px-2 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>주문과 결제는 이용하던 구매처에서 진행해 주세요. 이 화면은 발주와 입고 기록을 공유하는 곳이에요.</p>
  </>}
  </>;
 }
-function Record({ r, me, onEdit, onConvert, onCopy, onTemplate, invalidate }: {
+function Record({ r, hidden, timing, me, onEdit, onConvert, onCopy, onTemplate, invalidate }: {
     r: SupplyRecord;
+    hidden: boolean;
+    timing: string;
     me: number;
     onEdit: () => void;
     onConvert: () => void;
@@ -169,8 +187,12 @@ function Record({ r, me, onEdit, onConvert, onCopy, onTemplate, invalidate }: {
         setBusy(false);
     } }
     const actions: Partial<Record<SupplyState, SupplyState[]>> = { needed: ['cancelled'], ordered: ['received', 'partial', 'cancelled', 'refund_pending'], partial: ['received', 'refund_pending'], received: ['refund_pending'], refund_pending: ['refunded', 'ordered', 'received'], recorded: ['ordered', 'received', 'cancelled', 'refund_pending'] };
-    return <article className="s-card work-record" data-testid={`supply-record-${r.id}`}><div className="flex items-start justify-between gap-2"><div><h3 className="text-sm font-semibold">{r.vendor || '구입처 미입력'}</h3><p className="mt-1 text-xs" style={{ color: 'var(--s-muted)' }}>{r.orderDate.slice(5).replace('-', '.')} · {r.staffName}</p></div><span className="work-state">{supplyLabels[r.status]}</span></div><p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap break-words">{r.body}</p>
- <div className="mt-3 flex justify-between items-center text-xs gap-2"><span style={{ color: 'var(--s-muted)' }}>{r.destination ? `배송지 ${r.destination}` : ''}{r.expectedDate ? ` · 도착 예정 ${r.expectedDate.slice(5)}` : ''}</span>{r.status !== 'needed' && <strong className="text-sm shrink-0">{r.amount ? `${won(r.amount)}원` : '금액 미입력'}</strong>}</div>
+    return <article hidden={hidden} className="s-card work-record shift-hidden" data-testid={`supply-record-${r.id}`}><div className="flex items-start justify-between gap-2"><div><h3 className="text-sm font-semibold">{r.vendor || '구입처 미입력'}</h3><p className="mt-1 text-xs" style={{ color: 'var(--s-muted)' }}>{r.orderDate.slice(5).replace('-', '.')} · {r.staffName}</p></div><span className="work-state">{supplyLabels[r.status]}</span></div><p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap break-words">{r.body}</p>
+ <div className="mt-3 flex justify-between items-center text-xs gap-2"><span style={{ color: 'var(--s-muted)' }}>{r.destination ? `배송지 ${r.destination}` : ''}{r.expectedDate && <>
+    {r.destination ? " · " : ""}<span className="sr-arrival" data-late={timing === "late"}>
+      {timing === "late" ? "예정일 지남" : timing === "today" ? "오늘 예정" : "도착 예정"} {r.expectedDate.slice(5).replace("-", ".")}
+    </span>
+  </>}</span>{r.status !== 'needed' && <strong className="text-sm shrink-0">{r.amount ? `${won(r.amount)}원` : '금액 미입력'}</strong>}</div>
  {r.link && /^https?:\/\//i.test(r.link) && <a className="inline-block mt-2 text-xs underline min-h-8" href={r.link} target="_blank" rel="noopener noreferrer">구매처 열기</a>}{r.note && <p className="mt-2 text-xs whitespace-pre-wrap break-words" style={{ color: 'var(--s-muted)' }}>{r.note}</p>}{r.receivedAt && <p className="mt-2 text-xs" style={{ color: 'var(--s-muted)' }}>입고 확인 {r.receivedBy} · {when(r.receivedAt)}</p>}
  <div className="work-supply-actions">{r.staffId === me && canEditSupply(r) && <button className="s-pill line" onClick={onEdit}>수정</button>}{r.status === 'needed' && <button className="s-pill" onClick={onConvert}>발주했어요</button>}{(actions[r.status] || []).map(s => <button key={s} data-state={s} className="s-pill line" disabled={busy} onClick={() => { setTarget(s); setNote(''); }}>{supplyLabels[s]}</button>)}</div>
  {target && <fieldset disabled={busy} className="mt-3 border-t pt-3"><p className="text-sm mb-2">‘{supplyLabels[target]}’로 기록할까요?</p><textarea className="s-input" rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder={['partial', 'cancelled', 'refund_pending', 'refunded'].includes(target) ? '누락 품목 · 취소/환불 내용을 남겨주세요 (필수)' : '전달사항 (선택)'}/><div className="flex gap-2 mt-2"><button className="s-pill" onClick={status}>확인</button><button className="s-pill line" onClick={() => setTarget(null)}>닫기</button></div></fieldset>}

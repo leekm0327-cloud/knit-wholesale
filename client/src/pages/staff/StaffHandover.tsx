@@ -1,3 +1,4 @@
+import { entryScope } from "@/components/StaffReview";
 import { Choices, FindRow, matchesSearch } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import StaffQueryError from "@/components/StaffQueryError";
@@ -101,7 +102,7 @@ export default function StaffHandover() {
     }
   }
 
-  const [scope, setScope] = useState("all");
+  const [scope, setScope] = useState(() => entryScope("unread"));
   const [term, setTerm] = useState("");
   function changeDay(next: string) {
     setTerm("");
@@ -237,12 +238,12 @@ export default function StaffHandover() {
               {/* 확인 */}
               <div className="work-read mt-3 flex items-center justify-between gap-2 pt-2.5" style={{ borderTop: "1px solid var(--s-hair)" }}>
                 <div className="min-w-0 text-[11px]" style={{ color: "var(--s-muted)" }}>
-                  {(r.pending?.length ?? 0) > 0 ? (
-                    <span className="truncate">미확인 <b style={{ color: "var(--s-ink)", fontWeight: 600 }}>{r.pending!.map((x) => x.staffName).join(", ")}</b></span>
-                  ) : r.readers.length === 0 ? (
-                    "아직 확인한 사람이 없습니다"
-                  ) : (
-                    <span className="truncate">모두 확인 ({r.readers.map((x) => x.staffName).join(", ")})</span>
+                  {!r.pending?.length && !r.readers.length ? "아직 확인한 사람이 없습니다" : (
+                    <details className="sr-read">
+                      <summary>{r.pending?.length ? "미확인 " + r.pending.length + "명 · 확인 " + r.readers.length + "명" : "모두 확인 " + r.readers.length + "명"}</summary>
+                      {!!r.pending?.length && <p>미확인　{r.pending.map(x => x.staffName).join(", ")}</p>}
+                      {r.readers.map(x => <p key={x.staffId}>확인　{x.staffName} {x.readAt ? hhmm(x.readAt) : ""}</p>)}
+                    </details>
                   )}
                 </div>
                 {r.mine ? (

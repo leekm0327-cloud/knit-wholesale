@@ -14,7 +14,7 @@ export default function StaffWeekTeam({ from, today, staffId, myShifts, shiftLab
   staffId: number;
   myShifts: Shift[];
   shiftLabel: (position: string) => string;
-  onOpenSchedule: () => void;
+  onOpenSchedule: (date: string) => void;
 }) {
   const [selected, setSelected] = useState(today);
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -79,7 +79,7 @@ export default function StaffWeekTeam({ from, today, staffId, myShifts, shiftLab
         )}
 
       </div>
-      <button type="button" className="personal-text-button" onClick={onOpenSchedule} data-testid="link-week">전체 근무표 보기 ›</button>
+      <button type="button" className="personal-text-button" onClick={() => onOpenSchedule(day)} data-testid="link-week">{Number(day.slice(5, 7))}월 {Number(day.slice(8))}일 전체 근무표 보기 ›</button>
     </div>
   );
 }

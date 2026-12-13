@@ -1,3 +1,4 @@
+import { BrewReview, brewRatio } from "@/components/StaffReview";
 import { Choices, FindRow, matchesSearch, SectionLinks } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
 import StaffQueryError from "@/components/StaffQueryError";
@@ -288,6 +289,8 @@ export default function StaffEspresso() {
               <Field label="추출량 (g)" value={d.yieldG} onChange={(v) => set({ yieldG: v })} placeholder="34" test="input-yield" />
               <Field label="시간 (초)" value={d.timeSec} onChange={(v) => set({ timeSec: v })} placeholder="27" test="input-time" />
             </div>
+            <BrewReview current={{ doseG: Number(d.doseG), yieldG: Number(d.yieldG), timeSec: Number(d.timeSec) }}
+              previous={d.beanName && !isError ? previous : undefined} />
             <div className="mt-3">
               <label className="s-label">분쇄도 (그라인더 눈금)</label>
               <input
@@ -465,6 +468,7 @@ export default function StaffEspresso() {
                 <div><dt>추출량</dt><dd>{l.yieldG ? `${l.yieldG} g` : "—"}</dd></div>
                 <div><dt>시간</dt><dd>{l.timeSec ? `${l.timeSec}초` : "—"}</dd></div>
               </dl>
+              {brewRatio(l.doseG, l.yieldG) && <p className="sr-ratio">추출 비율　{brewRatio(l.doseG, l.yieldG)}</p>}
               {(l.grindSetting || l.waterTemp > 0) && (
                 <p className="work-meta">{[l.grindSetting && `분쇄 ${l.grindSetting}`,
                   l.waterTemp > 0 && `추출 온도 ${l.waterTemp}℃`].filter(Boolean).join(" · ")}</p>

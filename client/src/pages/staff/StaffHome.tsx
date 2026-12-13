@@ -46,6 +46,7 @@ export default function StaffHome() {
     refetchInterval: 60000,
   });
 
+  const openDay = (staffDay?: string) => navigate("/staff/schedule", { state: { staffDay } });
   const att = data?.attendance ?? null;
   const workedIn = !!att?.clockInAt;
   const workedOut = !!att?.clockOutAt;
@@ -87,7 +88,7 @@ export default function StaffHome() {
       <div className="personal-home">
         {/* 오늘 근무 — 화면에서 가장 중요한 하나 */}
         <button
-          onClick={() => navigate("/staff/schedule")}
+          onClick={() => openDay(data?.today)}
           className="staff-shift-row flex w-full items-center justify-between text-left"
           data-testid="banner-today-shift"
         >
@@ -193,13 +194,13 @@ export default function StaffHome() {
         {/* 오늘 인수인계 · 준비 작업 */}
         {data && <SectionLinks links={[
           ["staff-week", "이번 주"], ["staff-stock-shortcuts", "매장 원두"],
-          ["staff-news", data.unreadAnnouncements ? `공지 ${data.unreadAnnouncements}` : "공지"],
+          ["staff-news", "공지"],
           ...(data.leaveEnabled ? [["staff-leave", "연차"]] as const : []),
         ]}/>}
         <h2 className="s-sect">오늘 할 일</h2>
         <div className="personal-lines">
           <button
-            onClick={() => navigate("/staff/handover")}
+            onClick={() => navigate("/staff/handover", { state: { staffTask: data?.handoverUnread ? "unread" : "all" } })}
             className="s-li w-full text-left"
             data-testid="link-handover"
           >
@@ -213,7 +214,7 @@ export default function StaffHome() {
               <ChevronRight className="h-4 w-4" style={{ color: "var(--s-faint)" }} />
             </span>
           </button>
-          <button onClick={() => navigate("/staff/dessert")} className="s-li w-full text-left" data-testid="link-prep">
+          <button onClick={() => navigate("/staff/dessert", { state: { staffTask: data?.prepTodo ? "left" : "prep" } })} className="s-li w-full text-left" data-testid="link-prep">
             <span className="s-a">준비 작업</span>
             <span className="flex items-center gap-1.5">
               {(data?.prepTodo ?? 0) > 0 ? (
@@ -224,11 +225,25 @@ export default function StaffHome() {
               <ChevronRight className="h-4 w-4" style={{ color: "var(--s-faint)" }} />
             </span>
           </button>
+          {!!data?.unreadAnnouncements && (
+            <button type="button" className="s-li w-full text-left" data-testid="link-unread-notices"
+              onClick={() => navigate("/staff/notices", { state: { staffTask: "unread" } })}>
+              <span className="s-a">공지사항</span>
+              <span className="personal-state flex items-center gap-1.5">읽지 않음 {data.unreadAnnouncements}<ChevronRight size={16} aria-hidden /></span>
+            </button>
+          )}
         </div>
 
         {/* 이번 주 */}
         {data && (
           <>
+            <button type="button" className="s-li w-full text-left" onClick={() => openDay(data.tomorrow)} data-testid="link-tomorrow">
+              <span className="s-a shrink-0">내일 근무 <small> {Number(data.tomorrow.slice(5, 7))}/{Number(data.tomorrow.slice(8))}</small></span>
+              <span className="flex items-center text-right gap-1.5 text-[13px] [overflow-wrap:anywhere]">
+                {data.tomorrowShift ? [slotLabel(data.tomorrowShift.position), data.tomorrowShift.startTime + "–" + data.tomorrowShift.endTime].join(" · ") : "배정 없음"}
+                <ChevronRight size={16} className="shrink-0" aria-hidden />
+              </span>
+            </button>
             <div className="s-sect flex items-baseline justify-between">
               <span id="staff-week" className="shift-target" tabIndex={-1}>이번 주</span>
               <span className="text-[11px] font-normal" style={{ color: "var(--s-muted)" }}>
@@ -241,7 +256,7 @@ export default function StaffHome() {
               staffId={data.staff.id}
               myShifts={data.weekShifts}
               shiftLabel={slotLabel}
-              onOpenSchedule={() => navigate("/staff/schedule")}
+              onOpenSchedule={openDay}
             />
           </>
         )}

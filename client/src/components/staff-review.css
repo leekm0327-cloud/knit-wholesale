@@ -1,0 +1,91 @@
+.staff-ui :is(.sr-line, .sr-row, .sr-day, .sr-roster li) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.staff-ui :is(.sr-day button, .sr-line button, .sr-shift) {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--s-accent);
+}
+.staff-ui .sr-day button { display: grid; place-items: center; }
+.staff-ui .sr-day label {
+  position: relative;
+  padding: 12px 4px;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--s-hair);
+  text-underline-offset: 6px;
+}
+.staff-ui .sr-day input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.staff-ui .sr-day input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+.staff-ui .sr-shift { text-align: right; overflow-wrap: anywhere; }
+.staff-ui .sr-line { color: var(--s-muted); }
+.staff-ui .sr-roster li {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) minmax(0,.85fr);
+  border-top: 1px solid var(--s-hair);
+  padding: 12px 0;
+}
+.staff-ui .sr-roster li > span:last-child { text-align: right; color: var(--s-muted); }
+.staff-ui .sr-roster [data-mine=true] { color: var(--s-accent); font-weight: 600; }
+.staff-ui .sr-roster b { margin-left: 6px; font-size: 11px; }
+.staff-ui :is(.sr-read, .sr-changes) summary {
+  color: var(--s-accent);
+  cursor: pointer;
+  padding-block: 12px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.staff-ui .sr-read p { margin-bottom: 6px; font-size: 12px; overflow-wrap: anywhere; }
+.staff-ui .sr-row {
+  width: 100%;
+  text-align: left;
+  border-top: 1px solid var(--s-hair);
+  padding-block: 9px;
+}
+.staff-ui .sr-row strong { text-align: right; flex: none; max-width: 58%; color: var(--s-accent); }
+.staff-ui :is(.sr-stock, .sr-brew) {
+  margin-block: 12px;
+  border-block: 1px solid var(--s-hair);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.staff-ui .sr-stock { padding-block: 10px; }
+.staff-ui .sr-stock .sr-line { min-height: 24px; margin-bottom: 4px; }
+.staff-ui .sr-line strong { color: var(--s-accent); font-weight: 600; text-align: right; }
+.staff-ui .sr-deltas { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; padding-bottom: 12px; }
+.staff-ui .sr-deltas > div { display: grid; gap: 4px; }
+.staff-ui .sr-deltas span:first-child { color: var(--s-muted); font-size: 11px; }
+.staff-ui .sr-deltas b { color: var(--s-accent); font-weight: 550; }
+.staff-ui .sr-ratio { margin: 6px 0 8px; color: var(--s-muted); font-size: 12px; }
+.staff-ui :is(.sr-warn, .sr-stock [data-low=true], .sr-arrival[data-late=true]) { color: var(--knit-alert, #a44225); }
+.staff-ui :is(.sr-day label:focus-within, .sr-row:focus-visible, .sr-shift:focus-visible) {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 2px;
+}
