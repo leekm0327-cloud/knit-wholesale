@@ -1,0 +1,137 @@
+@media screen {
+  .finance-review-tools { margin-block: 8px 12px; min-width: 0; font-variant-numeric: tabular-nums; }
+  .finance-review-tools > div:first-child { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  .finance-review-tools.finance-review-tools > div > :is(input[type=search],select) {
+    min-width: 0; width: 0; flex: 1 1 120px; max-width: 100%; min-height: 44px;
+    border: 0; border-radius: 0; border-bottom: 1px solid #b8b8b8;
+    box-shadow: none; color: var(--knit-ink,#161616); background-color: transparent;
+    padding: 6px 0; font-size: 14px; text-overflow: ellipsis;
+  }
+  .finance-review-tools.finance-review-tools > div > input[type=search] { flex: 2 1 230px; font-size: 16px; }
+  .finance-review-tools input[type=search]::placeholder { font-size: 14px; color: #696969; }
+  .finance-review-tools .finance-review-result {
+    min-height: 38px; display:flex; justify-content:space-between; align-items:center;
+    gap: 0 12px; flex-wrap: wrap; color:#595959; font-size:13px; line-height:1.6; padding-block:3px;
+  }
+  .finance-review-result span { min-width:0; overflow-wrap:anywhere; }
+  .finance-review-result strong { color:var(--knit-ink,#161616); font-weight:620; }
+  .finance-selection.finance-selection { margin: 12px 0; padding:0; border:0; border-block:1px solid var(--knit-rule,#ddd); background:transparent; }
+  .finance-selection.finance-selection > summary { display:flex; align-items:center; min-height:48px; padding:4px 0; gap:8px; cursor:pointer; font-size:14px; font-weight:620; }
+  .finance-selection > summary span { font-size:13px; color:var(--knit-action,#185b45); }
+  .finance-selection > summary::after { content:"+"; margin-left:auto; }
+  .finance-selection[open] > summary::after { content:"−"; }
+  .finance-selection > ul { max-height:min(50dvh,400px); overflow:auto; overscroll-behavior:contain; }
+  .finance-selection > ul > li { display:flex; gap:6px 14px; justify-content:space-between; flex-wrap:wrap; padding:12px 0; border-top:1px solid #ddd; font-size:14px; }
+  .finance-selection li > div:first-child { flex:1 1 126px; min-width:0; overflow-wrap:anywhere; }
+  .finance-selection li > div:last-child { display:grid; justify-items:end; align-content:start; margin-left:auto; font-variant-numeric:tabular-nums; }
+  .finance-selection small { display:block; font-size:13px; line-height:1.6; margin-top:3px; color:#606060; }
+  .finance-selection > p { padding-block:12px; font-size:14px; }
+  .finance-selection.finance-selection li button, .finance-review-tools.finance-review-tools button {
+    font-size:13px; padding:0; color:var(--knit-action,#185b45); min-height:44px; background:transparent; border:0;
+    text-decoration:underline; text-underline-offset:4px; font-weight:550;
+  }
+  .finance-selection button:disabled { opacity:.55; }
+  :is(.finance-review-tools,.finance-selection) :is(input,select,button,summary):focus-visible {
+    outline:2px solid var(--knit-action,#185b45); outline-offset:-2px;
+  }
+  .finance-sources li { flex-wrap:wrap; gap:4px 12px; }
+  .finance-sources li > span:last-child { margin-left:auto; }
+}
+@media screen and (max-width:600px) {
+  .fin-money .finance-period { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .fin-money .finance-period input[type=date] {
+    width:100%; min-width:0; padding-inline:0; border:0; border-bottom:1px solid #b8b8b8; border-radius:0;
+    font-size:16px; min-height:44px;
+  }
+  .fin-money .finance-ledger-totals { grid-template-columns:1fr; gap:6px; padding-top:12px; }
+  .fin-money .finance-ledger-totals > div { display:flex; align-items:baseline; justify-content:space-between; }
+  .fin-money .finance-ledger-totals p { margin:0; font-size:14px; }
+  .fin-money .finance-ledger-totals p[data-testid] { font-size:16px; font-weight:550; }
+  .fin-money .finance-ledger-totals p[data-testid="text-net"] { font-weight:700; }
+  .finance-review-tools.finance-review-tools > div > input[type=search] { flex-basis:100%; }
+  .finance-review-tools.finance-review-tools > div > select { flex-basis:calc(50% - 6px); max-width:100%; }
+}
+
+@media screen {
+  .fin-page:is(.fin-bank,.fin-tax) .admin-finance-mode {
+    background: white; border: 0; border-left:3px solid currentColor;
+    padding: 7px 0 7px 12px; gap: 4px 14px; border-radius: 0;
+  }
+  .fin-page.fin-cleanup select[data-testid^="select-new-"],
+  .fin-page.fin-import .fin-import-line select,
+  .fin-page.fin-fixed [data-testid^="row-item-"] select,
+  .fin-page.fin-tax .invoice-review-controls :is(input,select) {
+    border:0; border-bottom:1px solid #b8b8b8; border-radius:0; padding-inline:0;
+    min-height:44px; background-color:transparent; min-width:0;
+  }
+  .fin-tax .invoice-review-controls input { flex:1 1 200px; width:0; }
+  .fin-tax .invoice-review-controls select { flex:1 1 130px; }
+  .fin-tax .invoice-review-controls button { min-height:44px; color:var(--knit-action); }
+  .fin-page.fin-bank .bank-bulk { padding: 8px 0; border:0; border-radius:0; }
+  .fin-page.fin-bank .bank-bulk button:not(.bank-quick-primary) { border-radius:0; }
+  .fin-page.fin-bank .bank-bulk .finance-selection li button,
+  .fin-page.fin-bank .bank-bulk .finance-review-tools button { padding:0; border:0; }
+  .fin-page.fin-bank .bank-state-badge { background:transparent; padding-inline:0; border-radius:0; font-weight:600; }
+  .fin-page.fin-bank .bank-sync-controls input[type=date],
+  .fin-page.fin-bank [data-testid="settlement-bulk"] input:is([type=search],[type=date]) {
+    border:0; border-bottom:1px solid #b8b8b8; border-radius:0; padding-inline:0; background:transparent; min-height:44px;
+  }
+  .fin-page.fin-import .fin-import-line [title] { white-space:normal; overflow-wrap:anywhere; }
+  .fin-page .fin-stack td[data-label="메모"],
+  .desk-page .finance-rows td[data-label="메모"] { white-space:normal; overflow-wrap:anywhere; }
+  .fin-page.fin-bank .fin-figures strong { overflow-wrap:anywhere; }
+}
+@media screen and (max-width:820px) {
+  .admin-desk table.finance-rows tbody tr {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto);
+    gap:5px 12px; align-items:baseline; padding:15px 0 8px;
+    border:0; border-bottom:1px solid var(--knit-rule,#dedede);
+  }
+  .admin-desk table.finance-rows tbody tr > td[data-label] {
+    min-width:0; width:auto; padding:0; border:0; display:block; text-align:left;
+    color:var(--knit-muted,#606060); font-size:13px; font-weight:450; line-height:1.5;
+    white-space:normal; overflow-wrap:anywhere; background:transparent;
+  }
+  .admin-desk table.finance-rows tbody tr > td[data-label]::before { display:none; }
+  .admin-desk table.finance-rows tbody tr > td[data-label]:first-child { grid-area:1/1; font-variant-numeric:tabular-nums; }
+  .admin-desk table.finance-rows tbody tr > td[data-label="메모"] {
+    grid-column:1/-1; grid-row:2; font-size:15px; font-weight:570; color:var(--knit-ink,#161616);
+    overflow:visible; max-width:none;
+  }
+  .admin-desk table.finance-rows tbody tr > td:is([data-label="매출액"],[data-label="지출액"],[data-label="금액"]) {
+    grid-area:1/2; text-align:right; font-size:16px; font-weight:650; color:var(--knit-ink,#161616);
+    font-variant-numeric:tabular-nums;
+  }
+  .admin-desk table.finance-rows tbody tr > td[data-label]:last-child {
+    grid-column:2; grid-row:3/5; text-align:right; align-self:center;
+  }
+  .admin-desk table.finance-rows tbody tr > td[data-label]:nth-child(2) { grid-area:3/1; align-self:center; }
+  .admin-desk table.finance-rows:not(.desk-other-sales) tbody tr > td[data-label]:nth-child(3) { grid-area:4/1; }
+  .admin-desk table.finance-personal tbody tr > td[data-label="구분"] span { color:var(--knit-action); font-weight:620; }
+  .admin-desk table.finance-ranking tbody tr {
+    grid-template-columns: minmax(30px,auto) minmax(0,1fr) minmax(0,auto);
+    gap:3px 12px; padding:14px 0; align-items:baseline;
+  }
+  .admin-desk table.finance-ranking tbody tr > td[data-label]::before { display:none; }
+  .admin-desk table.finance-ranking tbody tr > td:nth-child(1) { grid-area:1/1; font-variant-numeric:tabular-nums; }
+  .admin-desk table.finance-ranking tbody tr > td:nth-child(2) { grid-area:1/2; font-size:15px; font-weight:600; }
+  .admin-desk table.finance-ranking tbody tr > td:nth-child(3) { grid-area:2/2; font-size:13px; }
+  .admin-desk table.finance-ranking tbody tr > td:nth-child(4) { grid-area:2/3; text-align:right; font-size:13px; }
+  .admin-desk table.finance-ranking tbody tr > td:nth-child(4)::after { content:"개"; }
+  .admin-desk table.finance-ranking tbody tr > td:nth-child(5) { grid-area:1/3; text-align:right; font-weight:650; }
+  .fin-page.fin-tax .finance-orders tbody tr:not(:has(td[colspan])),
+  .fin-page.fin-tax .finance-documents tbody tr {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:baseline; gap:4px 12px;
+  }
+  .fin-page.fin-tax :is(.finance-orders,.finance-documents) tbody tr td[data-label] {
+    display:block; min-width:0; text-align:left; padding:2px 0; font-size:13px; line-height:1.5;
+  }
+  .fin-page.fin-tax :is(.finance-orders,.finance-documents) tbody tr td[data-label]::before { display:none; }
+  .fin-page.fin-tax .finance-orders tbody tr td[data-label="선택"] { grid-area:1/2; justify-self:end; width:auto; align-self:center; }
+  .fin-page.fin-tax .finance-orders tbody tr td[data-label="주문"] { grid-area:1/1; }
+  .fin-page.fin-tax :is(.finance-orders,.finance-documents) tbody tr td[data-label="거래처"] { grid-area:2/1; font-size:15px; font-weight:620; }
+  .fin-page.fin-tax :is(.finance-orders,.finance-documents) tbody tr td[data-label="합계"] { grid-area:2/2; text-align:right; font-size:15px; }
+  .fin-page.fin-tax :is(.finance-orders,.finance-documents) tbody tr td[data-label="관리"] { grid-area:3/2; text-align:right; }
+  .fin-page.fin-tax :is(.finance-orders,.finance-documents) tbody tr td:is([data-label="상태"],[data-label="발행 상태"]) { grid-area:3/1; align-self:center; }
+  .fin-page.fin-tax .finance-documents tbody tr td[data-label="품목"] { grid-area:1/2; text-align:right; }
+}

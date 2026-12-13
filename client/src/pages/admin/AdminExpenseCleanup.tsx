@@ -1,3 +1,4 @@
+import { ReviewSelection } from "./FinanceReview";
 import { LocateRow } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
@@ -187,6 +188,10 @@ export default function AdminExpenseCleanup() {
           </div>
         </Card>
 
+        {!!selectedGroups.length && <ReviewSelection label="재분류 선택 내역" disabled={busy}
+          items={selectedGroups.map(g=>({key:g.key,title:g.memo || "메모 없음",amount:g.amount,
+            note:`${g.category} · ${SECTOR_LABEL[g.sector as Sector] ?? g.sector} · ${g.n}건`}))}
+          deselect={key=>toggle(String(key))}/>}
         {/* 그룹 목록 */}
         <LocateRow label="재분류 목록에서 찾기" placeholder="메모·항목·부문·금액으로 위치 찾기"
           items={groups.map((g,i)=>({id:"desk-clean-"+i,text:[g.memo,g.category,SECTOR_LABEL[g.sector as Sector] ?? g.sector,won(g.amount)].join(" · ")}))}/>

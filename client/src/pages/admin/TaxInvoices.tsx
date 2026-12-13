@@ -1,4 +1,5 @@
-import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
+import { ReviewSelect, ReviewTools, orderRows } from "./FinanceReview";
+import { matchesSearch } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import {isTaxInvoiceVisible} from '@shared/tax-invoice-visibility';
 import OrderInvoiceQueue from './OrderInvoiceQueue';
@@ -41,9 +42,13 @@ function TaxPage({env}:{env:'test'|'production'}){
  const needsReview=(r:any)=>uncertain(r.state)||String(r.remote_state?.NTSSendState)==='5';
  const reviewCount=visibleDocuments.filter(needsReview).length;
  const [documentSearch,setDocumentSearch]=useState("");
- const listing=(onlyNeedsReview?visibleDocuments.filter(needsReview):visibleDocuments).filter((r:any)=>
-   matchesSearch(documentSearch, [r.payload?.date,r.payload?.buyer?.name,r.payload?.item,states[r.state]])
- );
+ const [documentState,setDocumentState]=useState("");
+ const [documentOrder,setDocumentOrder]=useState("default");
+ const listing=orderRows((onlyNeedsReview?visibleDocuments.filter(needsReview):visibleDocuments).filter((r:any)=>
+   (!documentState || documentState===r.state) &&
+   matchesSearch(documentSearch, [r.payload?.date,r.payload?.buyer?.name,r.payload?.item,states[r.state],
+     money(r.payload?.amount+r.payload?.tax)+"원",ntsStates[r.remote_state?.NTSSendState]])
+ ),documentOrder,(r:any)=>r.payload?.date,(r:any)=>r.payload?.amount+r.payload?.tax);
  const supplier:Party=profile||q.data?.profile||{...blankParty,corpNum:q.data?.corp||''};
  const act=async(fn:()=>Promise<void>)=>{setBusy(true);setMessage('');try{await fn();await q.refetch();await cache.invalidateQueries({queryKey:[base+'/orders']});}catch(e:any){setMessage(e.message||'처리하지 못했습니다.');}finally{setBusy(false);}};
  const post=async(path:string,body:any={})=>(await apiRequest('POST',base+path,body)).json();
@@ -82,9 +87,16 @@ function TaxPage({env}:{env:'test'|'production'}){
  {selected.state==='draft'&&<button className="border rounded px-3 py-2 ml-3" disabled={busy} onClick={()=>act(async()=>{await post(`/drafts/${selected.id}/discard`);setSelected(null);setMessage('작성을 취소했습니다. 주문 목록을 새로고침하면 다시 선택할 수 있습니다.');})}>발행 전 작성 취소</button>}
  <button className={`border rounded px-4 py-2 mt-3 ${needsReview(selected)?'bg-slate-800 text-white':''}`} disabled={busy} onClick={()=>act(async()=>setSelected(await post(`/drafts/${selected.id}/status`)))}>기존 문서 상태 조회</button></section>}
  <div className="admin-order-results fin-bar"><h2>발행 기록</h2>
- <input type="search" aria-label="발행 기록 검색" placeholder="작성일·거래처·품목·상태 검색" value={documentSearch} onChange={e=>setDocumentSearch(e.target.value)}/><button className="border rounded px-3 py-2" aria-pressed={onlyNeedsReview} disabled={q.isPending||q.isError} onClick={()=>setOnlyNeedsReview(v=>!v)}>{onlyNeedsReview?"전체 기록 보기":q.isPending||q.isError?"확인 필요만 보기":`확인 필요만 보기 · ${reviewCount}건`}</button>
- {!q.isPending && !q.isError && <span role="status">{listing.length}건 표시</span>}
- <ResetFilters active={!!documentSearch || onlyNeedsReview} reset={()=>{setDocumentSearch("");setOnlyNeedsReview(false)}}/>
- </div>{q.isPending&&<p role="status" className="p-4">발행 기록을 불러오는 중…</p>}<div className="overflow-x-auto"><table className="fin-stack w-full text-sm" aria-label="발행 기록"><thead><tr>{['작성일','거래처','품목','합계','상태',''].map((l,i)=><th className="text-left border-b p-3" key={i}>{l}</th>)}</tr></thead><tbody>{listing.map((r:any)=><tr key={r.id}><td data-label="작성일" className="p-3 border-b">{r.payload.date}</td><td data-label="거래처" className="p-3 border-b">{r.payload.buyer.name}</td><td data-label="품목" className="p-3 border-b">{r.payload.item}</td><td data-label="합계" className="p-3 border-b">{money(r.payload.amount+r.payload.tax)}원</td><td data-label="상태" className="p-3 border-b">{states[r.state]}{r.remote_state?.NTSSendState&&<small className="block text-muted-foreground">국세청 · {ntsStates[r.remote_state.NTSSendState]||'확인 필요'}</small>}</td><td data-label="관리" className="p-3 border-b"><button onClick={()=>{setSelected(r);setConfirmed(false);}}>{needsReview(r)?'상태 확인':'내용 보기'}</button></td></tr>)}</tbody></table>{q.data&&listing.length===0&&<p className="p-4">{documentSearch.trim()?'검색 조건에 맞는 문서가 없습니다.':onlyNeedsReview?'확인이 필요한 문서가 없습니다.':'이 환경에서 작성한 문서가 없습니다.'}</p>}</div>
+ <button className="border rounded px-3 py-2" aria-pressed={onlyNeedsReview} disabled={q.isPending||q.isError} onClick={()=>setOnlyNeedsReview(v=>!v)}>{onlyNeedsReview?"전체 기록 보기":q.isPending||q.isError?"확인 필요만 보기":`확인 필요만 보기 · ${reviewCount}건`}</button>
+ </div>
+ <ReviewTools active={!!documentSearch || onlyNeedsReview || !!documentState || documentOrder!=="default"}
+   info={q.isSuccess ? `전체 ${visibleDocuments.length}건 중 ${listing.length}건 표시` : undefined}
+   reset={()=>{setDocumentSearch("");setOnlyNeedsReview(false);setDocumentOrder("default");setDocumentState("")}}>
+   <input type="search" aria-label="발행 기록 검색" placeholder="작성일·거래처·품목·금액·상태" value={documentSearch} onChange={e=>setDocumentSearch(e.target.value)}/>
+   <ReviewSelect label="발행 기록 상태" value={documentState} change={setDocumentState}
+     options={[["","전체 상태"],...Object.entries(states)]}/>
+   <ReviewSelect label="발행 기록 정렬" value={documentOrder} change={setDocumentOrder}/>
+ </ReviewTools>
+ {q.isPending&&<p role="status" className="p-4">발행 기록을 불러오는 중…</p>}<div className="overflow-x-auto"><table className="fin-stack finance-documents w-full text-sm" aria-label="발행 기록"><thead><tr>{['작성일','거래처','품목','합계','상태',''].map((l,i)=><th className="text-left border-b p-3" key={i}>{l}</th>)}</tr></thead><tbody>{listing.map((r:any)=><tr key={r.id}><td data-label="작성일" className="p-3 border-b">{r.payload.date}</td><td data-label="거래처" className="p-3 border-b">{r.payload.buyer.name}</td><td data-label="품목" className="p-3 border-b">{r.payload.item}</td><td data-label="합계" className="p-3 border-b">{money(r.payload.amount+r.payload.tax)}원</td><td data-label="상태" className="p-3 border-b">{states[r.state]}{r.remote_state?.NTSSendState&&<small className="block text-muted-foreground">국세청 · {ntsStates[r.remote_state.NTSSendState]||'확인 필요'}</small>}</td><td data-label="관리" className="p-3 border-b"><button onClick={()=>{setSelected(r);setConfirmed(false);}}>{needsReview(r)?'상태 확인':'내용 보기'}</button></td></tr>)}</tbody></table>{q.data&&listing.length===0&&<p className="p-4">{documentSearch.trim()?'검색 조건에 맞는 문서가 없습니다.':onlyNeedsReview?'확인이 필요한 문서가 없습니다.':'이 환경에서 작성한 문서가 없습니다.'}</p>}</div>
  </>;
 }

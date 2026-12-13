@@ -1,4 +1,5 @@
-import { ResetFilters } from "@/components/AdminListTools";
+import { ReviewTools } from "./FinanceReview";
+import { matchesSearch } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import BankSettlementRules from './BankSettlementRules';
 import { useTodayTarget, useTodayScroll } from '@/lib/today-target';
@@ -43,7 +44,11 @@ function BankReviewPage({environment,setEnvironment}:{environment:'test'|'produc
  const quickCategories=useQuery<{name:string;sector:string;costType:string;active:boolean}[]>({queryKey:['/api/admin/fixed-cost-items'],enabled:owner});
  const refresh=async()=>{const updated=await q.refetch();if(selected){const fresh=updated.data?.rows.find(r=>r.id===selected.id);if(fresh){setSelected(fresh);setState(fresh.state);setTarget(fresh.targetId?String(fresh.targetId):'');setMemo(fresh.memo);}}await cache.invalidateQueries(live?{}:{queryKey:[ledger]});};
  const action=async(fn:()=>Promise<void>)=>{setBusy(true);setMessage('');try{await fn();await q.refetch();await cache.invalidateQueries({queryKey:[base+'/settlement-rules']});}catch(e:any){setMessage(e.message||'처리하지 못했습니다.');}finally{setBusy(false);}};
- const rows=(q.data?.rows||[]).filter(r=>(filter==='all'||filter==='needs-deposit'&&needsDepositReview(r)||['settlement','online','delivery','card'].includes(filter)&&r.state===filter||filter==='deposit'&&r.deposit>0||filter==='withdraw'&&r.withdraw>0||filter==='pending'&&r.state==='pending'&&!r.posted)&&(!search||`${r.remark} ${r.memo}`.includes(search)));
+ const rows=(q.data?.rows||[]).filter(r=>(filter==='all'||filter==='needs-deposit'&&needsDepositReview(r)||['settlement','online','delivery','card'].includes(filter)&&r.state===filter||filter==='deposit'&&r.deposit>0||filter==='withdraw'&&r.withdraw>0||filter==='pending'&&r.state==='pending'&&!r.posted)&&matchesSearch(search,[
+   r.remark,r.memo,r.account,r.at.slice(0,8),r.deposit ? money(r.deposit)+"원" : "",r.withdraw ? money(r.withdraw)+"원" : "",
+   r.posted ? (live ? "장부 반영 완료" : "테스트 반영 완료") : labels[r.state],
+   r.customerSuggestion?.kind==="customer" ? r.customerSuggestion.name : "",
+ ]));
  const valid = !!from && !!to && from <= to;
  const bulkCandidates=rows.filter(r=>r.state==='pending'&&!r.posted&&r.deposit>0&&r.withdraw===0&&r.customerSuggestion);
  useTodayScroll(`bank-task-${todayTarget?.id}`,!!todayTarget?.id&&!!q.data);
@@ -56,11 +61,13 @@ function BankReviewPage({environment,setEnvironment}:{environment:'test'|'produc
  <details className="border rounded p-4 my-4"><summary>바로빌 {live?'운영':'테스트'} 연결 설정 · {q.data?.configured?'저장됨':'미설정'}</summary><p className="text-sm my-2">선택한 환경의 인증키와 바로빌 회원 정보를 입력해 주세요. 인증키는 암호화해 저장합니다.</p><div className="flex flex-wrap gap-3"><input aria-label="바로빌 인증키" type="password" autoComplete="new-password" placeholder="인증키" value={key} onChange={e=>setKey(e.target.value)}/><input aria-label="사업자번호" placeholder="사업자번호 10자리" value={corp} onChange={e=>setCorp(e.target.value.replace(/[^0-9]/g,''))}/><input aria-label="바로빌 아이디" placeholder="바로빌 회원 아이디" value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy||!key||corp.length!==10||!id} onClick={()=>action(async()=>{await apiRequest('POST',`/api/admin/bank-connection/${environment}`,{key,corp,id});setKey('');setMessage('연결 정보를 저장했습니다. 입출금 가져오기로 조회를 확인해 주세요.');})}>연결 정보 저장</button></div></details>
  {!live&&<label className="block my-3">테스트 내역 파일 가져오기 <input type="file" accept=".json" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(!file)return;action(async()=>{if(file.size>2000000)throw new Error('2MB 이하 파일을 선택해 주세요.');const payload=JSON.parse(await file.text());const res=await apiRequest('POST',base+'/import',payload);const result=await res.json();setMessage(`${result.received}건 확인 · 새 내역 ${result.added}건 추가 · 자동 분류 ${result.classified??0}건 · 수동 확인 ${result.manual??result.added}건`);});e.target.value='';}} /></label>}<p className="text-sm my-3">매장 정산 입금은 매출·미수금을 바꾸지 않고 분류만 저장합니다. 이미 비용으로 기록한 카드 결제대금도 다시 비용에 추가하지 않습니다. 수금·비용 반영은 선택한 거래처·항목으로 표시 금액 전체를 반영합니다.</p><TestLedgerSummary live={live}/></AdminFold>
  <BankSettlementRules base={base} onChange={refresh}/>
- <div className="bank-list-filters flex flex-wrap gap-3 my-4"><select aria-label="내역 구분" disabled={!!bulkIds} value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">입출금 전체</option><option value="needs-deposit">확인할 입금</option><option value="deposit">입금</option><option value="withdraw">출금</option><option value="pending">미확인</option><option value="settlement">매장 정산 입금</option><option value="online">온라인 정산 입금</option><option value="delivery">배달 정산 입금</option><option value="card">카드대금 출금</option></select><input type="search" aria-label="적요 검색" disabled={!!bulkIds} placeholder="적요·메모 검색" value={search} onChange={e=>setSearch(e.target.value)} />
- {!q.isPending && !q.isError && <span role="status">{rows.length}건 표시</span>}
- <ResetFilters active={!bulkIds && (!!search || filter!=="all")} reset={()=>{setSearch("");setFilter("all")}}/>
- </div>
- {q.isSuccess && <div className="fin-figures" aria-label="현재 검색 결과">
+ <ReviewTools active={!bulkIds && (!!search || filter!=="all")} reset={()=>{setSearch("");setFilter("all")}}>
+ <select aria-label="내역 구분" disabled={!!bulkIds} value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">입출금 전체</option><option value="needs-deposit">확인할 입금</option><option value="deposit">입금</option><option value="withdraw">출금</option><option value="pending">미확인</option><option value="settlement">매장 정산 입금</option><option value="online">온라인 정산 입금</option><option value="delivery">배달 정산 입금</option><option value="card">카드대금 출금</option></select><input type="search" aria-label="적요 검색" disabled={!!bulkIds} placeholder="적요·메모·일자·금액·계좌 검색" value={search} onChange={e=>setSearch(e.target.value)} />
+ </ReviewTools>
+ {selected && q.isSuccess && !rows.some(r=>r.id===selected.id) && <p role="status" className="text-sm mb-3">
+   열어 둔 상세 내역이 검색 결과에 없습니다. 조건을 초기화하면 다시 볼 수 있습니다.
+ </p>}
+ {q.isSuccess && <div className="fin-figures" aria-live="polite" aria-label="현재 검색 결과">
    <div><span>조회 내역</span><strong>{rows.length}건</strong></div>
    <div><span>입금</span><strong>{money(rows.reduce((s,r)=>s+r.deposit,0))}원</strong></div>
    <div><span>출금</span><strong>{money(rows.reduce((s,r)=>s+r.withdraw,0))}원</strong></div>

@@ -1,3 +1,4 @@
+import { ReviewSelection } from "./FinanceReview";
 import { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/queryClient';
 import type { BankBulkRow, BankBulkResult } from '@shared/bank-bulk-payments';
@@ -64,6 +65,11 @@ export default function BankBulkPayments({ ids, live, onChange, onClose, onRevie
       {' · '}이미 반영 {results.filter(r => r.status === 'already').length}건 · 확인 필요 {results.filter(r => r.status === 'review').length}건</p>}
     {!loaded && <p role="status">{busy ? '최신 내역과 중복 여부를 확인하고 있습니다…' : '목록을 새로 확인한 뒤 선택해 주세요.'}</p>}
     {loaded && <>
+      {picked.length>0 && <ReviewSelection label="반영할 입금 확인" disabled={busy}
+        items={picked.map(row=>({key:row.id,title:row.customerName || row.remark,amount:row.amount,
+          note:[row.at ? `${row.at.slice(0,4)}-${row.at.slice(4,6)}-${row.at.slice(6,8)}` : "일시 확인 필요",
+            row.remark !== row.customerName ? row.remark : "", row.account].filter(Boolean).join(" · ")}))}
+        deselect={key=>setSelected(prev=>prev.filter(id=>id!==key))}/>}
       <ul className="bank-bulk-list">{rows.map(row => <li key={row.id} data-bank-bulk-id={row.id} className={`bank-bulk-item is-${row.status}`}>
         <label className="bank-bulk-check"><input type="checkbox" aria-label={`${row.remark} ${money(row.amount)}원 선택`}
           disabled={busy || row.status !== 'ready'} checked={selected.includes(row.id)} onChange={e => setSelected(current => e.target.checked ? [...current, row.id] : current.filter(id => id !== row.id))} />

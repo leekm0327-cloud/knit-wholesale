@@ -1,3 +1,5 @@
+import { ReviewSelection } from "./FinanceReview";
+import { matchesSearch } from "@/lib/record-search";
 import {isTaxInvoiceVisible} from '@shared/tax-invoice-visibility';
 import { useTodayTarget } from '@/lib/today-target';
 import {Fragment, useState} from 'react';
@@ -42,13 +44,19 @@ export default function OrderInvoiceQueue({env,supplier,PartyFields,onDocument}:
      setBusy(false);
    }
  };
- const rows=(q.data?.rows||[]).filter((r:any)=>isTaxInvoiceVisible(r.date,env)&&(filter==='all'||filter==='actionable'&&r.needsAttention||r.state===filter)&&(!search||(orderId&&search===orderId?String(r.id)===orderId:String(r.id)===search||`${r.orderNo} ${r.name}`.includes(search))));
+ const rows=(q.data?.rows||[]).filter((r:any)=>isTaxInvoiceVisible(r.date,env)&&(filter==='all'||filter==='actionable'&&r.needsAttention||r.state===filter)&&(!search||(orderId&&search===orderId?String(r.id)===orderId:String(r.id)===search||matchesSearch(search,[r.orderNo,r.name,r.date,money(r.total)+"원"]))));
  const selected=(q.data?.rows||[]).filter((r:any)=>ids.includes(r.id)&&r.state==='unissued');
  const prepare=()=>{const g:any[]=[];for(const r of selected){let found=mode==='customer'?g.find(v=>v.customerId===r.customerId):null;if(!found){found={customerId:r.customerId,buyer:{...r.buyer},orders:[],ids:[]};g.push(found);}found.orders.push(r);found.ids.push(r.id);}setGroups(g);setDocs([]);setConfirmed(false);};
  return <section className="border rounded p-4 my-5"><h2 className="font-semibold">주문별 세금계산서</h2><p className="text-sm my-2">처리 완료된 유상 주문을 기준으로 발행합니다. 건별 또는 같은 거래처 합산을 선택하세요. 외부에서 발행한 건은 기존 발행 기록으로 연결해 주세요.</p>
  {message&&<p role="status" className="my-3">{message}</p>}{q.isError&&<p>주문을 불러오지 못했습니다. <button onClick={()=>q.refetch()}>다시 시도</button></p>}
- <div className="flex gap-3 flex-wrap my-3"><select aria-label="주문 발행 상태" disabled={busy} value={filter} onChange={e=>{setFilter(e.target.value);setIds([]);setPendingExclusion(null);}}><option value="all">전체 상태</option><option value="actionable">발행·확인할 주문</option>{Object.entries(orderTaxLabels).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select><input aria-label="발행 주문 검색" className="border rounded p-2" placeholder="거래처·주문번호" value={search} onChange={e=>{setSearch(e.target.value);setIds([]);setPendingExclusion(null);}}/><button disabled={busy} onClick={()=>q.refetch()}>새로고침</button></div>
- <div className="overflow-auto max-h-[440px]"><table className="fin-stack w-full text-sm" aria-label="주문별 세금계산서">
+ <div className="invoice-review-controls flex gap-3 flex-wrap my-3"><select aria-label="주문 발행 상태" disabled={busy} value={filter} onChange={e=>{setFilter(e.target.value);setIds([]);setPendingExclusion(null);}}><option value="all">전체 상태</option><option value="actionable">발행·확인할 주문</option>{Object.entries(orderTaxLabels).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select><input type="search" aria-label="발행 주문 검색" className="border rounded p-2" placeholder="거래처·주문번호·금액·일자" value={search} onChange={e=>{setSearch(e.target.value);setIds([]);setPendingExclusion(null);}}/><button disabled={busy} onClick={()=>q.refetch()}>새로고침</button></div>
+ {q.isSuccess && <p className="text-sm text-muted-foreground my-2" role="status">
+   {rows.length}건 표시{selected.length>0 && " · 검색어나 상태를 바꾸면 주문 선택이 해제됩니다."}
+ </p>}
+ {selected.length>0 && <ReviewSelection label="선택한 주문 확인"
+   items={selected.map((r:any)=>({key:r.id,title:r.name,amount:r.total,note:`${r.date} · ${r.orderNo}`}))}
+   disabled={busy} deselect={groups.length || docs.length ? undefined : key=>setIds(prev=>prev.filter(id=>id!==key))}/>}
+ <div className="overflow-auto max-h-[440px]"><table className="fin-stack finance-orders w-full text-sm" aria-label="주문별 세금계산서">
    <thead><tr>{['선택','주문','거래처','합계','발행 상태','관리'].map(s=><th className="text-left p-2 border-b" key={s}>{s}</th>)}</tr></thead>
    <tbody>{rows.map((r:any)=>{
      const canExclude = r.state === 'unissued';
@@ -65,7 +73,7 @@ export default function OrderInvoiceQueue({env,supplier,PartyFields,onDocument}:
            {(canExclude || canRestore) && <button type="button" className="whitespace-nowrap underline underline-offset-4" disabled={busy} aria-expanded={Boolean(confirming)} onClick={()=>setPendingExclusion({id:r.id, excluded:canExclude})}>{canExclude ? '발행 대상에서 제외' : '발행 대상으로 복원'}</button>}
          </td>
        </tr>
-       {confirming && pendingExclusion && <tr><td colSpan={6} className="border-b bg-muted p-3">
+       {confirming && pendingExclusion && <tr><td colSpan={6} className="border-b py-3">
          <strong>{r.name} · {r.date} · {money(r.total)}원 · {r.orderNo}</strong>
          <p className="my-2">{canExclude ? '이 주문을 세금계산서 미발행 목록에서 제외할까요? 제외 목록에서 다시 복원할 수 있어요.' : '이 주문의 발행 대상 제외를 해제할까요? 발행 조건을 충족하면 미발행 목록에 다시 표시돼요.'}</p>
          <button type="button" className="border rounded px-3 py-1.5" disabled={busy} onClick={()=>changeExclusion(pendingExclusion)}>{canExclude ? '제외 확인' : '복원 확인'}</button>
@@ -75,7 +83,7 @@ export default function OrderInvoiceQueue({env,supplier,PartyFields,onDocument}:
    })}</tbody></table>
    {q.isSuccess && rows.length === 0 && <p className="p-3 text-sm text-muted-foreground">조건에 맞는 주문이 없습니다.</p>}
  </div>
- <div className="flex flex-wrap gap-3 my-3"><button disabled={busy} onClick={()=>setIds(rows.filter((r:any)=>r.state==='unissued').slice(0,100).map((r:any)=>r.id))}>미발행 모두 선택 (최대 100건)</button><span>{selected.length}건 · {money(selected.reduce((s:number,r:any)=>s+r.total,0))}원</span><select disabled={busy} value={mode} onChange={e=>setMode(e.target.value)}><option value="each">주문별 각각 발행</option><option value="customer">거래처별 합산 발행</option></select><button className="border rounded p-2" disabled={busy||!selected.length||selected.length>100} onClick={prepare}>선택 주문 발행 준비</button></div>
+ <div className="flex flex-wrap gap-3 my-3"><button disabled={busy} onClick={()=>setIds(rows.filter((r:any)=>r.state==='unissued').slice(0,100).map((r:any)=>r.id))}>목록의 미발행 선택 (최대 100건)</button><span>{selected.length}건 · {money(selected.reduce((s:number,r:any)=>s+r.total,0))}원</span><select disabled={busy} value={mode} onChange={e=>setMode(e.target.value)}><option value="each">주문별 각각 발행</option><option value="customer">거래처별 합산 발행</option></select><button className="border rounded p-2" disabled={busy||!selected.length||selected.length>100} onClick={prepare}>선택 주문 발행 준비</button></div>
  <details className="my-3"><summary>이미 발행한 주문 연결</summary><p className="text-sm my-2">같은 세금계산서에 전액 포함된 주문만 선택하고 국세청 승인번호를 입력하세요. 직접 확인한 기록으로 저장하며, 외부 발행 여부를 자동 조회하지 않습니다.</p><input className="border p-2" aria-label="기존 발행 승인번호" placeholder="국세청 승인번호 24자리" value={approval} onChange={e=>setApproval(e.target.value.replace(/\D/g,''))}/><button disabled={busy||!selected.length||approval.length!==24} onClick={()=>{if(window.confirm('선택한 주문 전액이 이 승인번호로 이미 발행된 것을 확인했나요?'))act(async()=>{await post('/orders/external',{ids:selected.map((r:any)=>r.id),approval,confirmed:true});setIds([]);setApproval('');setMessage('기존 발행 기록으로 연결했습니다.');});}}>확인한 기존 발행 기록 저장</button></details>
  {groups.length>0&&docs.length===0&&<div className="border-t pt-4"><h3 className="font-semibold">발행 준비 · {groups.length}장</h3><p className="text-sm my-2">대금을 받은 건은 영수, 아직 받지 않은 건은 청구를 선택하세요.</p><label>작성일 <input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><select aria-label="청구·영수 구분" value={purpose} onChange={e=>setPurpose(e.target.value)}><option value="1">영수 · 대금 받음</option><option value="2">청구 · 대금 받기 전</option></select>
  <p className="text-sm my-2">대표자명은 같은 사업자번호로 저장한 최근 문서에서 가져옵니다. 한 번 입력하고 문서를 저장하면 다음에도 자동으로 채워져요. 같은 거래처의 여러 장에는 함께 적용됩니다.</p>

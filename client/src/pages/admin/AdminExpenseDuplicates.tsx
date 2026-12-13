@@ -1,3 +1,4 @@
+import { ReviewSelection } from "./FinanceReview";
 import { LocateRow } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
@@ -214,6 +215,10 @@ export default function AdminExpenseDuplicates() {
               </Button>
             </Card>
 
+            {!!pickedRows.length && <ReviewSelection label="삭제할 내역 확인" disabled={busy}
+              items={pickedRows.map(r=>({key:rowKey(r),title:r.memo || r.category,amount:r.amount,
+                note:`${r.date} · ${r.source==="ledger" ? "개인 가계부" : "사업 지출"} · ${r.category}`}))}
+              deselect={key=>setPicked(prev=>{const next=new Set(prev);next.delete(String(key));return next;})}/>}
             <LocateRow label="중복 묶음에서 찾기" placeholder="일자·금액·메모로 위치 찾기"
               items={groups.map((g,i)=>({id:"desk-dup-"+i,text:[g.date,won(g.amount),...new Set(g.rows.map(r=>r.memo))].join(" · ")}))}/>
             <div className="space-y-3">

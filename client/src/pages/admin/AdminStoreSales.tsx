@@ -1,4 +1,5 @@
-import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
+import { orderRows, ReviewSelect, ReviewTools } from "./FinanceReview";
+import { matchesSearch } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -31,6 +32,8 @@ function todayStr(): string {
 }
 
 export default function AdminStoreSales() {
+  const [order,setOrder] = useState("default");
+  const [scope,setScope] = useState("");
   const [term, setTerm] = useState("");
   const { toast } = useToast();
   const { user } = useAuth();
@@ -89,8 +92,12 @@ export default function AdminStoreSales() {
     );
   }
 
-  const needle = term.trim().toLowerCase();
-  const results = (sales ?? []).filter(row => !needle || matchesSearch(term,[row.saleDate, row.memo, SECTOR_LABEL[(row as any).sector as Sector]]));
+  const needle = term.trim();
+  const sectors = Array.from(new Set((sales ?? []).map(row => row.sector as Sector)));
+  const results = orderRows((sales ?? []).filter(row =>
+    (!scope || row.sector === scope) &&
+    matchesSearch(term,[row.saleDate, row.memo, SECTOR_LABEL[row.sector as Sector],won(row.amount)])
+  ), order, row=>row.saleDate, row=>row.amount);
 
   return (
     <AdminLayout>
@@ -151,25 +158,29 @@ export default function AdminStoreSales() {
 
         {/* 목록 */}
         <Card className="overflow-hidden">
-          <div className="desk-directory">
-            <h2>매출 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
-            <input type="search" placeholder="매출일·부문·메모 검색" aria-label="매출 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
-            <ResetFilters active={!!term} reset={()=>{setTerm("")}} />
-          </div>
+          <h2 className="font-semibold">매출 목록</h2>
+          <ReviewTools active={!!term || !!scope || order!=="default"}
+            reset={()=>{setTerm("");setScope("");setOrder("default")}}
+            info={!isLoading && !isError ? <>{results.length}건 · 표시 합계 <strong>{won(results.reduce((s,r)=>s+r.amount,0))}</strong></> : undefined}>
+            <input type="search" placeholder="매출일·부문·금액·메모 검색" aria-label="매출 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
+            <ReviewSelect label="매출 부문 필터" value={scope} change={setScope}
+              options={[["","전체 부문"],...sectors.filter(Boolean).map(k=>[k,SECTOR_LABEL[k] ?? k] as const)]}/>
+            <ReviewSelect label="매출 정렬" value={order} change={setOrder}/>
+          </ReviewTools>
           {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !sales || sales.length === 0 ? (
+          ) : (needle || scope) && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !sales || sales.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Store className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">등록된 매출이 없습니다.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="desk-table desk-other-sales w-full min-w-[480px] text-sm">
+              <table className="desk-table desk-other-sales finance-rows w-full min-w-[480px] text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
                     <th className="px-4 py-2 text-left font-medium">매출일</th>
@@ -186,13 +197,13 @@ export default function AdminStoreSales() {
                       <td data-label="부문" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
                         {SECTOR_LABEL[(s as any).sector as Sector] ?? "-"}
                         {(s.memo || "").includes("POS 자동") && (
-                          <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">POS 자동</span>
+                          <span className="ml-1.5 text-xs text-muted-foreground">POS 자동</span>
                         )}
                       </td>
                       <td data-label="메모" className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[220px]">{s.memo || "-"}</td>
                       <td data-label="매출액" className="px-4 py-3 text-right font-display tabular font-semibold text-foreground">{won(s.amount)}</td>
                       <td data-label="" className="px-4 py-3 text-right">
-                        <Button variant="ghost" size="icon" onClick={() => remove(s)} aria-label="삭제" data-testid={`button-delete-sale-${s.id}`}>
+                        <Button variant="ghost" size="icon" onClick={() => remove(s)} aria-label={`${s.saleDate} ${s.memo || "매출"} 삭제`} data-testid={`button-delete-sale-${s.id}`}>
                           <Trash2 className="h-4 w-4 text-muted-foreground" />
                         </Button>
                       </td>

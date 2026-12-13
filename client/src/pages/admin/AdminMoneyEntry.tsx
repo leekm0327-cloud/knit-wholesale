@@ -1,4 +1,5 @@
-import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
+import { orderRows, ReviewSelect, ReviewTools } from "./FinanceReview";
+import { matchesSearch } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -74,6 +75,9 @@ export default function AdminMoneyEntry() {
 
   // 사업 지출 / 개인 가계부 (개인 가계부는 owner 전용)
   const panel = useRef<HTMLDetailsElement>(null);
+  const [order,setOrder] = useState("default");
+  const [scope,setScope] = useState("");
+  function resetList() { setTerm(""); setOrder("default"); setScope(""); }
   const [term,setTerm] = useState("");
   const [mode, setMode] = useState<Mode>("expense");
 
@@ -140,12 +144,13 @@ export default function AdminMoneyEntry() {
   const searchText = term.trim().toLowerCase().replace(/,/g,"");
   const matches = useMemo(() => (...fields: unknown[]) =>
     matchesSearch(searchText,fields.map(value=>String(value ?? "").replace(/,/g,""))), [searchText]);
-  const business = useMemo(() => !searchText ? expenses ?? [] : (expenses ?? []).filter(x =>
-    matches(x.expenseDate, x.category, SECTOR_LABEL[x.sector as Sector], x.memo, x.amount+"원")
-  ), [expenses, searchText, matches]);
-  const personal = useMemo(() => !searchText ? entries ?? [] : (entries ?? []).filter(x =>
-    matches(x.date, catMap.get(x.categoryId)?.name, x.memo, x.amount+"원", x.type==="income" ? "수입" : "지출")
-  ), [entries, catMap, searchText, matches]);
+  const business = useMemo(() => orderRows((expenses ?? []).filter(x =>
+    (!scope || x.sector === scope) && matches(x.expenseDate, x.category, SECTOR_LABEL[x.sector as Sector], x.memo, x.amount+"원")
+  ),order,x=>x.expenseDate,x=>x.amount), [expenses, matches, order, scope]);
+  const personal = useMemo(() => orderRows((entries ?? []).filter(x =>
+    (!scope || x.type === scope) && matches(x.date, catMap.get(x.categoryId)?.name, x.memo, x.amount+"원", x.type==="income" ? "수입" : "지출")
+  ),order,x=>x.date,x=>x.amount), [entries, catMap, matches, order, scope]);
+  const shownTotal = (type: string) => won(personal.reduce((sum,x)=>sum+(x.type===type ? x.amount : 0),0));
   const typeCategories = (categories ?? []).filter((c) => c.type === pType);
 
   // 지출 항목 기본 선택값 보정 — 항목(items)이 로드된 뒤에만 기본값을 정한다.
@@ -340,7 +345,7 @@ export default function AdminMoneyEntry() {
           <div className="mb-5 inline-flex rounded-lg border bg-muted/40 p-1" data-testid="toggle-money-mode">
             <button
               type="button"
-              onClick={() => { setMode("expense"); setTerm(""); resetForm(); }}
+              onClick={() => { setMode("expense"); resetList(); resetForm(); }}
               aria-pressed={mode==="expense"} data-testid="toggle-expense"
               className={`flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium transition ${
                 mode === "expense" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground"
@@ -351,7 +356,7 @@ export default function AdminMoneyEntry() {
             </button>
             <button
               type="button"
-              onClick={() => { setMode("personal"); setTerm(""); resetForm(); }}
+              onClick={() => { setMode("personal"); resetList(); resetForm(); }}
               aria-pressed={mode==="personal"} data-testid="toggle-personal"
               className={`flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium transition ${
                 mode === "personal" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground"
@@ -500,20 +505,20 @@ export default function AdminMoneyEntry() {
         {/* 개인 가계부: 기간 요약 */}
         {mode === "personal" && (
           <Card className="mb-6 p-4">
-            <div className="flex flex-wrap items-end gap-4">
+            <div className="finance-period flex flex-wrap items-end gap-4">
               <div className="space-y-1.5">
-                <Label className="text-xs">시작일</Label>
-                <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" data-testid="input-ledger-from" />
+                <Label className="text-xs" htmlFor="ledger-from">시작일</Label>
+                <Input type="date" id="ledger-from" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" data-testid="input-ledger-from" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">종료일</Label>
-                <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" data-testid="input-ledger-to" />
+                <Label className="text-xs" htmlFor="ledger-to">종료일</Label>
+                <Input type="date" id="ledger-to" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" data-testid="input-ledger-to" />
               </div>
             </div>
             {!valid ? <p role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
             : summaryFailed ? <p role="alert">가계부 합계를 불러오지 못했습니다. <button onClick={()=>void retrySummary()}>다시 조회</button></p>
             : summary && (
-              <div className="mt-4 grid grid-cols-3 gap-3 border-t pt-4">
+              <div className="finance-ledger-totals mt-4 grid grid-cols-3 gap-3 border-t pt-4">
                 <div>
                   <p className="text-xs text-muted-foreground">수입</p>
                   <p className="font-display mt-1 text-lg font-semibold tabular text-foreground" data-testid="text-total-income">{won(summary.totalIncome)}</p>
@@ -542,13 +547,20 @@ export default function AdminMoneyEntry() {
 
         {/* 목록 */}
         <Card className="mb-6 overflow-hidden">
-          <div className="fin-bar">
-            <h2>{mode==="expense" ? "지출 목록" : "가계부 내역"}</h2>
-            {(mode==="expense" ? !expenseFailed && !expLoading : valid && !ledgerFailed && !pLoading) &&
-              <span role="status">{mode==="expense" ? business.length : personal.length}건 표시</span>}
+          <h2 className="font-semibold">{mode==="expense" ? "지출 목록" : "가계부 내역"}</h2>
+          <ReviewTools active={!!term || !!scope || order!=="default"} reset={resetList}
+            info={mode==="expense" ? !expenseFailed && !expLoading ?
+              <>{business.length}건 · 표시 합계 <strong>{won(business.reduce((sum,r)=>sum+r.amount,0))}</strong></> : undefined :
+              valid && !ledgerFailed && !pLoading ?
+                <>{personal.length}건 표시 · 수입 <strong>{shownTotal("income")}</strong> · 지출 <strong>{shownTotal("expense")}</strong></> : undefined}>
             <input type="search" aria-label="내역 검색" placeholder="날짜·항목·금액·메모 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
-            <ResetFilters active={!!term} reset={()=>{setTerm("")}} />
-          </div>
+            {mode==="expense" ?
+              <ReviewSelect label="지출 부문 필터" value={scope} change={setScope}
+                options={[["","전체 부문"],...SECTORS.map(k=>[k,SECTOR_LABEL[k]] as const)]}/> :
+              <ReviewSelect label="가계부 구분" value={scope} change={setScope}
+                options={[["","수입·지출 전체"],["income","수입"],["expense","지출"]]}/>}
+            <ReviewSelect label="내역 정렬" value={order} change={setOrder}/>
+          </ReviewTools>
           {mode === "expense" ? (
             expenseFailed ? <p role="alert">지출 목록을 불러오지 못했습니다. <button onClick={()=>void retryExpenses()}>다시 조회</button></p> : expLoading ? (
               <div className="space-y-2 p-5">
@@ -559,11 +571,11 @@ export default function AdminMoneyEntry() {
             ) : !business.length ? (
               <div className="flex flex-col items-center gap-3 py-16 text-center">
                 <Receipt className="h-10 w-10 text-muted-foreground/50" />
-                <p className="text-sm text-muted-foreground">{term.trim() ? "일치하는 지출이 없습니다." : "등록된 지출이 없습니다."}</p>
+                <p className="text-sm text-muted-foreground">{(term.trim() || scope) ? "일치하는 지출이 없습니다." : "등록된 지출이 없습니다."}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="fin-stack w-full min-w-[480px] text-sm">
+                <table className="fin-stack finance-rows w-full min-w-[480px] text-sm">
                   <thead className="bg-muted/40 text-xs text-muted-foreground">
                     <tr>
                       <th className="px-4 py-2 text-left font-medium">지출일</th>
@@ -607,11 +619,11 @@ export default function AdminMoneyEntry() {
           ) : !personal.length ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <BookUser className="h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm text-muted-foreground">{term.trim() ? "일치하는 기록이 없습니다." : "기록이 없습니다."}</p>
+              <p className="text-sm text-muted-foreground">{(term.trim() || scope) ? "일치하는 기록이 없습니다." : "기록이 없습니다."}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="fin-stack w-full min-w-[560px] text-sm">
+              <table className="fin-stack finance-rows finance-personal w-full min-w-[560px] text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
                     <th className="px-4 py-2 text-left font-medium">날짜</th>

@@ -1,4 +1,5 @@
-import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
+import { ReviewSelect, ReviewTools } from "./FinanceReview";
+import { matchesSearch } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -23,6 +24,7 @@ export default function AdminFixedCostItems() {
   const { toast } = useToast();
   const isOwner = (user as any)?.adminRole === "owner";
   const [term,setTerm] = useState("");
+  const [scope,setScope] = useState("");
   const [kind,setKind] = useState("");
   const { data: items, isLoading, isError, refetch } = useQuery<FixedCostItem[]>({
     queryKey: ["/api/admin/fixed-cost-items", { all: 1 }], enabled: isOwner,
@@ -41,7 +43,9 @@ export default function AdminFixedCostItems() {
 
 
   const shown = (items ?? []).filter(item=>
-    (!kind || (item.costType ?? "sga")===kind) && matchesSearch(term,[item.name]));
+    (!kind || (item.costType ?? "sga")===kind) &&
+    (!scope || (scope==="on" ? !!item.active : !item.active)) &&
+    matchesSearch(term,[item.name, SECTOR_LABEL[(item.sector ?? "common") as Sector], COST_TYPE_LABEL[(item.costType ?? "sga") as CostType]]));
   if (!isOwner) {
     return (
       <AdminLayout>
@@ -181,14 +185,13 @@ export default function AdminFixedCostItems() {
               권장 항목 세트 추가
             </Button>
           </div>
-          <div className="fin-bar">
-            <input type="search" aria-label="고정비 항목 검색" placeholder="항목명 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
-            <ResetFilters active={!!term || !!kind} reset={()=>{setTerm("");setKind("")}} />
-            <select aria-label="비용 구분 필터" value={kind} onChange={e=>setKind(e.target.value)}>
-              <option value="">비용 구분 전체</option>
-              {COST_TYPES.map(k=><option key={k} value={k}>{COST_TYPE_LABEL[k]}</option>)}
-            </select>
-          </div>
+          <ReviewTools active={!!term || !!kind || !!scope} reset={()=>{setTerm(""); setKind(""); setScope("")}}>
+            <input type="search" aria-label="고정비 항목 검색" placeholder="항목·부문·비용 구분 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
+            <ReviewSelect label="비용 구분 필터" value={kind} change={setKind}
+              options={[["","비용 구분 전체"],...COST_TYPES.map(k=>[k,COST_TYPE_LABEL[k]] as const)]}/>
+            <ReviewSelect label="고정비 사용 상태" value={scope} change={setScope}
+              options={[["","사용 상태 전체"],["on","사용 중"],["off","비활성"]]}/>
+          </ReviewTools>
           {isError ? <p role="alert">항목을 불러오지 못했습니다. <button onClick={()=>void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -198,7 +201,7 @@ export default function AdminFixedCostItems() {
           ) : !shown.length ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <ListChecks className="h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm text-muted-foreground">{term||kind?"조건에 맞는 항목이 없습니다.":"등록된 항목이 없습니다."}</p>
+              <p className="text-sm text-muted-foreground">{term||kind||scope?"조건에 맞는 항목이 없습니다.":"등록된 항목이 없습니다."}</p>
             </div>
           ) : (
             <ul className="divide-y">

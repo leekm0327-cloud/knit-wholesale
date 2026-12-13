@@ -1,3 +1,4 @@
+import { ReviewSelection } from "./FinanceReview";
 import { LocateRow } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
@@ -10,12 +11,11 @@ import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { errMsg, won } from "@/lib/format";
 import { SECTORS, SECTOR_LABEL, type FixedCostItem } from "@shared/schema";
-import { Upload, Loader2, CheckCircle2, HelpCircle, Copy, Save, Wallet } from "lucide-react";
+import { Upload, Loader2, CheckCircle2, HelpCircle, Copy, Save } from "lucide-react";
 
 import { formatOriginalAmount, holdUnsettledTransactions, parseExpenseTable, type CardImport, type ParsedRow, type PendingRow } from "@/lib/card-expense-file";
 
@@ -207,6 +207,14 @@ export default function AdminExpenseImport() {
   }
 
   const toSave = rows.filter((_, i) => !skip.has(i));
+  const excludedCount = toSave.filter(r => r.excluded).length;
+  const personalCount = toSave.filter(r => r.personal && !r.excluded).length;
+  const businessCount = toSave.length - excludedCount - personalCount;
+  const destination = [
+    `사업 지출 ${businessCount}건`,
+    personalCount ? `개인 가계부 ${personalCount}건` : "",
+    excludedCount ? `저장 제외 ${excludedCount}건` : "",
+  ].filter(Boolean).join(" · ");
   const unresolved = toSave.filter((r) => !r.personal && !r.excluded && !r.category);
 
   async function save() {
@@ -218,7 +226,7 @@ export default function AdminExpenseImport() {
       });
       return;
     }
-    if (!confirm(`${toSave.length}건을 저장합니다. 진행할까요?`)) return;
+    if (!confirm(`선택 ${toSave.length}건 중 ${toSave.length - excludedCount}건 저장 예정\n${destination}\n진행할까요?`)) return;
     setSaving(true);
     try {
       const res = await apiRequest("POST", "/api/admin/expense-import/commit", {
@@ -392,6 +400,13 @@ export default function AdminExpenseImport() {
           </div>
         )}
 
+        {toSave.length>0 && <ReviewSelection label="저장 전 선택 내역 확인" disabled={busy || saving}
+          items={rows.flatMap((r,i)=>skip.has(i) ? [] : [{
+            key:i,title:r.merchant,amount:r.amount,
+            note:[r.date, r.excluded ? "저장 제외" : r.personal ? "개인 가계부" : "사업 지출",r.excluded || r.personal ? "" : r.category,
+              r.duplicate ? "기존 내역과 중복" : r.confidence==="low" ? "분류 확인 필요" : ""].filter(Boolean).join(" · "),
+          }])}
+          deselect={key=>toggleSkip(Number(key))}/>}
         <LocateRow label="불러온 내역에서 찾기" placeholder="일자·가맹점·금액으로 위치 찾기"
           items={[...lowRows,...dupRows,...highRows].map(({r,i})=>({
             id:"desk-import-"+i,text:[r.date,r.merchant,won(r.amount),r.duplicate?"기존 내역":r.confidence==="low"?"확인 필요":"자동 분류",i+1+"번"].join(" · ")
@@ -453,19 +468,9 @@ export default function AdminExpenseImport() {
 
         {rows.length > 0 && (
           <div className="fin-save sticky bottom-0 flex flex-wrap items-center gap-3">
-            <div className="text-sm text-foreground">
-              <span className="font-semibold">{toSave.length}건</span> 저장 예정
-              {toSave.some((r) => r.personal) && (
-                <Badge variant="secondary" className="ml-2 gap-1 text-[10px]">
-                  <Wallet className="h-3 w-3" />
-                  개인 {toSave.filter((r) => r.personal).length}건은 가계부로
-                </Badge>
-              )}
-              {toSave.some((r) => r.excluded) && (
-                <Badge variant="secondary" className="ml-2 text-[10px]">
-                  비용 아님 {toSave.filter((r) => r.excluded).length}건은 저장 안 함
-                </Badge>
-              )}
+            <div className="text-sm text-foreground" role="status">
+              선택 {toSave.length}건 중 <strong>{toSave.length - excludedCount}건 저장 예정</strong>
+              <p className="mt-1 text-xs text-muted-foreground">{destination}</p>
             </div>
             {unresolved.length > 0 && (
               <span className="text-xs text-destructive">아직 {unresolved.length}건의 분류가 비어 있습니다.</span>

@@ -1,3 +1,5 @@
+import { orderRows, ReviewTools, ReviewSelect } from "./FinanceReview";
+import { matchesSearch } from "@/lib/record-search";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -14,14 +16,24 @@ const treatmentLabels: Record<string,string> = {
 function RecordList({title,note,entries,showTotal=true}:{
   title:string;note:string;entries:FinancialCashReferenceRow[];showTotal?:boolean;
 }) {
+  const [term,setTerm] = useState("");
+  const [order,setOrder] = useState("default");
+  const visible = orderRows(entries.filter(r=>matchesSearch(term,[
+    r.date,r.label,r.memo,won(r.amount),r.treatment && treatmentLabels[r.treatment],
+  ])),order,r=>r.date,r=>r.amount);
   return <details className="border-t py-3">
     <summary className="cursor-pointer rounded text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
       <span>{title} <span className="text-xs text-muted-foreground">{entries.length}건</span></span>
       {showTotal && <span className="ml-3 tabular">{won(entries.reduce((sum,r)=>sum+r.amount,0))}</span>}
     </summary>
     <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{note}</p>
-    {entries.length ? <ul className="mt-2 max-h-80 divide-y overflow-auto overscroll-contain pr-1" aria-label={title}>
-      {entries.map(r=><li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-2.5 text-sm">
+    {entries.length>0 && <ReviewTools active={!!term || order!=="default"} reset={()=>{setTerm("");setOrder("default")}}
+      info={term ? `검색 결과 ${visible.length}건 · 위 요약은 조회 기간 전체 기준` : undefined}>
+      <input type="search" aria-label={title+" 검색"} placeholder="일자·항목·금액·메모 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
+      <ReviewSelect label={title+" 정렬"} value={order} change={setOrder}/>
+    </ReviewTools>}
+    {entries.length>0 && !visible.length ? <p role="status" className="py-3 text-sm">일치하는 내역이 없습니다.</p> : entries.length ? <ul className="mt-2 max-h-80 divide-y overflow-auto overscroll-contain pr-1" aria-label={title}>
+      {visible.map(r=><li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-2.5 text-sm">
         <div className="min-w-0">
           <p className="break-words">{r.label || "적요 없음"}</p>
           <p className="break-words text-xs text-muted-foreground">{r.date}{r.memo ? " · " + r.memo : ""}</p>

@@ -1,3 +1,4 @@
+import { AmountBreakdown } from "./FinanceReview";
 import { SectionLinks } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { FinancialCashReferencePanel } from "./FinancialCashReference";
@@ -651,12 +652,7 @@ export default function AdminFinancials() {
             <strong className="tabular font-display text-lg">{detail.value}</strong>
           </div>
           {detail.formula && <p className="text-sm text-muted-foreground">{detail.formula}</p>}
-          {detail.items.length ? <ul className="divide-y text-sm">
-            {detail.items.map((item, i) => <li key={i} className="flex items-baseline justify-between gap-3 py-2.5">
-              <span className="min-w-0 break-words">{item.label}{item.count !== undefined && <span className="ml-2 text-xs text-muted-foreground">{item.count}건</span>}</span>
-              <span className="shrink-0 tabular">{won(item.amount)}</span>
-            </li>)}
-          </ul> : <p className="text-sm text-muted-foreground">{detail.empty ?? "이 조건에 포함된 내역이 없습니다."}</p>}
+          {detail.items.length ? <AmountBreakdown key={detail.title+detail.subtitle} items={detail.items}/> : <p className="text-sm text-muted-foreground">{detail.empty ?? "이 조건에 포함된 내역이 없습니다."}</p>}
           {detail.note && <p className="text-xs leading-relaxed text-muted-foreground">{detail.note}</p>}
         </DialogContent>}
       </Dialog>

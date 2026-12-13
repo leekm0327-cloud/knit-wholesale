@@ -1,5 +1,6 @@
+import { ReviewSelect, ReviewTools } from "./FinanceReview";
 import { SectionLinks } from "@/components/AdminDeskTools";
-import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
+import { matchesSearch } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -78,6 +79,8 @@ export default function AdminPosSales() {
   const [cmpA, setCmpA] = useState<string>("");
   const [cmpB, setCmpB] = useState<string>("");
 
+  const [ranking,setRanking] = useState("qty");
+  const [limit,setLimit] = useState("30");
   const [term, setTerm] = useState("");
   const valid = !!from && !!to && from <= to;
   const { data, isLoading, isError, refetch } = useQuery<PosSummary>({
@@ -236,7 +239,9 @@ export default function AdminPosSales() {
 
   const cats = data?.categories ?? [];
   const matches = (data?.byProduct ?? []).filter(row => matchesSearch(term,[row.product,row.category]));
-  const topProducts = matches.slice(0, 30);
+  matches.sort((a,b)=>ranking==="amount" ? b.amount-a.amount : ranking==="name" ?
+    a.product.localeCompare(b.product,"ko") : b.qty-a.qty);
+  const topProducts = limit==="all" ? matches : matches.slice(0, Number(limit));
   const showMonth = (data?.byMonth?.length ?? 0) > 1;
   const avgPerDay = data && data.totals.days > 0 ? Math.round(data.totals.amount / data.totals.days) : 0;
 
@@ -613,20 +618,25 @@ export default function AdminPosSales() {
               <div className="border-b p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-foreground" id="desk-pos-product" tabIndex={-1}>메뉴별 판매 순위 {category !== "all" && <span className="text-muted-foreground">· {category}</span>}</h2>
-                  <input className="desk-pos-search" type="search" value={term} aria-label="POS 메뉴 검색" placeholder="메뉴·카테고리 검색" onChange={e=>setTerm(e.target.value)} />
-                  <ResetFilters active={!!term} reset={()=>{setTerm("")}} />
                   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <input type="checkbox" checked={groupOrigin} onChange={(e) => setGroupOrigin(e.target.checked)} data-testid="check-group-origin" />
                     산지 원두를 ‘Filter Coffee’로 묶기
                   </label>
                 </div>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {term.trim() ? "검색 결과 " + matches.length + "개 · " : ""}판매수량 기준 상위 {topProducts.length}개
-                  {groupOrigin && " · Colombia·Ethiopia처럼 산지명으로 시작하는 음료는 한 줄로 합산됩니다"}
-                </p>
+                <ReviewTools active={!!term || ranking!=="qty" || limit!=="30"}
+                  reset={()=>{setTerm("");setRanking("qty");setLimit("30")}}
+                  info={`${matches.length}개 중 ${topProducts.length}개 표시`}>
+                  <input type="search" value={term} aria-label="POS 메뉴 검색" placeholder="메뉴·카테고리 검색" onChange={e=>setTerm(e.target.value)}/>
+                  <ReviewSelect label="메뉴 정렬" value={ranking} change={setRanking}
+                    options={[["qty","판매수량순"],["amount","매출액순"],["name","메뉴명순"]]}/>
+                  <ReviewSelect label="표시할 메뉴 수" value={limit} change={setLimit}
+                    options={[["30","30개 보기"],["10","10개 보기"],["all","전체 보기"]]}/>
+                </ReviewTools>
+                {groupOrigin && <p className="text-xs text-muted-foreground">산지명으로 시작하는 음료는 한 줄로 합산됩니다.</p>}
+                {!matches.length && <p role="status" className="desk-empty">조건에 맞는 메뉴가 없습니다.</p>}
               </div>
               <div className="table-scroll">
-                <table className="desk-table desk-ranking w-full min-w-[520px] text-sm">
+                <table className="desk-table desk-ranking finance-ranking w-full min-w-[520px] text-sm">
                   <thead className="bg-muted/40 text-xs text-muted-foreground">
                     <tr>
                       <th className="px-4 py-2 text-left font-medium">#</th>
@@ -639,7 +649,7 @@ export default function AdminPosSales() {
                   <tbody className="divide-y">
                     {topProducts.map((p, i) => (
                       <tr key={`${p.category}-${p.product}`}>
-                        <td data-label="순위" className="px-4 py-2.5 text-muted-foreground">{i + 1}</td>
+                        <td data-label={ranking==="name" ? "번호" : "순위"} className="px-4 py-2.5 text-muted-foreground">{i + 1}</td>
                         <td data-label="메뉴" className="px-4 py-2.5 font-medium text-foreground">{p.product}</td>
                         <td data-label="카테고리" className="px-4 py-2.5 text-xs text-muted-foreground">{p.category}</td>
                         <td data-label="판매수량" className="px-4 py-2.5 text-right tabular text-foreground">{p.qty.toLocaleString()}</td>

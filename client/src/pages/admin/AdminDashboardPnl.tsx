@@ -1,3 +1,4 @@
+import { ReviewSelect, ReviewTools } from "./FinanceReview";
 import { SectionLinks } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
@@ -91,7 +92,20 @@ type Comparison = { label: string; income: number; expense: number; net: number;
 
 function AmountTable({ rows, bySector = false }: { rows: Comparison[]; bySector?: boolean }) {
   const incomeLabel = bySector ? "매출" : "수입";
+  const [scope,setScope] = useState("");
+  const [order,setOrder] = useState("default");
+  const visible = rows.filter(r => !scope || (scope==="loss" ? r.net<0 : r.net>=0));
+  if (order==="income" || order==="expense" || order==="net") visible.sort((a,b)=>b[order]-a[order]);
+  if (order==="low") visible.sort((a,b)=>a.net-b.net);
   return (
+    <>
+    <ReviewTools active={!!scope || order!=="default"} reset={()=>{setScope("");setOrder("default")}}
+      info={scope ? `전체 ${rows.length}건 중 ${visible.length}건 표시 · 합계와 그래프는 조회 기간 기준` : undefined}>
+      <ReviewSelect label={bySector ? "부문별 손익 필터" : "기간별 손익 필터"} value={scope} change={setScope}
+        options={[["","전체 손익"],["loss","적자만"],["positive","흑자·손익분기"]]}/>
+      <ReviewSelect label={bySector ? "부문별 손익 정렬" : "기간별 손익 정렬"} value={order} change={setOrder}
+        options={[["default","기본 순서"],["income",incomeLabel+" 높은순"],["expense","지출 높은순"],["net","순이익 높은순"],["low","순이익 낮은순"]]}/>
+    </ReviewTools>
     <table className="pnl-values" role="table" aria-label={bySector ? "부문별 손익" : "기간별 손익"}>
       <thead role="rowgroup"><tr role="row">
         {[bySector ? "부문" : "기간", incomeLabel, "지출", "순이익"].map(label =>
@@ -99,7 +113,7 @@ function AmountTable({ rows, bySector = false }: { rows: Comparison[]; bySector?
         )}
       </tr></thead>
       <tbody role="rowgroup">
-        {rows.map(row => (
+        {visible.map(row => (
           <tr key={row.sector ?? row.label} role="row" data-testid={row.sector ? `row-sector-${row.sector}` : undefined}>
             <th scope="row" role="rowheader">{row.label}</th>
             <td role="cell"><span aria-hidden="true">{incomeLabel}</span>{won(row.income)}</td>
@@ -109,6 +123,8 @@ function AmountTable({ rows, bySector = false }: { rows: Comparison[]; bySector?
         ))}
       </tbody>
     </table>
+    {!visible.length && <p role="status" className="py-3 text-sm">조건에 맞는 손익 내역이 없습니다.</p>}
+    </>
   );
 }
 
