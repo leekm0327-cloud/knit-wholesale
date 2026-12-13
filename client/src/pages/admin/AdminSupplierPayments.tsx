@@ -1,5 +1,5 @@
 import { BackToSearch } from "@/components/AdminRecords";
-import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
+import { useTradeList } from "./AccountReview";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -37,7 +37,6 @@ function todayStr(): string {
 }
 
 export default function AdminSupplierPayments() {
-  const [term, setTerm] = useState("");
   const { toast } = useToast();
   const { data: suppliers } = useQuery<Supplier[]>({ queryKey: ["/api/admin/suppliers"] });
   const { data: payments, isLoading, isError, refetch } = useQuery<SupplierPayment[]>({ queryKey: ["/api/admin/supplier-payments"] });
@@ -94,8 +93,12 @@ export default function AdminSupplierPayments() {
 
   const supplierName = (sid: number) => suppliers?.find((s) => s.id === sid)?.name ?? `#${sid}`;
 
-  const needle = term.trim().toLowerCase();
-  const results = (payments ?? []).filter(row => matchesSearch(term, [supplierName(row.supplierId), row.paidAt, METHOD_LABEL[row.method], row.memo, won(row.amount)]));
+  const {controls, results, active} = useTradeList({
+    title:"지급", data:isError ? undefined : payments, supplierName,
+    date:row=>row.paidAt, amount:row=>row.amount, typeOf:row=>row.method,
+    types:[["","전체 수단"],...Object.entries(METHOD_LABEL)],
+    fields:row=>[METHOD_LABEL[row.method] ?? row.method,row.memo],
+  });
 
   return (
     <AdminLayout>
@@ -161,16 +164,15 @@ export default function AdminSupplierPayments() {
         <Card className="overflow-hidden">
           <div className="desk-directory">
             <h2>지급 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
-            <input type="search" id="payment-lookup" placeholder="공급처·지급일·수단·메모·금액" aria-label="지급 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
-            <ResetFilters active={!!term} reset={()=>setTerm("")} />
           </div>
+          {controls}
           {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !payments || payments.length === 0 ? (
+          ) : active && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !payments || payments.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Wallet className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">등록된 지급 내역이 없습니다.</p>

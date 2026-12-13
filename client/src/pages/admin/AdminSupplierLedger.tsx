@@ -1,3 +1,6 @@
+import { matchesSearch } from "@/lib/record-search";
+import { ReviewSelect, ReviewTools } from "./FinanceReview";
+import "./account-review.css";
 import { useLedgerRows, BackToSearch } from "@/components/AdminRecords";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -81,6 +84,12 @@ export default function AdminSupplierLedger() {
   });
   const b = data?.balance;
   const period = data?.period ?? null;
+  const [query,setQuery] = useState("");
+  const [order,setOrder] = useState("");
+  const quantities = (data?.qtyAgg ?? []).filter(q=>matchesSearch(query,[q.name,q.totalQty,won(q.totalAmount)]));
+  if (order==="qty") quantities.sort((a,b)=>b.totalQty-a.totalQty);
+  if (order==="amount") quantities.sort((a,b)=>b.totalAmount-a.totalAmount);
+  if (order==="name") quantities.sort((a,b)=>a.name.localeCompare(b.name,"ko"));
 
   function applyPreset(p: Preset) {
     setPreset(p);
@@ -172,7 +181,7 @@ export default function AdminSupplierLedger() {
             <div className="desk-kpis mb-6">
               <Summary label="누적 발주" value={won(b.totalPurchased)} />
               <Summary label="누적 지급" value={won(b.totalPaid)} />
-              <Summary label="현재 채무" value={won(b.balance)} accent={b.balance > 0} />
+              <Summary label={b.balance < 0 ? "선지급액" : "현재 채무"} value={won(Math.abs(b.balance))} accent={b.balance > 0} />
             </div>
 
             {/* 기간 요약 (기간 선택 시) */}
@@ -234,13 +243,13 @@ export default function AdminSupplierLedger() {
                               <div className="flex items-center gap-2">
                                 <Badge variant="outline" className="text-[10px]">발주</Badge>
                                 <span className="font-display tabular text-xs font-semibold text-foreground">{r.purchaseNo}</span>
-                                {r.memo && <span className="truncate max-w-[160px] text-xs text-muted-foreground">· {r.memo}</span>}
+                                {r.memo && <span className="ledger-memo text-xs text-muted-foreground">· {r.memo}</span>}
                               </div>
                             ) : (
                               <div className="flex items-center gap-2">
                                 <Badge variant="secondary" className="text-[10px]">지급</Badge>
                                 <span className="text-xs text-muted-foreground">{METHOD_LABEL[r.method] ?? r.method}</span>
-                                {r.memo && <span className="truncate max-w-[160px] text-xs text-muted-foreground">· {r.memo}</span>}
+                                {r.memo && <span className="ledger-memo text-xs text-muted-foreground">· {r.memo}</span>}
                               </div>
                             )}
                           </td>
@@ -264,7 +273,13 @@ export default function AdminSupplierLedger() {
                 <h2 className="text-sm font-semibold text-foreground">품목별 발주량</h2>
                 <span className="text-xs text-muted-foreground">{data!.qtyAgg.length}개 품목</span>
               </div>
-              {data!.qtyAgg.length === 0 ? (
+              {!!data!.qtyAgg.length && <ReviewTools active={!!query || !!order} reset={()=>{setQuery("");setOrder("")}}
+                info={query ? `${quantities.length}개 품목 · 표시 금액 ${won(quantities.reduce((sum,q)=>sum+q.totalAmount,0))}` : undefined}>
+                <input type="search" aria-label="발주 품목 검색" placeholder="품목·수량·금액 검색" value={query} onChange={e=>setQuery(e.target.value)}/>
+                <ReviewSelect label="발주 품목 정렬" value={order} change={setOrder}
+                  options={[["","기본 순서"],["qty","수량 많은순"],["amount","금액 높은순"],["name","품목명순"]]}/>
+              </ReviewTools>}
+              {!quantities.length && !!data!.qtyAgg.length ? <p role="status">일치하는 품목이 없습니다.</p> : data!.qtyAgg.length === 0 ? (
                 <div className="py-12 text-center text-sm text-muted-foreground">발주 품목이 없습니다.</div>
               ) : (
                 <div className="overflow-x-auto">
@@ -277,7 +292,7 @@ export default function AdminSupplierLedger() {
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {data!.qtyAgg.map((q) => (
+                      {quantities.map((q) => (
                         <tr key={q.key} data-testid={`row-qty-agg-${q.key}`}>
                           <td data-label="품목" className="px-4 py-3 text-foreground">{q.name}</td>
                           <td data-label="누적 수량" className="px-4 py-3 text-right tabular text-foreground">{q.totalQty}</td>

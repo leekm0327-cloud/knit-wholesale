@@ -1,3 +1,5 @@
+import { monthOptions } from "./AccountReview";
+import { ReviewSelect } from "./FinanceReview";
 import { matchesSearch, ListRetry, ResetFilters } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
@@ -61,8 +63,13 @@ export default function AdminQuotes() {
     void refetch();
     if (productError) void retryProducts();
   }
-  const visible = (quotes ?? []).filter(q => matchesSearch(term,
+  const [order,setOrder] = useState("");
+  const [month,setMonth] = useState("");
+  const visible = (quotes ?? []).filter(q => (!month || q.issueDate?.startsWith(month)) && matchesSearch(term,
     [q.quoteNo, q.customerName, q.customerManager, q.customerPhone, q.issueDate, ...(q.beans ?? []).map(b => b.name)]));
+  if (order==="new") visible.sort((a,b)=>(b.issueDate || "").localeCompare(a.issueDate || ""));
+  if (order==="old") visible.sort((a,b)=>(a.issueDate || "").localeCompare(b.issueDate || ""));
+  if (order==="name") visible.sort((a,b)=>(a.customerName || "").localeCompare(b.customerName || "","ko"));
   const beanProducts = (products ?? [])
     .filter((p) => ["blend", "decaf", "single", "single_espresso", "single_filter"].includes(p.category) && p.available === 1)
     .slice()
@@ -417,8 +424,12 @@ export default function AdminQuotes() {
         <Card className="overflow-hidden">
           <div className="border-b p-4"><h2 className="text-sm font-semibold text-foreground">저장된 견적서</h2>
             <div className="sales-tools">
-              <ResetFilters active={!!term} reset={() => { setTerm("");  }} />
-          <input type="search" aria-label="상호·견적번호·원두·발행일" placeholder="상호·견적번호·원두·발행일" value={term} onChange={e => setTerm(e.target.value)} />
+              <input type="search" aria-label="상호·견적번호·원두·발행일" placeholder="상호·견적번호·원두·발행일" value={term} onChange={e => setTerm(e.target.value)} />
+              <ReviewSelect label="견적 발행 월" value={month} change={setMonth}
+                options={monthOptions([...(quotes ?? []).map(q=>q.issueDate),month])}/>
+              <ReviewSelect label="견적 목록 정렬" value={order} change={setOrder}
+                options={[["","기본 순서"],["new","최근 발행순"],["old","먼저 발행순"],["name","상호명순"]]}/>
+              <ResetFilters active={!!term || !!order || !!month} reset={()=>{setTerm("");setOrder("");setMonth("")}}/>
               {quotes && <small aria-live="polite">{visible.length}건 표시</small>}
             </div>
           </div>
@@ -437,6 +448,7 @@ export default function AdminQuotes() {
                       <span className="truncate text-sm text-foreground">{q.customerName || "—"}</span>
                     </div>
                     <div className="text-[11px] text-muted-foreground">{q.issueDate} · 유효 {q.validDays}일</div>
+                    {!!q.beans?.length && <p className="quote-products">{q.beans.map(b=>b.name).filter(Boolean).join(" · ")}</p>}
                   </div>
                   <div className="flex items-center gap-1">
                     <Button variant="ghost" size="sm" aria-label={q.quoteNo + " 공유 화면 보기"} title="공유 화면 보기" onClick={() => window.open(shareUrl(q.token), "_blank")}><ExternalLink className="h-4 w-4" /></Button>

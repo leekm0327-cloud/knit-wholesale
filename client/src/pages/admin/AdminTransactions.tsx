@@ -1,3 +1,4 @@
+import "./account-review.css";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -16,9 +17,11 @@ export default function AdminTransactions() {
   const { data: customers, isLoading, isError, refetch } = useQuery<PublicCustomer[]>({
     queryKey: ["/api/admin/customers"],
   });
-  const matches = (customers ?? []).filter(c => matchesSearch(search,[c.businessName,c.managerName,c.phone]));
+  const matches = (customers ?? []).filter(c => matchesSearch(search,[c.businessName,c.managerName,c.phone,c.bizRegNo]));
   const selected = !isError && matches.some(c => String(c.id) === customerId) ? customerId : "";
 
+  const current = selected ? matches.find(c => String(c.id)===selected) : undefined;
+  const choose = (id:number) => setCustomerId(String(id));
   return (
     <AdminLayout>
       <div className="flow-page erp-page ar-page">
@@ -32,7 +35,7 @@ export default function AdminTransactions() {
           ) : (
             <div className="doc-customer">
               <label>거래처 검색
-                <input type="search" placeholder="상호·담당자·연락처" value={search} onChange={e => {
+                <input type="search" aria-label="거래내역서 거래처 검색" placeholder="상호·담당자·연락처·사업자번호" value={search} onChange={e => {
                   setSearch(e.target.value);
                   setCustomerId("");
                 }} />
@@ -41,10 +44,17 @@ export default function AdminTransactions() {
                 <select id="statement-customer" data-testid="select-customer" value={selected}
                   disabled={!matches.length} required onChange={e => setCustomerId(e.target.value)}>
                   <option value="">{matches.length ? "거래처를 선택하세요" : "일치하는 거래처가 없습니다"}</option>
-                  {matches.map(c => <option key={c.id} value={c.id}>{c.businessName}</option>)}
+                  {matches.map(c => <option key={c.id} value={c.id}>{c.businessName}{c.managerName ? " · "+c.managerName : ""}</option>)}
                 </select>
               </label>
-              <ResetFilters active={!!search} reset={()=>{setSearch("");setCustomerId("")}}/>
+              {current ? <p className="statement-target" role="status">
+                <strong>{current.businessName}</strong> {[current.managerName,current.phone,current.bizRegNo].filter(Boolean).join(" · ")}
+              </p> : !!search.trim() && matches.length>0 && matches.length<=5 && <div className="statement-picks" role="group" aria-label="검색 결과에서 거래처 선택">
+                {matches.map(c=><button type="button" key={c.id} onClick={()=>choose(c.id)}>
+                  <strong>{c.businessName}</strong><span>{[c.managerName,c.phone,c.bizRegNo].filter(Boolean).join(" · ")}</span>
+                </button>)}
+              </div>}
+              <ResetFilters active={!!search || !!selected} reset={()=>{setSearch("");setCustomerId("")}}/>
             </div>
           )}
         </StatementTools>

@@ -1,3 +1,5 @@
+import { ReviewSelect } from "./FinanceReview";
+import "./account-review.css";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useEffect, useState } from "react";
@@ -92,8 +94,14 @@ export default function AdminSuppliers() {
     }
   }
 
-  const needle = term.trim().toLowerCase();
-  const results = (suppliers ?? []).filter(row => matchesSearch(term, [row.name, row.contact, row.phone, row.memo, row.ecountCode]));
+  const [link,setLink] = useState("");
+  const [order,setOrder] = useState("");
+  const active = !!term || !!link || !!order;
+  const results = (suppliers ?? []).filter(row =>
+    (!link || Boolean(row.ecountCode?.trim()) === (link==="yes")) &&
+    matchesSearch(term, [row.name, row.contact, row.phone, row.memo, row.ecountCode]));
+  if (order==="name") results.sort((a,b)=>a.name.localeCompare(b.name,"ko"));
+  if (order==="new") results.sort((a,b)=>b.id-a.id);
 
   return (
     <AdminLayout>
@@ -113,8 +121,12 @@ export default function AdminSuppliers() {
         <Card className="overflow-hidden">
           <div className="desk-directory">
             <h2>공급처 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
-            <input type="search" placeholder="공급처·담당자·연락처 검색" aria-label="공급처 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
-            <ResetFilters active={!!term} reset={()=>setTerm("")} />
+            <input type="search" placeholder="공급처·담당자·연락처·코드 검색" aria-label="공급처 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
+            <ReviewSelect label="공급처 코드 등록" value={link} change={setLink}
+              options={[["","코드 전체"],["yes","코드 등록"],["no","코드 미등록"]]}/>
+            <ReviewSelect label="공급처 목록 정렬" value={order} change={setOrder}
+              options={[["","기본 순서"],["name","상호명순"],["new","최근 등록순"]]}/>
+            <ResetFilters active={active} reset={()=>{setTerm("");setLink("");setOrder("")}} />
           </div>
           {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
@@ -122,7 +134,7 @@ export default function AdminSuppliers() {
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !suppliers || suppliers.length === 0 ? (
+          ) : active && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !suppliers || suppliers.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Factory className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">
@@ -149,6 +161,7 @@ export default function AdminSuppliers() {
                     <div className="mt-0.5 truncate text-xs text-muted-foreground">
                       담당 {s.contact || "-"} · {s.phone || "-"}
                     </div>
+                    <div className="text-xs text-muted-foreground">이카운트 코드 {s.ecountCode?.trim() || "미등록"}</div>
                     {s.memo && <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{s.memo}</div>}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">

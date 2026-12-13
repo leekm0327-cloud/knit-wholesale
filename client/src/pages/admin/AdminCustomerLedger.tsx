@@ -1,3 +1,4 @@
+import "./account-review.css";
 import { useLedgerRows, BackToSearch } from "@/components/AdminRecords";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -51,7 +52,7 @@ export default function AdminCustomerLedger() {
   }
 
   const { entries, controls, active } = useLedgerRows(data?.rows ?? [], "order", ["주문", "입금"], r => {
-    const fields = r.kind === "order" ? ["주문", r.orderNo, r.status === "pending" ? "미처리" : r.status === "cancelled" ? "취소" : ""] : ["입금", METHOD_LABEL[r.method] ?? r.method, r.memo];
+    const fields = r.kind === "order" ? ["주문", r.orderNo, r.memo, r.status === "pending" ? "미처리" : r.status === "cancelled" ? "취소" : ""] : ["입금", METHOD_LABEL[r.method] ?? r.method, r.memo];
     return [fmtDate(r.date), ...fields];
   });
   const b = data?.balance;
@@ -59,7 +60,7 @@ export default function AdminCustomerLedger() {
 
   return (
     <AdminLayout>
-      <div className="flow-page erp-page ar-page">
+      <div className="flow-page erp-page ar-page account-ledger">
         <button className="ar-back" onClick={() => navigate("/admin/balances")}>
           <ArrowLeft size={15} />채권 관리
         </button>
@@ -86,7 +87,7 @@ export default function AdminCustomerLedger() {
             <dl className="ar-summary" aria-label="거래처 잔액">
               <div>
                 <dt>{b.balance > 0 ? "미수금" : b.balance < 0 ? "선입금" : "정산 완료"}</dt>
-                <dd data-due={b.balance > 0} data-credit={b.balance < 0}>{won(b.balance)}</dd>
+                <dd data-due={b.balance > 0} data-credit={b.balance < 0}>{won(Math.abs(b.balance))}</dd>
               </div>
               <div><dt>누적 청구</dt><dd>{won(b.totalOrdered)}</dd></div>
               <div><dt>누적 입금</dt><dd>{won(b.totalPaid)}</dd></div>
@@ -117,6 +118,7 @@ export default function AdminCustomerLedger() {
                               <button onClick={() => navigate(`/admin/orders/${r.id}`)}>주문 {r.orderNo}</button>
                               {r.status === "pending" && <span data-due="true">미처리</span>}
                               {r.status === "cancelled" && <span>취소 · 청구 제외</span>}
+                              {r.memo && <p>{r.memo}</p>}
                             </div>
                           ) : (
                             <div className="ar-description">

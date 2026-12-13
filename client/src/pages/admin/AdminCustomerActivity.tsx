@@ -1,3 +1,4 @@
+import "./account-review.css";
 import { ListRetry, matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
@@ -51,7 +52,7 @@ export default function AdminCustomerActivity() {
 
   const rows = useMemo(() => {
     const all = (data?.rows ?? []).filter(r => (!never || r.daysSince < 0) &&
-      matchesSearch(term, [r.businessName, r.managerName, r.phone, r.lastOrderDate]));
+      matchesSearch(term, [r.businessName, r.managerName, r.phone, r.lastOrderDate, ...(r.recentDates ?? []), r.orderCount+"회"]));
     if (!onlyOverdue) return all;
     return all.filter((r) => r.overdue).sort((a, b) => b.overdueRatio - a.overdueRatio);
   }, [data, onlyOverdue, never, term]);
@@ -60,6 +61,8 @@ export default function AdminCustomerActivity() {
   if (sort === "name") displayRows.sort((a,b) => a.businessName.localeCompare(b.businessName, "ko"));
   if (sort === "long") displayRows.sort((a,b) => b.daysSince - a.daysSince);
   if (sort === "recent") displayRows.sort((a,b) => (b.lastOrderDate || "").localeCompare(a.lastOrderDate || ""));
+  if (sort === "orders") displayRows.sort((a,b) => b.orderCount - a.orderCount);
+  if (sort === "ratio") displayRows.sort((a,b) => b.overdueRatio - a.overdueRatio);
   const overdueCount = (data?.rows ?? []).filter((r) => r.overdue).length;
   const neverCount = (data?.rows ?? []).filter((r) => r.daysSince < 0).length;
 
@@ -189,12 +192,13 @@ export default function AdminCustomerActivity() {
         {/* 목록 */}
         <Card className="overflow-hidden">
           <div className="sales-tools">
-            <input type="search" aria-label="상호·담당자·연락처" placeholder="상호·담당자·연락처·마지막 주문일" value={term} onChange={e => setTerm(e.target.value)} />
+            <input type="search" aria-label="상호·담당자·연락처·최근 주문일·주문 횟수" placeholder="상호·담당자·연락처·최근 주문일" value={term} onChange={e => setTerm(e.target.value)} />
             <h2 className="text-sm font-semibold text-foreground">
               {never ? "주문 이력 없음" : onlyOverdue ? "주기를 넘긴 거래처" : "미주문 거래처"}
             </h2>
             <select value={sort} aria-label="미주문 거래처 정렬" onChange={e => setSort(e.target.value)}>
               <option value="default">기본순</option><option value="long">미주문 기간 긴순</option>
+              <option value="orders">주문 많은순</option><option value="ratio">주기 초과율 높은순</option>
               <option value="recent">최근 주문순</option><option value="name">상호명순</option>
             </select>
             <ResetFilters active={!!term || never || onlyOverdue || sort !== "default"} reset={() => { setTerm(""); setNever(false); setOnlyOverdue(false); setSort("default"); }} />
@@ -238,6 +242,10 @@ export default function AdminCustomerActivity() {
                       {r.managerName}
                       {r.phone ? ` · ${r.phone}` : ""}
                     </div>
+                    {!!r.recentDates?.length && <details className="recent-orders">
+                      <summary>최근 주문일 · 총 {r.orderCount}회</summary>
+                      <p>{r.recentDates.join(" · ")}</p>
+                    </details>}
                   </div>
 
                   <div className="w-32">

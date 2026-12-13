@@ -1,3 +1,4 @@
+import { fmtDate, won } from "@/lib/format";
 import { useState } from "react";
 import { jumpToSection } from "./AdminDeskTools";
 import { matchesSearch } from "./AdminListTools";
@@ -32,16 +33,36 @@ export function BackToSearch({ target, visible, title = "검색으로 돌아가�
   </div> : null;
 }
 
-export function useLedgerRows<T extends { kind: string; debit: number; credit: number; balance: number }>(
+export function useLedgerRows<T extends { kind: string; date: number; debit: number; credit: number; balance: number }>(
   data: readonly T[], primary: string, names: [string, string], fields: (row: T) => unknown[],
 ) {
   const [term, setTerm] = useState("");
   const [kind, setKind] = useState("all");
-  const matched = data.filter(r => matchesSearch(term, [
-    ...fields(r), r.debit ? `${r.debit}원` : "", r.credit ? `${r.credit}원` : "", `${r.balance}원`,
-  ]));
+  const [month,setMonth] = useState("");
+  const [order,setOrder] = useState("");
+  const [scope,setScope] = useState("");
+  const keyOf = (row:T) => fmtDate(row.date).slice(0,7);
+  const months = Array.from(new Set(data.map(keyOf).concat(month).filter(Boolean))).sort().reverse();
+  // In a money-only search, 5,000 must not also match 55,000.
+  const money = term.normalize("NFKC").trim().replace(/−/g, "-").replace(/\s+/g, "").replace(/^₩|원$/g, "");
+  const value = /^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(money) ? Number(money.replaceAll(",", "")) : NaN;
+  const matched = data.filter(r => {
+    if (month && keyOf(r)!==month) return false;
+    if (!term.trim()) return true;
+    if (scope === "balance") return r.balance === value;
+    if (scope === "amount") {
+      const signed = r.debit - r.credit;
+      return value === (/^[+-]/.test(money) ? signed : Math.abs(signed));
+    }
+    const amounts = [r.debit ? won(r.debit) : "", r.credit ? won(r.credit) : ""];
+    return matchesSearch(term,[...fields(r),...amounts,won(r.balance)]);
+  });
   const entries = kind === "all" ? matched : matched.filter(r => r.kind === kind);
-  const active = !!term.trim() || kind !== "all";
+  if (order==="new") entries.sort((a,b)=>b.date-a.date);
+  if (order==="old") entries.sort((a,b)=>a.date-b.date);
+  if (order==="high") entries.sort((a,b)=>Math.abs(b.debit-b.credit)-Math.abs(a.debit-a.credit));
+  const active = !!term || kind !== "all" || !!order || !!month || !!scope;
+  function reset() { setTerm(""); setKind("all"); setMonth(""); setOrder(""); setScope(""); }
   const tabs = [["all", "전체"], [primary, names[0]], ["payment", names[1]]];
   const controls = <div className="record-ledger no-print">
     <div className="record-choices" role="group" aria-label="거래 구분">
@@ -49,12 +70,31 @@ export function useLedgerRows<T extends { kind: string; debit: number; credit: n
         {title} {key === "all" ? matched.length : matched.filter(r => r.kind === key).length}
       </button>)}
     </div>
-    <div className="record-index">
-      <input type="search" id="ledger-search" aria-label="거래 원장 검색" placeholder={`날짜·${names[0]}번호·금액·메모 검색`}
+    <div className="record-index ledger-filters">
+      <input type="search" id="ledger-search" aria-label="거래 원장 검색"
+        placeholder={scope==="balance" ? "거래 당시 잔액과 일치하는 금액" : scope==="amount" ? "거래금액 정확히 입력" : `날짜·${names[0]}번호·금액·메모 검색`}
         value={term} onChange={e => setTerm(e.target.value)} />
-      {(term || active) && <button type="button" onClick={() => { setTerm(""); setKind("all"); }}>조건 초기화</button>}
+      <select aria-label="원장 검색 범위" value={scope} onChange={e=>setScope(e.target.value)}>
+        <option value="">전체 항목</option><option value="amount">거래금액만</option><option value="balance">잔액만</option>
+      </select>
+      <select aria-label="원장 거래 월" value={month} onChange={e=>setMonth(e.target.value)}>
+        <option value="">전체 월</option>
+        {months.map(key=><option key={key} value={key}>{key}</option>)}
+      </select>
+      <select aria-label="원장 정렬" value={order} onChange={e=>setOrder(e.target.value)}>
+        <option value="">기본 순서</option><option value="new">최신순</option>
+        <option value="old">오래된순</option><option value="high">고액순</option>
+      </select>
+
     </div>
-    {active && <p role="status">{entries.length}건 표시 · 잔액은 각 거래 당시 기준입니다.</p>}
+    {active && <div role="status" className="ledger-totals">
+      <span>{entries.length}건 표시</span>
+      <span>{primary==="order" ? "청구" : "발주"} <b>{won(entries.reduce((sum,r)=>sum+r.debit,0))}</b></span>
+      <span>{names[1]} <b>{won(entries.reduce((sum,r)=>sum+r.credit,0))}</b></span>
+      <div><p>잔액은 거래 당시 기준입니다.</p>
+        <button type="button" onClick={reset}>조건 초기화</button>
+      </div>
+    </div>}
   </div>;
   return { entries, controls, active };
 }

@@ -1,3 +1,4 @@
+import "./account-review.css";
 import { LocateRow, SectionLinks } from "@/components/AdminDeskTools";
 import { matchesSearch, ListRetry, ResetFilters } from "@/components/AdminListTools";
 import "./customer-prices.css";
@@ -37,7 +38,8 @@ export default function AdminCustomers() {
     void refetch();
     if (balanceError) void retryBalances();
   }
-  const balanceMap = new Map((balanceData?.balances ?? []).map((b) => [b.customerId, b.balance]));
+  const balanceMap = useMemo(() => new Map((!balanceError && balanceData ? balanceData.balances : [])
+    .map((b) => [b.customerId, b.balance])), [balanceData, balanceError]);
   const [detailId, setDetailId] = useState<number | null>(null);
   // 메일 설정 진단 — 재설정 메일이 왜 안 나가는지 이 화면에서 바로 알 수 있게
   const { data: mail } = useQuery<{ configured: boolean; from: string; note: string }>({
@@ -48,6 +50,7 @@ export default function AdminCustomers() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
 
   // 검색 + 정렬 상태
+  const [scope,setScope] = useState("");
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -65,20 +68,28 @@ export default function AdminCustomers() {
 
   const filtered = useMemo(() => {
     const list = customers ?? [];
-    const searched = list.filter(c =>
-      matchesSearch(search, [c.businessName, c.managerName, c.phone, c.bizRegNo, c.email]));
+    const searched = list.filter(c => {
+      const balance = balanceError ? undefined : balanceMap.get(c.id);
+      if (scope && balanceData && !balanceError) {
+        if (balance === undefined || (scope==="due" ? balance<=0 : scope==="advance" ? balance>=0 : balance!==0)) return false;
+      }
+      return matchesSearch(search,[c.businessName,c.managerName,c.phone,c.bizRegNo,c.email,
+        balance===undefined ? "" : won(balance)]);
+    });
     return [...searched].sort((a, b) => {
       let cmp = 0;
       if (sortKey === "businessName") {
         cmp = a.businessName.localeCompare(b.businessName, "ko");
       } else if (sortKey === "balance") {
-        cmp = (balanceMap.get(a.id) ?? 0) - (balanceMap.get(b.id) ?? 0);
+        const left = balanceMap.get(a.id), right = balanceMap.get(b.id);
+        if (left === undefined || right === undefined) return Number(left === undefined) - Number(right === undefined);
+        cmp = left - right;
       } else {
         cmp = a.createdAt - b.createdAt;
       }
       return sortDir === "asc" ? cmp : -cmp;
     });
-  }, [customers, search, sortKey, sortDir, balanceMap]);
+  }, [customers, search, sortKey, sortDir, balanceMap, balanceData, balanceError, scope]);
 
   async function handleDelete(id: number) {
     try {
@@ -191,15 +202,20 @@ export default function AdminCustomers() {
           </details>
         )}
 
-        <div className="account-toolbar">
+        <div className="account-toolbar directory-filters">
           <Input
             type="search"
-            aria-label="거래처 상호, 담당자, 연락처, 사업자번호, 이메일 검색"
-            placeholder="상호·담당자·연락처"
+            aria-label="거래처 상호, 담당자, 연락처, 사업자번호, 이메일, 잔액 검색"
+            placeholder="상호·담당자·연락처·잔액"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             data-testid="input-customer-search"
           />
+          <select aria-label="거래처 잔액 상태" value={balanceData && !balanceError ? scope : ""} disabled={!balanceData || balanceError}
+            onChange={e=>setScope(e.target.value)}>
+            <option value="">전체 잔액</option><option value="due">미수금 있음</option>
+            <option value="advance">선입금 있음</option><option value="zero">잔액 0원</option>
+          </select>
           <select
             id="customer-mobile-sort"
             aria-label="거래처 정렬"
@@ -214,11 +230,12 @@ export default function AdminCustomers() {
             <option value="createdAt-asc">먼저 가입순</option>
             <option value="businessName-asc">상호명순</option>
             <option value="businessName-desc">상호명 역순</option>
-            <option value="balance-desc">미수금 높은순</option>
-            <option value="balance-asc">미수금 낮은순</option>
+            <option value="balance-desc">잔액 높은순</option>
+            <option value="balance-asc">잔액 낮은순</option>
           </select>
-          <ResetFilters active={!!search} reset={() => setSearch("")} />
-          {!isLoading && !isError && <p role="status">{search.trim() ? "검색 결과" : "전체 거래처"} <strong>{filtered.length}곳</strong></p>}
+          <ResetFilters active={!!search || !!scope || sortKey!=="createdAt" || sortDir!=="desc"}
+            reset={()=>{setSearch("");setScope("");setSortKey("createdAt");setSortDir("desc");}}/>
+          {!isLoading && !isError && <p role="status">{search.trim() || (scope && balanceData && !balanceError) ? "검색 결과" : "전체 거래처"} <strong>{filtered.length}곳</strong></p>}
         </div>
 
         {balanceError && !isError && <ListRetry subject="거래처 잔액" retry={retryBalances} />}
@@ -232,7 +249,7 @@ export default function AdminCustomers() {
           <Card className="flex flex-col items-center gap-3 py-16 text-center">
             <Building2 className="h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm text-muted-foreground">
-              {search ? "검색 결과가 없습니다." : "등록된 거래처가 없습니다."}
+              {search || scope ? "검색 결과가 없습니다." : "등록된 거래처가 없습니다."}
             </p>
           </Card>
         ) : (
@@ -248,7 +265,7 @@ export default function AdminCustomers() {
                     <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">담당자 / 연락처</th>
                     <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">기본배송지</th>
                     <th aria-sort={sortKey === "balance" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
-                      <SortBtn k="balance">미수금</SortBtn>
+                      <SortBtn k="balance">거래 잔액</SortBtn>
                     </th>
                     <th aria-sort={sortKey === "createdAt" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
                       <SortBtn k="createdAt">가입일</SortBtn>
@@ -288,7 +305,7 @@ export default function AdminCustomers() {
                           <p className="max-w-[200px] truncate text-xs text-muted-foreground">{c.defaultAddress || "—"}</p>
                         </td>
                         <td className={`px-4 py-3 text-right font-ui text-sm font-semibold tabular ${balance > 0 ? "text-destructive" : "text-foreground"}`}>
-                          {balanceMap.has(c.id) ? won(balance) : "—"}
+                          {balanceMap.has(c.id) ? (balance < 0 ? "선입금 " : "") + won(Math.abs(balance)) : "—"}
                         </td>
                         <td className="px-4 py-3 text-xs text-muted-foreground">{fmtDate(c.createdAt)}</td>
                         <td className="px-4 py-3">
@@ -356,7 +373,7 @@ export default function AdminCustomers() {
                     </div>
                     <div className="account-amount">
                       <span>가입일 {fmtDate(c.createdAt)}</span>
-                      <span>미수금 <strong data-attention={balance > 0}>{balanceMap.has(c.id) ? won(balance) : "—"}</strong></span>
+                      <span>{balance < 0 ? "선입금" : balance > 0 ? "미수금" : "잔액"} <strong data-attention={balance > 0}>{balanceMap.has(c.id) ? won(Math.abs(balance)) : "—"}</strong></span>
                     </div>
                     <div>
                       <div className="account-actions">

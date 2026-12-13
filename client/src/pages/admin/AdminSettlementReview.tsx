@@ -1,3 +1,5 @@
+import { ReviewSelect } from "./FinanceReview";
+import "./account-review.css";
 import { BackToSearch } from "@/components/AdminRecords";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-finance.css";
@@ -24,7 +26,7 @@ export default function AdminSettlementReview(){
  useEffect(()=>{if(!supplier&&suppliers.data?.length){const s=suppliers.data.find(s=>/클라리멘토/.test(s.name));if(s)setSupplier(String(s.id));}},[suppliers.data,supplier]);
  const result=useQuery<any>({queryKey:['/api/admin/settlements',run],enabled:!!run,queryFn:async()=>{const r=await apiRequest('GET',`/api/admin/settlements/${run}`);return r.json();}});
  const view=result.data;
- useEffect(()=>{if(view){setSearch("");setMonth(view.month);setSupplier(String(view.supplierId));}},[view?.id]);
+ useEffect(()=>{if(view){setSearch("");setOrder("");setProduct("");setShowAll(false);setMonth(view.month);setSupplier(String(view.supplierId));}},[view?.id]);
  async function upload(){setBusy(true);setError('');try{
   const f=new FormData();f.append('month',month);f.append('supplierId',supplier);f.append('confirmUnit',String(confirm));if(excel)f.append('excel',excel);if(chat)f.append('chat',chat);
   const r=await fetch('/api/admin/settlements',{method:'POST',body:f,credentials:'include'});const data=await r.json();if(!r.ok)throw new Error(data.message);
@@ -38,11 +40,16 @@ export default function AdminSettlementReview(){
   setEditor(undefined);await result.refetch();
  }catch(e){setError(errMsg(e));}finally{setBusy(false);}}
  const differences = view?.rows.filter((row:any) => row.status === '수량 차이') ?? [];
+ const [order,setOrder]=useState("");
+ const [product,setProduct]=useState("");
  const [search,setSearch]=useState("");
  const [expanded,setExpanded]=useState<Set<string>>(() => new Set());
  useEffect(() => setExpanded(new Set()), [view?.id]);
+ const products=Array.from(new Set<string>((view?.rows ?? []).map((r:any)=>r.product).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"ko"));
  const rows = (showAll ? view?.rows ?? [] : differences).filter((r:any)=>
-   matchesSearch(search,[r.customer,r.product,r.status]));
+   (!product || r.product===product) && matchesSearch(search,[r.customer,r.product,r.status,r.unit,
+     ...sources.flatMap(([source])=>(r[source] ?? []).flatMap((l:any)=>[l.reference,l.date,l.note]))]));
+ if(order==="customer" || order==="product") rows.sort((a:any,b:any)=>String(a[order] ?? "").localeCompare(String(b[order] ?? ""),"ko"));
  const allOpen = rows.length > 0 && rows.every((r:any) => expanded.has(r.key));
  function expand(keys:string[], open:boolean) {
    setExpanded(current => {
@@ -92,18 +99,20 @@ export default function AdminSettlementReview(){
 
    <div className="settlement-controls fin-bar">
     <h2>거래처·원두별 수량 차이 <span data-attention={differences.length>0}>{num(differences.length)}건</span></h2>
-    <input type="search" id="settlement-search" data-record-anchor="" aria-label="거래처·원두 검색" placeholder="거래처·원두·상태 검색" value={search} onChange={e=>setSearch(e.target.value)}/>
+    <input type="search" id="settlement-search" data-record-anchor="" aria-label="거래처·원두 검색" placeholder="거래처·원두·근거 번호·날짜" value={search} onChange={e=>setSearch(e.target.value)}/>
+    <ReviewSelect label="대조 원두" value={product} change={setProduct} options={[["","전체 원두"],...products.map(p=>[p,p] as const)]}/>
+    <ReviewSelect label="대조 정렬" value={order} change={setOrder} options={[["","기본 순서"],["customer","거래처명순"],["product","원두명순"]]}/>
     <label><input type="checkbox" checked={showAll} onChange={e=>setShowAll(e.target.checked)}/> 전체 항목 보기</label>
     <span role="status">{showAll ? "전체 항목" : "수량 차이"} 중 {num(rows.length)}건 표시</span>
     {rows.length > 1 && <button type="button" className="work-reset" aria-expanded={allOpen}
       onClick={()=>expand(rows.map((r:any)=>r.key),!allOpen)}>
       표시된 {rows.length}건 근거 {allOpen ? "접기" : "펼치기"}
     </button>}
-    <ResetFilters active={!!search || showAll} reset={()=>{setSearch("");setShowAll(false)}}/>
+    <ResetFilters active={!!search || showAll || !!order || !!product} reset={()=>{setSearch("");setProduct("");setOrder("");setShowAll(false);setExpanded(new Set())}}/>
    </div>
    <table className="settlement-items" aria-label="거래처와 원두별 수량 비교" role="table">
     <thead role="rowgroup"><tr role="row">{['거래처 / 원두','카톡','엑셀','사이트','확인'].map(h=><th scope="col" role="columnheader" key={h}>{h}</th>)}</tr></thead>
-    <tbody role="rowgroup">{rows.map((r:any)=><Row key={r.key} row={r} edit={edit} open={expanded.has(r.key)} toggle={()=>expand([r.key],!expanded.has(r.key))}/>)}{!rows.length&&<tr role="row"><td role="cell" colSpan={5} className="p-5">{search.trim() ? "검색 조건에 맞는 항목이 없습니다." : "표시할 수량 차이가 없습니다. 추가·수정 요청과 기간 밖 내역도 확인해 주세요."}</td></tr>}</tbody>
+    <tbody role="rowgroup">{rows.map((r:any)=><Row key={r.key} row={r} edit={edit} open={expanded.has(r.key)} toggle={()=>expand([r.key],!expanded.has(r.key))}/>)}{!rows.length&&<tr role="row"><td role="cell" colSpan={5} className="p-5">{search.trim() || product ? "검색 조건에 맞는 항목이 없습니다." : "표시할 수량 차이가 없습니다. 추가·수정 요청과 기간 밖 내역도 확인해 주세요."}</td></tr>}</tbody>
    </table>
    <BackToSearch target="settlement-search" visible={rows.length > 4 || allOpen} />
    <section className="settlement-issues"><h2>추가·수정 요청과 연결 발주 확인 <span data-attention={view.unresolvedIssues>0}>{view.unresolvedIssues}건</span></h2><p className="mt-1 text-xs text-muted-foreground">기본 발주 형식으로 읽히지 않은 대화입니다. 추가 수량이면 거래처·품목을 지정해 대조에 포함할 수 있습니다.</p><details className="mt-3"><summary className="cursor-pointer text-sm">원문 펼치기 ({view.issues.length}건)</summary><div className="max-h-96 space-y-3 overflow-y-auto pt-3">{view.issues.map((i:any)=><div key={i.id} className="border-b pb-3 text-sm"><div className="flex items-center justify-between gap-3"><b>{i.reference}</b><Button size="sm" variant="outline" onClick={()=>edit(i,true)}>{i.reviewed?'확인 내용 수정':'확인하기'}</Button></div><p className="whitespace-pre-wrap break-words py-2">{i.text}</p>{i.note&&<p className="text-muted-foreground">확인: {i.note}</p>}</div>)}</div></details></section>

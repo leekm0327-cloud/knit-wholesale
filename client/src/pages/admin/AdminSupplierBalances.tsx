@@ -1,3 +1,4 @@
+import { BalanceSplit, paidDate, recentFirst } from "./AccountReview";
 import "@/components/admin-records.css";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useState } from "react";
@@ -31,7 +32,7 @@ export default function AdminSupplierBalances() {
     refetchInterval: 30000,
   });
 
-  const rows = (data?.balances ?? []).filter(b => matchesSearch(search, [b.name,b.contact,b.phone,won(b.balance)]));
+  const rows = (data?.balances ?? []).filter(b => matchesSearch(search, [b.name,b.contact,b.phone,won(b.balance),b.lastPaidAt,b.lastPurchaseAt ? fmtDate(b.lastPurchaseAt) : "",b.balance>0 ? "미지급" : b.balance<0 ? "선지급" : "정산"]));
   const groups = [
     { label: "전체", rows },
     { label: "미지급", rows: rows.filter(b => b.balance > 0) },
@@ -42,6 +43,8 @@ export default function AdminSupplierBalances() {
   if (sort === "high") shown.sort((a,b) => b.balance - a.balance);
   if (sort === "low") shown.sort((a,b) => a.balance - b.balance);
   if (sort === "name") shown.sort((a,b) => a.name.localeCompare(b.name, "ko"));
+  if (sort === "last") shown.sort((a,b) => recentFirst(a.lastPurchaseAt,b.lastPurchaseAt));
+  if (sort === "paid") shown.sort((a,b) => (b.lastPaidAt || "").localeCompare(a.lastPaidAt || ""));
   return (
     <AdminLayout>
       <div className="flow-page erp-page desk-page desk-supplierbalances">
@@ -59,13 +62,15 @@ export default function AdminSupplierBalances() {
         {/* 공급처별 채무 */}
         <Card className="overflow-hidden">
           <div className="desk-directory"><h2>공급처별 채무</h2>
-            <input type="search" aria-label="공급처별 채무 검색" placeholder="공급처·담당자·연락처·잔액"
+            <input type="search" aria-label="공급처별 채무 검색" placeholder="공급처·담당자·연락처·잔액·날짜"
               value={search} onChange={e => setSearch(e.target.value)} />
             <select className="record-sort" aria-label="공급처 정렬" value={sort} onChange={e => setSort(e.target.value)}>
               <option value="default">기본순</option>
               <option value="high">잔액 높은순</option>
               <option value="low">잔액 낮은순</option>
               <option value="name">공급처명순</option>
+              <option value="last">최근 발주순</option>
+              <option value="paid">최근 지급순</option>
             </select>
             <ResetFilters active={!!search || status !== "전체" || sort !== "default"} reset={()=>{setSearch(""); setStatus("전체"); setSort("default");}} />
           </div>
@@ -74,6 +79,7 @@ export default function AdminSupplierBalances() {
               {g.label} {g.rows.length}
             </button>
           ))}</div>}
+          {!isLoading && !!shown.length && <BalanceSplit rows={shown} supplier/>}
           {isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -105,20 +111,23 @@ export default function AdminSupplierBalances() {
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold text-foreground">{b.name}</div>
                       <div className="truncate text-xs text-muted-foreground">담당 {b.contact || "-"} · {b.phone || "-"}</div>
-                      <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                        발주 {won(b.totalPurchased)} · 지급 {won(b.totalPaid)}
-                        {b.lastPurchaseAt ? ` · 최근 발주 ${fmtDate(b.lastPurchaseAt)}` : ""}
+                      <div className="supplier-dates">
+                        <span>발주 {won(b.totalPurchased)}</span><span>지급 {won(b.totalPaid)}</span>
+                      </div>
+                      <div className="supplier-dates">
+                        <span>최근 발주 {b.lastPurchaseAt ? fmtDate(b.lastPurchaseAt) : "없음"}</span>
+                        <span>최근 지급 {paidDate(b.lastPaidAt)}</span>
                       </div>
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
-                    <div className="text-[11px] text-muted-foreground">채무</div>
+                    <div className="text-[11px] text-muted-foreground">{b.balance < 0 ? "선지급액" : "채무"}</div>
                     <div
                       className={`font-display tabular text-base font-semibold ${
                         b.balance > 0 ? "text-destructive" : b.balance < 0 ? "text-muted-foreground" : "text-foreground"
                       }`}
                     >
-                      {won(b.balance)}
+                      {won(Math.abs(b.balance))}
                     </div>
                   </div>
                 </button>

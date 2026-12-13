@@ -1,3 +1,4 @@
+import { BalanceSplit, paidDate, recentFirst } from "./AccountReview";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -7,7 +8,7 @@ import { AdminLayout } from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { won } from "@/lib/format";
+import { fmtDate, won } from "@/lib/format";
 import type { CustomerBalance } from "@shared/schema";
 import { PaymentDialog } from "@/components/PaymentDialog";
 import "./admin-receivables.css";
@@ -35,13 +36,15 @@ export default function AdminBalances() {
   });
 
   const matches = (data?.balances ?? []).filter(b =>
-    matchesSearch(search, [b.businessName, b.managerName, b.phone, won(b.balance), statusOf(b.balance)]));
+    matchesSearch(search, [b.businessName, b.managerName, b.phone, won(b.balance), b.balance>0 ? "미수금" : statusOf(b.balance), b.lastPaidAt, b.lastOrderAt ? fmtDate(b.lastOrderAt) : ""]));
   const reset = () => { setFilter("전체"); setSearch(""); setSort("default"); };
   const rows = matches.filter(b => filter === "전체" || statusOf(b.balance) === filter);
   if (sort === "amount") rows.sort((a, b) => b.balance - a.balance);
   if (sort === "low") rows.sort((a, b) => a.balance - b.balance);
   if (sort === "name") rows.sort((a, b) => a.businessName.localeCompare(b.businessName, "ko"));
 
+  if (sort === "last") rows.sort((a,b) => recentFirst(a.lastOrderAt,b.lastOrderAt));
+  if (sort === "paid") rows.sort((a,b) => (b.lastPaidAt || "").localeCompare(a.lastPaidAt || ""));
   return (
     <AdminLayout>
       <div className="erp-page ar-page work-list">
@@ -64,13 +67,15 @@ export default function AdminBalances() {
             <div className="ar-heading">
               <h2>거래처별 잔액</h2>
               <div className="ar-search">
-                <Input type="search" aria-label="상호·담당자·연락처·잔액" placeholder="상호·담당자·연락처·잔액"
+                <Input type="search" aria-label="상호·담당자·연락처·잔액·날짜" placeholder="상호·담당자·연락처·잔액·날짜"
                   value={search} onChange={e => setSearch(e.target.value)} />
                 <select aria-label="거래처 정렬" value={sort} onChange={e => setSort(e.target.value)}>
                   <option value="default">기본순</option>
                   <option value="amount">잔액 높은순</option>
                   <option value="low">잔액 낮은순</option>
                   <option value="name">상호명순</option>
+                  <option value="last">최근 주문순</option>
+                  <option value="paid">최근 입금순</option>
                 </select>
               </div>
             </div>
@@ -82,9 +87,10 @@ export default function AdminBalances() {
               ))}
             </div>
             {(!!search || filter !== "전체" || sort !== "default") &&
-              <div className="work-result"><span role="status">전체 {data.balances.length}곳 중 {rows.length}곳 표시</span>
+              <div className="work-result"><span role="status">전체 거래처 {data.balances.length}곳 중 {rows.length}곳</span>
                 <ResetFilters active reset={reset} />
               </div>}
+            {!!rows.length && <BalanceSplit rows={rows}/>}
             {rows.length === 0 ? (
               <p className="ar-message" role="status">
                 {!data.balances.length ? "등록된 거래처가 없습니다." : "조건에 맞는 거래처가 없습니다."}
@@ -100,10 +106,11 @@ export default function AdminBalances() {
                     </div>
                     <div className="ar-turnover">
                       <p><span>청구 {won(b.totalOrdered)}</span><span>입금 {won(b.totalPaid)}</span></p>
-                      {b.lastPaidAt && <p>최근 입금 {b.lastPaidAt}</p>}
+                      <p><span>최근 주문 {b.lastOrderAt ? fmtDate(b.lastOrderAt) : "없음"}</span>
+                        <span>최근 입금 {paidDate(b.lastPaidAt)}</span></p>
                     </div>
                     <div className="ar-balance" data-due={b.balance > 0} data-credit={b.balance < 0}>
-                      <span>{statusOf(b.balance)}</span><strong>{won(b.balance)}</strong>
+                      <span>{statusOf(b.balance)}</span><strong>{won(Math.abs(b.balance))}</strong>
                     </div>
                     <Button size="sm" onClick={() => setPaymentTarget(b)} data-testid={`button-add-payment-${b.customerId}`}
                       aria-label={`${b.businessName} 입금 등록`}>입금 등록</Button>
