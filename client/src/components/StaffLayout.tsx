@@ -99,10 +99,9 @@ export function StaffLayout({
 
   useEffect(() => {
     if (!isLoading && !isError && !staff) {
-      if (location.startsWith('/staff') && location !== '/staff/login') sessionStorage.setItem('knit.staffReturnTo', location);
-      navigate("/staff/login");
+      navigate("/staff/login", { replace: true });
     }
-  }, [isLoading, isError, staff, navigate, location]);
+  }, [isLoading, isError, staff, navigate]);
 
   if (isError) {
     return <div className="staff-ui staff-editorial min-h-screen p-4"><div className="mx-auto max-w-xl"><StaffQueryError retry={refetch} /></div></div>;
@@ -194,7 +193,7 @@ export function StaffLayout({
                 queryClient.setQueryData(["/api/staff/me"], null);
                 queryClient.clear();
                 setMoreOpen(false);
-                navigate("/staff/login");
+                navigate("/staff/login", { replace: true });
               }}
             ><LogOut size={16} aria-hidden="true" />로그아웃</button>
           </nav>

@@ -89,7 +89,7 @@ export default function StaffProfile() {
     }
     queryClient.setQueryData(["/api/staff/me"], null);
     queryClient.clear();
-    navigate("/staff/login");
+    navigate("/staff/login", { replace: true });
   }
 
   return (
