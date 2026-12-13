@@ -1,6 +1,7 @@
 import { entryScope, focusQuantity } from "@/components/StaffReview";
 import { Choices, FindRow, matchesSearch, SectionLinks } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
+import { discardRecorded, missingDiscard } from "@/lib/dailyRecords";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StaffLayout, useStaff } from "@/components/StaffLayout";
@@ -22,6 +23,11 @@ type Row = {
 };
 type DayRes = { date: string; rows: Row[] };
 type Kind = "produce" | "discard";
+
+// 폐기 초안은 편집 당시의 생산·폐기 수량과 일치하는 품목에만 복원한다.
+function discardKey(r:Row) {
+  return [r.itemId,r.qty,r.discardQty,Number(discardRecorded(r))].join(":");
+}
 
 function today(): string {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
@@ -69,8 +75,8 @@ export default function StaffDessert() {
   const [itemName, setItemName] = useState("");
   const [itemUnit, setItemUnit] = useState("개");
   const [itemBusy, setItemBusy] = useState(false);
-  const cachedDrafts = useRef<Record<string, Record<number, string>>>({});
-  const draftKey = `knit.dessertDraft:${me?.id}:${date}:${kind}`;
+  const cachedDrafts = useRef<Record<string, Record<string, string>>>({});
+  const draftKey = `knit.dessertDraft:${me?.id}:${date}:${kind === "discard" ? "discard-v2" : kind}`;
 
   const key = `/api/staff/dessert-logs/day?date=${date}`;
   const { data, isLoading, isError, error, isFetching, refetch } = useQuery<DayRes>({ queryKey: [key], staleTime: 0, refetchOnWindowFocus: true });
@@ -86,13 +92,18 @@ export default function StaffDessert() {
       } catch { /* 메모리의 초안은 저장소 사용 불가 시에도 유지한다. */ }
     }
     const next: Record<number, string> = {};
+    let restored = false;
     for (const r of data.rows) {
       const v = kind === "produce" ? r.qty : r.discardQty;
-      next[r.itemId] = v ? String(v) : "";
+      next[r.itemId] = v || (kind === "discard" && discardRecorded(r)) ? String(v) : "";
+      const stored = saved?.[kind === "produce" ? r.itemId : discardKey(r)];
+      if (stored !== undefined) {
+        next[r.itemId] = stored;
+        restored = true;
+      }
     }
-    // 품목 추가로 목록을 갱신해도 작성 중인 수량은 유지한다.
-    setDraft(saved ? { ...next, ...saved } : next);
-    setDirty(Boolean(saved));
+    setDraft(next);
+    setDirty(restored);
   }, [data, kind, date, draftKey, me]);
 
   useEffect(() => {
@@ -102,28 +113,60 @@ export default function StaffDessert() {
     return () => window.removeEventListener("beforeunload", protect);
   }, [dirty]);
 
-  function updateQuantity(itemId: number, value: string) {
-    const next = { ...draft, [itemId]: value.replace(/[^0-9]/g, "") };
-    cachedDrafts.current[draftKey] = next;
-    try { sessionStorage.setItem(draftKey, JSON.stringify(next)); } catch { /* 메모리 초안 유지 */ }
+  function writeDraft(next: Record<number,string>) {
+    const edits:Record<string,string> = kind === "produce" ? next : {};
+    if (kind === "discard") {
+      for (const r of rows) {
+        const initial = discardRecorded(r) ? String(r.discardQty) : "";
+        const value = next[r.itemId] ?? "";
+        if (value !== initial) edits[discardKey(r)] = value;
+      }
+    }
+    cachedDrafts.current[draftKey] = edits;
+    try { sessionStorage.setItem(draftKey, JSON.stringify(edits)); } catch { /* 메모리 초안 유지 */ }
     setDraft(next);
-    setDirty(true);
+    setDirty(Object.keys(edits).length > 0);
+  }
+
+  function updateQuantity(itemId: number, value: string) {
+    writeDraft({ ...draft, [itemId]: value.replace(/[^0-9]/g, "") });
+  }
+
+  function confirmZero() {
+    if (term.trim() || !pending.length || busy || isFetching) return;
+    const next = { ...draft };
+    for (const r of pending) next[r.itemId] = "0";
+    writeDraft(next);
   }
 
   async function save() {
-    if (!data || busy || itemBusy || isError) return;
+    if (!data || data.date !== date || busy || itemBusy || isError || isFetching) return;
+    if (kind === "discard" && (incomplete.length || !discardChanges.length)) return;
     setBusy(true);
     try {
+      if (kind === "discard") {
+        // 저장 직전에 다른 기기에서 수정한 기록이 있는지 확인한다.
+        const latest: DayRes = await (await apiRequest("GET", key)).json();
+        if (latest.date !== date || latest.rows.length !== rows.length || latest.rows.some(r => {
+          const old = rows.find(o => r.itemId === o.itemId);
+          return !old || discardKey(old) !== discardKey(r);
+        })) {
+          toast({ variant:"destructive", title:"기록이 바뀌었습니다. 최신 수량을 확인하고 다시 저장해 주세요." });
+          if (latest.date === date) queryClient.setQueryData([key], latest);
+          else await refetch();
+          return;
+        }
+      }
       await apiRequest("POST", "/api/staff/dessert-logs/save", {
         prodDate: date,
         kind,
-        rows: data.rows.map((r) => ({ itemId: r.itemId, value: Number(draft[r.itemId]) || 0 })),
+        rows: kind === "discard" ? discardChanges : data.rows.map((r) => ({ itemId: r.itemId, value: Number(draft[r.itemId]) || 0 })),
       });
       delete cachedDrafts.current[draftKey];
       try { sessionStorage.removeItem(draftKey); } catch { /* 저장 성공은 유지 */ }
       setDirty(false);
       toast({ title: kind === "produce" ? "생산량이 저장되었습니다." : "폐기량이 저장되었습니다." });
-      queryClient.invalidateQueries({ queryKey: [key] });
+      await queryClient.invalidateQueries({ queryKey: [key] });
     } catch (err) {
       toast({ variant: "destructive", title: "수량 저장을 확인하지 못했습니다.", description: staffFeedback(err) });
     } finally {
@@ -156,12 +199,17 @@ export default function StaffDessert() {
   const visible = rows.filter(r => matchesSearch(term, [r.name]));
   useEffect(() => setTerm(""), [date, kind]);
   const isProduce = kind === "produce";
+  const blank = (r:Row) => !draft[r.itemId]?.trim();
+  const pending = rows.filter(r => missingDiscard(r) && blank(r));
+  const incomplete = rows.filter(r => (r.qty > 0 || r.discardQty > 0) && blank(r));
+  const discardChanges = rows.filter(r => !blank(r) && (Number(draft[r.itemId]) !== r.discardQty || missingDiscard(r)))
+    .map(r => ({itemId:r.itemId, value:Number(draft[r.itemId])}));
   const totals = new Map<string, number>();
   const changes = rows.flatMap(r => {
     const before = isProduce ? r.qty : r.discardQty;
     const next = Number(draft[r.itemId]) || 0;
     totals.set(r.unit, (totals.get(r.unit) ?? 0) + next);
-    return dirty && before !== next ? [{ ...r, before, next }] : [];
+    return dirty && (isProduce ? before !== next : !blank(r) && (before !== next || missingDiscard(r))) ? [{ ...r, before, next }] : [];
   });
   const total = Array.from(totals, ([unit, n]) => n.toLocaleString("ko-KR") + unit).join(" · ");
   const isToday = date === today();
@@ -279,6 +327,13 @@ export default function StaffDessert() {
       ) : (
         <>
           <div className="s-sect shift-target" tabIndex={-1} id="dessert-qty">{isProduce ? "생산 누적 수량" : "폐기 누적 수량"}</div>
+          {!isProduce && <div className="px-1 pb-3 text-sm leading-relaxed" data-testid="discard-check">
+            <p role="status">{incomplete.length ? "폐기 미확인 " + incomplete.length + "종 · 수량이 없으면 0을 입력하세요." :
+              discardChanges.length ? "저장할 폐기 기록 " + discardChanges.length + "종" :
+              rows.some(r=>r.qty>0) ? "생산한 품목의 폐기량을 모두 확인했습니다." : "이날 생산 기록이 없습니다."}</p>
+            {pending.length > 0 && !term.trim() && <button type="button" className="s-pill line mt-2 min-h-11" disabled={busy || isFetching}
+              onClick={confirmZero} data-testid="confirm-zero">미입력 {pending.length}종에 폐기 0 입력</button>}
+          </div>}
           {dirty && <p className="mb-2 text-[12px]" role="status" style={{ color: "var(--s-accent)" }}>작성 중인 내용이 있습니다. 저장 버튼을 눌러야 근무자들과 공유됩니다.</p>}
           <FindRow label="디저트 이름 검색" value={term} change={setTerm} count={visible.length}/>
           {!visible.length && <p role="status" className="s-empty">해당 디저트가 없습니다.</p>}
@@ -307,7 +362,7 @@ export default function StaffDessert() {
                     disabled={busy}
                     onChange={(e) => updateQuantity(r.itemId, e.target.value)}
                     inputMode="numeric"
-                    placeholder="0"
+                    placeholder={isProduce ? "0" : "—"}
                     aria-label={`${r.name} ${isProduce ? "생산량" : "폐기량"}`}
                     data-testid={`input-${kind}-${r.itemId}`}
                   />
@@ -317,7 +372,7 @@ export default function StaffDessert() {
           </div>
 
           {visible.length !== rows.length && <p className="shift-hint" role="status">
-            합계와 저장은 전체 {rows.length}개 품목에 적용됩니다.{" "}
+            {isProduce ? "합계와 저장은 전체 " + rows.length + "개 품목에 적용됩니다." : "검색에서 숨겨진 변경 사항도 함께 저장합니다."}{" "}
             <button type="button" onClick={() => setTerm("")}>전체 확인</button>
           </p>}
           {changes.length > 0 && <details className="sr-changes" data-testid="dessert-review">
@@ -326,7 +381,7 @@ export default function StaffDessert() {
               setTerm("");
               focusQuantity("dessert-input-" + r.itemId);
             }}>
-              <span>{r.name}</span><strong>{r.before}{r.unit} → {r.next}{r.unit} ›</strong>
+              <span>{r.name}</span><strong>{!isProduce && missingDiscard(r) ? "미확인" : r.before + r.unit} → {r.next}{r.unit} ›</strong>
             </button>)}
           </details>}
           <div className="s-card work-total mt-2.5 flex items-center justify-between" aria-live="polite">
@@ -336,7 +391,7 @@ export default function StaffDessert() {
             <span className="text-[19px] font-semibold tracking-tight">{total}</span>
           </div>
 
-          <button className="s-pill wide mt-2.5" onClick={save} disabled={busy || itemBusy} data-testid="button-save-dessert">
+          <button className="s-pill wide mt-2.5" onClick={save} disabled={busy || itemBusy || isFetching || (!isProduce && (incomplete.length > 0 || !discardChanges.length))} data-testid="button-save-dessert">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {isProduce ? "생산량 저장" : "폐기량 저장"}
           </button>

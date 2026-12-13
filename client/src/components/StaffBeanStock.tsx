@@ -3,7 +3,8 @@ import { beanForecast, type Count } from "@/lib/beanForecast";
 import { difference } from "@/components/StaffReview";
 import { Choices, FindRow, matchesSearch } from "@/components/StaffTools";
 import { staffFeedback } from "@/lib/staff-feedback";
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { needsCount } from "@/lib/dailyRecords";
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
@@ -35,7 +36,12 @@ function Forecast({ history, grams }: {history:Count[]; grams:number|null}) {
 }
 
 export default function StaffBeanStock() {
-    const q = useQuery<BeanStock[]>({ queryKey: [key], staleTime: 30000, refetchOnWindowFocus: true });
+    const q = useQuery<BeanStock[]>({ queryKey: [key], staleTime: 30000, refetchOnWindowFocus: true, refetchInterval: 90000 });
+    const [date,setDate] = useState(() => kstDay());
+    useEffect(() => {
+      const timer = window.setInterval(() => setDate(kstDay()),30000);
+      return () => window.clearInterval(timer);
+    },[]);
     const [term, setTerm] = useState("");
     const [scope, setScope] = useState<string>(() => {
         const task = window.history.state?.staffTask;
@@ -52,18 +58,23 @@ export default function StaffBeanStock() {
     const matchesAdd = (r: BeanStock) => matchesSearch(search, [r.name]);
     const matched = tracked.filter(r => matchesSearch(term, [r.name]));
     const low = matched.filter(isLow);
-    const missing = matched.filter(r => r.grams === null);
+    const missing = matched.filter(r => needsCount(r,date));
+    const completed = tracked.filter(r => !needsCount(r,date)).length;
     const visible = scope === "low" ? low : scope === "missing" ? missing : matched;
     return <><div className="s-card"><div className="flex items-center justify-between"><h2 className="text-base font-semibold">매장 원두 재고</h2><button className="s-pill line" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? '목록 닫기' : '원두 추가'}</button></div><p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>개봉한 원두까지 합친 총량을 kg으로 입력해 주세요.<br />5.5kg = 1kg 5봉 + 개봉 잔량 약 500g</p></div>
  {adding && <div className="s-card"><label className="s-label" htmlFor="bean-search">등록된 원두 찾기</label><input id="bean-search" className="s-input" value={search} onChange={e => setSearch(e.target.value)} placeholder="원두 이름 검색"/>{untracked.map(r => <BeanRow key={r.productId} row={r} adding hidden={!matchesAdd(r)}/>)}{!untracked.some(matchesAdd) &&
    <p role="status" className="s-empty">{!rows.length ? '등록된 원두 상품이 없습니다.' : search ? '추가할 수 있는 원두가 없습니다. 다른 이름으로 검색해 주세요.' : '모든 원두가 재고 목록에 있습니다.'}</p>}</div>}
  {!rows.some(r => r.tracked) && !adding && <p className="s-empty">원두 추가에서 매장에서 사용하는 원두를 선택해 주세요.</p>}
  {tracked.length > 0 && <>
+   <div className="flex justify-between gap-3 px-1 py-3 text-sm" role="status" data-testid="daily-stock">
+     <strong>오늘 재고 입력</strong>
+     <span>{completed} / {tracked.length}종 · {completed === tracked.length ? "모두 입력" : (tracked.length-completed)+"종 남음"}</span>
+   </div>
    <Choices label="재고 상태" value={scope} change={setScope} choices={[
-     ["all", "전체", matched.length], ["low", "기준 미만", low.length], ["missing", "미입력", missing.length],
+     ["all", "전체", matched.length], ["low", "기준 미만", low.length], ["missing", "오늘 미입력", missing.length],
    ]}/>
    <FindRow label="재고 원두 검색" value={term} change={setTerm} count={visible.length}/>
-   {!visible.length && <p role="status" className="s-empty">조건에 맞는 원두가 없습니다.</p>}
+   {!visible.length && <p role="status" className="s-empty">{scope==="missing" && completed===tracked.length ? "오늘은 모든 원두의 재고를 입력했습니다." : "조건에 맞는 원두가 없습니다."}</p>}
  </>}
  {tracked.map(r => <BeanRow key={r.productId} row={r} hidden={!visible.includes(r)}/>)}
  <p className="px-2 text-xs leading-relaxed" style={{ color: 'var(--s-muted)' }}>입고 확인이나 판매로 자동 증감하지 않아요. 실물을 확인한 현재 총재고를 기록해 주세요.</p></>;
@@ -97,6 +108,8 @@ function BeanRow({ row: r, adding = false, hidden = false }: {
             toast({ variant: 'destructive', title: '0 이상의 kg 수량을 소수점 셋째 자리까지 입력해 주세요.' });
             return;
         }
+        if (tracked && grams !== null && grams === r.grams && needsCount(r,kstDay()) &&
+            !window.confirm(r.name + "의 현재 총재고를 확인하셨나요? 이전과 같은 " + fmt(grams) + "으로 오늘 재고를 저장합니다.")) return;
         setBusy(true);
         try {
             await apiRequest('PUT', `${key}/${r.productId}`, { kg: qty === '' ? null : Number(qty), minimumKg: minimum === '' ? null : Number(minimum), tracked, version });
