@@ -1,3 +1,4 @@
+import "@/components/admin-lists.css";
 import { useEffect, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { Wordmark } from "@/components/Logo";
@@ -22,11 +23,13 @@ export default function AdminLogin() {
     if (!authLoading && user && user.role === "admin") navigate("/admin");
   }, [authLoading, user, navigate]);
   const [email, setEmail] = useState("");
+  const [reveal, setReveal] = useState(false);
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    setReveal(false);
     setLoading(true);
     try {
       const res = await apiRequest("POST", "/api/admin/login", { email, password });
@@ -58,11 +61,15 @@ export default function AdminLogin() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="password">비밀번호</Label>
-            <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required data-testid="input-password" />
+            <div className="work-password">
+              <Input id="password" type={reveal ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required data-testid="input-password" />
+              <button type="button" aria-controls="password" aria-label="비밀번호 표시" aria-pressed={reveal}
+                onClick={() => setReveal(!reveal)}>{reveal ? "숨기기" : "보기"}</button>
+            </div>
           </div>
           <Button type="submit" className="w-full" disabled={loading} data-testid="button-admin-login">
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            로그인 <ArrowRight aria-hidden="true" />
+            {loading ? "로그인 중" : "로그인"} <ArrowRight aria-hidden="true" />
           </Button>
         </form>
         <Link href="/login" data-testid="link-customer-login">

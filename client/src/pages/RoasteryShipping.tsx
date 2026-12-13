@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/components/AdminListTools";
 import RoasteryDispatch, { DispatchHistory } from '@/components/RoasteryDispatch';
 import { normalizeTrackingNumber, type DispatchSummary } from '@shared/roastery-dispatch';
 import RoasteryAccounts from '@/components/RoasteryAccounts';
@@ -10,6 +11,7 @@ import {useLocation} from 'wouter';
 import {describeShippingNotice, groupPackingLines, readShippingSheetRows, selectShippingView, suggestShippingColumns, validateShippingDraft, type ShippingNoticeRecord} from '@shared/roastery-shipping-ui';
 import { shipmentTrackingNumbers, normalizeOrderTracking } from '@shared/shipping';
 import './roastery-shipping.css';
+import '@/components/admin-workflow.css';
 
 type Order={id:number;notice?:ShippingNoticeRecord|null;firstDispatchNotice?:ShippingNoticeRecord|null;dispatch?:DispatchSummary;confirmed:boolean;hasValidTracking:boolean;orderNo:string;roasteryId:number;createdAt:number;version:number;ready:boolean;cancelled:boolean;packing:string;instruction:string;legacyTracking:boolean;legacyTrackingNo?:string;recipient:{name?:string;business:string;phone?:string;address?:string};items:{name:string;qty:number;weight:string}[];shipment:null|{carrier:string;tracking:string;state:string;version:number;reason:string;changed:boolean}};
 type Draft={orderNo:string;orderId?:number;carrier:string;tracking:string;include:boolean;sourceLine?:number;importWarning?:string};
@@ -175,7 +177,7 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
  const term = search.trim().toLowerCase();
  const tracking = normalizeOrderTracking(term);
  const found = currentOrders.filter(o => {
-   if (!term || [o.orderNo, o.recipient.business, ...o.items.map(i=>i.name)].join(" ").toLowerCase().includes(term)) return true;
+   if (!term || matchesSearch(term,[o.orderNo, o.recipient.business, ...o.items.map(i=>i.name)])) return true;
    if (!tracking || !/^\d+$/.test(tracking)) return false;
    const numbers = [o.shipment?.tracking, o.legacyTrackingNo, ...(o.dispatch?.consignments.flatMap(shipmentTrackingNumbers) ?? [])];
    return numbers.some(number => !!number && normalizeOrderTracking(number).includes(tracking));
@@ -203,7 +205,7 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
  if(isLoading||authUnknown)return <main className="roastery"><p role="status">접근 권한 확인 중…</p></main>;
  if(!user&&!admin)return <RoasteryLogin/>;
  if(!allowed)return <main className="roastery"><h1>로스터리 출고</h1><p>담당 로스터리 계정 또는 관리자 권한이 필요합니다.</p><a href="#/login">로그인으로</a></main>;
- return <main className={partnerLayout?'roastery ship-partner':'roastery ship-management'}><header className="ship-heading"><div><p className="ship-kicker">KNIT COFFEE · FULFILLMENT</p><h1>{partnerPreview?'클라리멘토 출고 작업':admin?'로스터리 출고 검토':`${user?.businessName||'로스터리'} 출고 작업`}</h1><p>송장 등록, 알림톡, 택배사 집하는 각각 다른 상태예요.</p></div><button onClick={()=>act(async()=>{await logout();location.hash=admin?'/login':'/roastery/shipping';})} disabled={busy}>로그아웃</button></header>
+ return <main className={partnerLayout?'roastery ship-partner flow-page':'roastery ship-management flow-page'}><header className="ship-heading"><div><p className="ship-kicker">KNIT COFFEE · FULFILLMENT</p><h1>{partnerPreview?'클라리멘토 출고 작업':admin?'로스터리 출고 검토':`${user?.businessName||'로스터리'} 출고 작업`}</h1><p>송장 등록, 알림톡, 택배사 집하는 각각 다른 상태예요.</p></div><button onClick={()=>act(async()=>{await logout();location.hash=admin?'/login':'/roastery/shipping';})} disabled={busy}>로그아웃</button></header>
  {admin&&<nav className="ship-view-links" aria-label="관리자 출고 화면">
    <a className="ship-back" href="#/admin">오늘</a>
    <a className="ship-back" href="#/admin/orders">관리자 주문 목록</a>
@@ -227,10 +229,14 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
    })}
  </div>
  <div className="ship-toolbar"><label>주문 검색<input type="search" placeholder="주문번호 · 거래처 · 상품명 · 송장번호" value={search} onChange={e=>setSearch(e.target.value)}/></label>{management&&<label className="ship-view-select">표시<select aria-label="표시" value={filter} onChange={e=>setFilter(e.target.value)}><option value="missing">출고할 주문</option><option value="partial">부분출고</option><option value="complete">출고 등록 완료</option><option value="review">출고 검토 필요</option><option value="notice">알림톡 결과 확인 필요</option><option value="all">전체 담당 주문</option></select></label>}<div className="ship-toolbar-actions">{search && <button type="button" onClick={() => setSearch("")}>검색 지우기</button>}<button type="button" disabled={busy} onClick={()=>act(refresh)}>새로고침</button>{partnerLayout&&<button type="button" disabled={busy} onClick={()=>document.getElementById('shipping-editor-title')?.focus()}>송장 엑셀 업로드로 이동</button>}</div></div>
+ <div className="flow-links">
  <p className="ship-muted ship-queue-count" id="ship-queue-count" tabIndex={-1} role="status">{queueReady ? `${selectedQueue.label} · ${visible.length}건${term ? " 검색 결과" : ""}` : queueLoading ? "불러오는 중…" : "목록 확인 필요"}</p>
+ {queueReady && management && term && filter!=="all" && found.length>visible.length &&
+   <button type="button" onClick={()=>setFilter("all")}>전체 상태에서 {found.length}건 보기</button>}
+ </div>
  {management && (filter==="all" || filter==="review") && <p className="ship-muted">한 주문이 출고 상태와 검토·알림톡 목록에 함께 표시될 수 있습니다.</p>}
  {admin&&filter==='notice'&&<p className="ship-muted">발송 요청이 접수됐는지 먼저 확인하세요. 이 화면에서는 재발송하지 않습니다.</p>}
- <section aria-label="담당 주문 목록" className="ship-list">{!queueLoading&&!error&&!visible.length&&<p className="ship-empty">{search?'검색 조건에 맞는 담당 주문이 없습니다.':'이 상태의 담당 주문이 없습니다.'}{search&&<> <button type="button" onClick={()=>setSearch('')}>검색 지우기</button></>}</p>}{groups.map(([day,dayOrders])=><section className="ship-day" key={day} hidden={!dayOrders.some(o => visibleIds.has(o.id))} aria-label={`주문일 ${day}`}><h2>주문일 <time dateTime={day}>{day.replaceAll('-','.')}</time><small>{dayOrders.filter(o => visibleIds.has(o.id)).length}건</small></h2>
+ <section aria-label="담당 주문 목록" className="ship-list">{!queueLoading&&!error&&!visible.length&&<p className="ship-empty">{search?'검색 조건에 맞는 담당 주문이 없습니다.':'이 상태의 담당 주문이 없습니다.'}</p>}{groups.map(([day,dayOrders])=><section className="ship-day" key={day} hidden={!dayOrders.some(o => visibleIds.has(o.id))} aria-label={`주문일 ${day}`}><h2>주문일 <time dateTime={day}>{day.replaceAll('-','.')}</time><small>{dayOrders.filter(o => visibleIds.has(o.id)).length}건</small></h2>
  {dayOrders.map(o=><article key={o.id} className="ship-order"
    hidden={!visibleIds.has(o.id)}
    onChangeCapture={() => editing.current.add(o.id)}
@@ -239,7 +245,7 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
    }}
    data-review={management && needsReview(o) ? true : undefined}
    data-complete={management && isComplete(o) ? true : undefined}><div className="ship-store"><strong>{o.recipient.business||o.recipient.name||o.orderNo}</strong><p className="ship-partner-order-no">{o.orderNo}</p></div>
- <div className="ship-brief"><span className="ship-brief-title">포장 단위별 주문 수량</span><ul>{groupPackingLines(o.items).map((item,i)=><li key={i}><span>{item.name}{item.weight&&!item.name.includes(item.weight)&&<small>{item.weight}</small>}</span><strong>{item.qty} EA</strong></li>)}</ul>{!o.items.length&&<span>상품 확인 필요</span>}{isPartial(o)&&<p className="ship-muted">위 수량은 전체 주문 기준입니다. 남은 포장 수량은 분할 출고 등록 전에 확인하세요.</p>}</div>
+ <div className="ship-brief"><span className="ship-brief-title">포장 단위별 주문 수량</span><ul>{groupPackingLines(o.items).map((item,i)=><li key={i}><span>{item.name}{item.weight&&!item.name.includes(item.weight)&&<small>{item.weight}</small>}</span><strong>{item.qty}EA</strong></li>)}</ul>{!o.items.length&&<span>상품 확인 필요</span>}{isPartial(o)&&<p className="ship-muted">위 수량은 전체 주문 기준입니다. 남은 포장 수량은 분할 출고 등록 전에 확인하세요.</p>}</div>
  <div className="ship-work"><span className="ship-status">{dispatchStatus(o)}</span>{o.notice&&<ShippingNotice notice={o.notice} now={clock}/>}
  {o.firstDispatchNotice&&<ShippingNotice notice={o.firstDispatchNotice} now={clock}/>}
  {!o.notice&&!o.firstDispatchNotice&&(o.shipment?.state==='dispatch_confirmed'||!!o.dispatch?.consignments.length)&&<p className="ship-notice-label ship-neutral">출고 알림톡 접수 기록 없음</p>}{o.shipment&&o.shipment.state!=='rejected'&&<p className="ship-review-number">{carrierLabels[o.shipment.carrier]||o.shipment.carrier} · {o.shipment.tracking}</p>}{o.shipment?.reason&&<p className="ship-warning">반려 사유: {o.shipment.reason}</p>}

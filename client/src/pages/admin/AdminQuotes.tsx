@@ -1,3 +1,4 @@
+import { matchesSearch, ListRetry, ResetFilters } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useRef, useState } from "react";
@@ -54,11 +55,14 @@ export default function AdminQuotes() {
   const { toast } = useToast();
   const editor = useRef<HTMLDetailsElement>(null);
   const [term, setTerm] = useState("");
-  const { data: quotes, isLoading, isError } = useQuery<QuoteView[]>({ queryKey: ["/api/admin/quotes"] });
-  const { data: products } = useQuery<Product[]>({ queryKey: ["/api/products"] });
-  const visible = (quotes ?? []).filter(q => !term.trim() ||
-    [q.quoteNo, q.customerName, q.customerManager, q.issueDate, ...(q.beans ?? []).map(b => b.name)]
-      .join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+  const { data: quotes, isLoading, isError, refetch } = useQuery<QuoteView[]>({ queryKey: ["/api/admin/quotes"] });
+  const { data: products, isError: productError, refetch: retryProducts } = useQuery<Product[]>({ queryKey: ["/api/products"] });
+  function retryList() {
+    void refetch();
+    if (productError) void retryProducts();
+  }
+  const visible = (quotes ?? []).filter(q => matchesSearch(term,
+    [q.quoteNo, q.customerName, q.customerManager, q.customerPhone, q.issueDate, ...(q.beans ?? []).map(b => b.name)]));
   const beanProducts = (products ?? [])
     .filter((p) => ["blend", "decaf", "single", "single_espresso", "single_filter"].includes(p.category) && p.available === 1)
     .slice()
@@ -210,11 +214,12 @@ export default function AdminQuotes() {
 
   return (
     <AdminLayout>
-      <div className="erp-page sales-page sales-quotes">
+      <div className="erp-page sales-page sales-quotes work-list">
         <div className="eyebrow">Quotation</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">견적서</h1>
         <AdminFold id="AdminQuotes.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">예비 거래처에게 보낼 원두 도매 견적서를 만들고, PDF·공유 링크로 발송합니다.</p></AdminFold>
 
+        {productError && !isError && <ListRetry subject="상품 목록" retry={retryProducts} />}
         <details className="sales-fold sales-editor" ref={editor}>
         <summary>
           <strong>{editingId ? "견적서 수정" : "새 견적서 작성"}</strong>
@@ -321,7 +326,7 @@ export default function AdminQuotes() {
             </div>
             <div className="space-y-1.5">
               {consulting.map((c, i) => (
-                <div key={i} className="sales-consult flex items-start gap-2 rounded-md border border-border p-2" data-testid={`consulting-${i}`}>
+                <div key={i} className="sales-consult flex items-start gap-2 border-t py-3" data-testid={`consulting-${i}`}>
                   <input type="checkbox" checked={c.checked} onChange={() => toggleConsulting(i)} className="mt-1 h-4 w-4 accent-[#6b6a45]" />
                   <div className="min-w-0 flex-1">
                     <Input value={c.label} onChange={(e) => setConsultingLabel(i, e.target.value)} placeholder="항목명" className="h-8 text-xs font-medium" />
@@ -394,7 +399,7 @@ export default function AdminQuotes() {
             )}
           </div>
           {saved && (
-            <div className="mt-2 truncate rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <div className="mt-2 break-all text-sm text-muted-foreground">
               공유 링크: <span className="text-foreground">{shareUrl(saved.token)}</span>
             </div>
           )}
@@ -412,11 +417,12 @@ export default function AdminQuotes() {
         <Card className="overflow-hidden">
           <div className="border-b p-4"><h2 className="text-sm font-semibold text-foreground">저장된 견적서</h2>
             <div className="sales-tools">
-              <input type="search" aria-label="상호·견적번호·원두·발행일" placeholder="상호·견적번호·원두·발행일" value={term} onChange={e => setTerm(e.target.value)} />
+              <ResetFilters active={!!term} reset={() => { setTerm("");  }} />
+          <input type="search" aria-label="상호·견적번호·원두·발행일" placeholder="상호·견적번호·원두·발행일" value={term} onChange={e => setTerm(e.target.value)} />
               {quotes && <small aria-live="polite">{visible.length}건 표시</small>}
             </div>
           </div>
-          {isLoading ? <p role="status">견적서를 불러오는 중입니다.</p> : isError ? <p role="alert">견적서를 불러오지 못했습니다.</p> : !visible.length ? (
+          {isLoading ? <p role="status">견적서를 불러오는 중입니다.</p> : isError ? <ListRetry subject="견적서" retry={retryList} /> : !visible.length ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <FileText className="h-8 w-8 text-muted-foreground/40" />
               <p className="text-sm text-muted-foreground">{quotes?.length ? "조건에 맞는 견적서가 없습니다." : "아직 저장된 견적서가 없습니다."}</p>

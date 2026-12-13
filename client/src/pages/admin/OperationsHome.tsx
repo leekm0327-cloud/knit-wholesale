@@ -51,7 +51,7 @@ export default function OperationsHome(){
  const dateLabel = new Date(today + 'T00:00:00+09:00').toLocaleDateString('ko-KR', {
    timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long',
  });
- return <AdminLayout><div className="erp-page admin-today">
+ return <AdminLayout><div className="flow-page erp-page admin-today">
  <div className="erp-page-heading">
    <div><h1>오늘</h1><time dateTime={today}>{dateLabel}</time></div>
    <Link href="/admin/orders/new"><Plus size={17} aria-hidden="true" /> 주문 등록</Link>
@@ -69,15 +69,18 @@ export default function OperationsHome(){
  </nav>
  <section aria-label="운영 작업함" className="admin-operations-inbox">
  {user&&<TodayTasks key={user.id} userId={user.id} owner={user.adminRole==='owner'}/>}
- <nav className="admin-operations-jumps" aria-label="출고 빠른 확인"><a href="#/admin/roastery-shipping/review">송장 검토 대기 <span aria-hidden="true">↗</span></a><a href="#/admin/roastery-shipping/notice">출고 알림 확인 <span aria-hidden="true">↗</span></a></nav>
+ <nav className="admin-operations-jumps" aria-label="출고 빠른 확인">
+   <a href="#/admin/roastery-shipping/manage">출고할 주문 <span aria-hidden="true">↗</span></a>
+   <a href="#/admin/roastery-shipping/partial">부분출고 <span aria-hidden="true">↗</span></a>
+   <a href="#/admin/roastery-shipping/review">송장 검토 대기 <span aria-hidden="true">↗</span></a><a href="#/admin/roastery-shipping/notice">출고 알림 확인 <span aria-hidden="true">↗</span></a></nav>
  </section>
  <div className="erp-columns"><div>
  <Panel id="operations-orders" title="최근 주문" href="/admin/orders">
    <QueryState query={oq}>
      <div className="ops-filters" role="group" aria-label="최근 주문 범위">
        <button type="button" aria-pressed={orderFilter === "all"} onClick={() => setOrderFilter("all")}>전체</button>
-       <button type="button" aria-pressed={orderFilter === "pending"} onClick={() => setOrderFilter("pending")}>확정 대기</button>
-       <small aria-live="polite">최근 {recent.length}건</small>
+       <button type="button" aria-pressed={orderFilter === "pending"} onClick={() => setOrderFilter("pending")}>확정 대기 {pending.length}건</button>
+       <small aria-live="polite">{orderFilter === "pending" ? pending.length : orders.length}건 중 최근 {recent.length}건</small>
      </div>
      {recent.length?<div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>거래처 / 주문</th><th className="erp-optional">접수일</th><th>상태</th><th>금액</th></tr></thead><tbody>{recent.map(o=><tr key={o.id}><td><button onClick={()=>setSelected(o)}>{orderShop(o)||'거래처 정보 없음'}</button><small>{o.orderNo}</small></td><td className="erp-optional">{fmtDate(o.createdAt)}</td><td><span className={'erp-pill '+(o.status==='pending'?'warning':'')}>{adminOrderState(o)}</span></td><td>{won(o.totalAmount)}</td></tr>)}</tbody></table></div>:<p className="erp-empty">{orderFilter === "pending" ? "확정 대기 중인 주문이 없습니다." : "등록된 주문이 없습니다."}</p>}</QueryState></Panel>
  <Panel id="operations-supply" title="직원 발주 진행 현황" href="/admin/staff/supply">

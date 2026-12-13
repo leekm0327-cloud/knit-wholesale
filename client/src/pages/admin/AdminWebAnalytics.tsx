@@ -48,6 +48,8 @@ export default function AdminWebAnalytics() {
     pageviews: d.pageviews,
   }));
 
+  const peak = chartData.reduce<typeof chartData[number] | undefined>((best, row) =>
+    !best || row[metric] > best[metric] ? row : best, undefined);
   const metricLabel = metric === "visits" ? "방문" : "페이지 조회";
   const totals = data?.totals;
   const depth = totals && totals.visits > 0 && Number.isFinite(totals.pageviews)
@@ -64,7 +66,7 @@ export default function AdminWebAnalytics() {
 
   return (
     <AdminLayout>
-      <div className="erp-page ops-analytics">
+      <div className="erp-page ops-analytics work-list">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-foreground">사이트 방문 통계</h1>
@@ -120,6 +122,12 @@ export default function AdminWebAnalytics() {
                   <button type="button" onClick={() => setMetric("pageviews")} aria-pressed={metric === "pageviews"}>페이지 조회</button>
                 </div>
               </div>
+              {peak && peak[metric] > 0 && (
+                <p role="status" className="work-peak">
+                  {metricLabel} 최다 <strong>{num(peak[metric])}회</strong>
+                  <span>{chartData.filter(row => row[metric] === peak[metric]).map(row => row.label).join(" · ")}</span>
+                </p>
+              )}
               {chartData.length === 0 ? (
                 <div className="flex h-56 items-center justify-center text-center text-sm text-muted-foreground">
                   이 기간에는 일별 방문 기록이 없습니다.
@@ -131,7 +139,7 @@ export default function AdminWebAnalytics() {
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
                     <Tooltip
-                      cursor={{ fill: "hsl(var(--muted))" }}
+                      cursor={false}
                       contentStyle={{
                         background: "hsl(var(--popover))",
                         border: "1px solid hsl(var(--border))",

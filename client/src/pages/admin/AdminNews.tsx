@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -172,7 +173,7 @@ export default function AdminNews() {
     }
   }
 
-  const news = (list ?? []).filter(n => n.title.toLowerCase().includes(term.trim().toLowerCase()));
+  const news = (list ?? []).filter(n => matchesSearch(term, [n.title]));
   const tabs = [
     { label: "전체", rows: news }, { label: "발행", rows: news.filter(n => n.status === "published") },
     { label: "초안", rows: news.filter(n => n.status === "draft") }, { label: "고정", rows: news.filter(n => n.pinned === 1) },
@@ -180,11 +181,11 @@ export default function AdminNews() {
   const shown = tabs.find(t => t.label === visibility)?.rows ?? news;
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-news">
+      <div className="erp-page desk-page desk-news work-list">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="eyebrow">News</div>
-            <h1 className="desk-title">니트커피 소식 관리</h1>
+            <h1 className="desk-title">소식 관리</h1>
           </div>
           {!formOpen && (
             <Button onClick={openNew} data-testid="button-news-new">
@@ -197,6 +198,7 @@ export default function AdminNews() {
         {!formOpen && !isLoading && !isError && <div className="desk-directory">
           <div className="desk-tabs">{tabs.map(t => <button key={t.label} aria-pressed={visibility === t.label}
             onClick={() => setVisibility(t.label)}>{t.label} {t.rows.length}</button>)}</div>
+          <ResetFilters active={!!term || visibility !== "전체"} reset={() => { setTerm(""); setVisibility("전체"); }} />
           <input type="search" aria-label="소식 제목 검색" placeholder="소식 제목 검색" value={term} onChange={e => setTerm(e.target.value)} />
         </div>}
         {formOpen ? (
@@ -236,7 +238,7 @@ export default function AdminNews() {
                   <p className="text-xs text-muted-foreground">문단 또는 이미지를 추가해 본문을 구성하세요.</p>
                 )}
                 {blocks.map((b, idx) => (
-                  <div key={idx} className="rounded-md border border-border p-3" data-testid={`block-news-${idx}`}>
+                  <div key={idx} className="border-t py-3" data-testid={`block-news-${idx}`}>
                     <div className="mb-2 flex items-center justify-between">
                       <Badge variant="secondary">{b.type === "paragraph" ? "문단" : "이미지"}</Badge>
                       <div className="flex gap-1">
@@ -311,15 +313,9 @@ export default function AdminNews() {
           <div className="space-y-2">
             {shown.map((n) => (
               <Card key={n.id} className="flex flex-wrap items-center gap-3 p-4" data-testid={`row-news-${n.id}`}>
-                <div className="h-14 w-20 shrink-0 overflow-hidden rounded bg-muted">
-                  {n.coverImage ? (
-                    <img src={n.coverImage} alt={n.title} className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-[10px] text-muted-foreground">니트커피</div>
-                  )}
-                </div>
+                {n.coverImage && <img src={n.coverImage} alt="" className="work-cover" />}
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="work-news-title">
                     <span className="text-sm font-semibold text-foreground">{n.title}</span>
                     {n.pinned === 1 && <Badge variant="secondary">고정</Badge>}
                     {n.status === "published" ? (

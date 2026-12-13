@@ -1,3 +1,4 @@
+import { ListRetry, matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState, useRef } from "react";
@@ -30,7 +31,7 @@ export default function AdminBoard() {
   const [term, setTerm] = useState("");
   const [activePostId, setActivePostId] = useState<number | null>(null);
 
-  const { data: posts, isLoading, isError } = useQuery<PostWithMeta[]>({
+  const { data: posts, isLoading, isError, refetch } = useQuery<PostWithMeta[]>({
     queryKey: [`/api/posts?category=${tab}`],
   });
 
@@ -38,12 +39,12 @@ export default function AdminBoard() {
   const canWrite = true;
   const [pinned, setPinned] = useState(false);
   const visible = (posts ?? []).filter(p => (!pinned || p.pinned === 1) &&
-    p.title.toLowerCase().includes(term.trim().toLowerCase()));
+    matchesSearch(term, [p.title, p.authorBusinessName, p.authorManagerName]));
 
   return (
     <AdminLayout>
-      <div className="erp-page sales-page sales-board">
-        <div className="mb-6 flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="erp-page sales-page sales-board work-list">
+        <div className="work-board-title">
           <div>
             <p className="eyebrow mb-1">Admin board</p>
             <h1 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
@@ -87,8 +88,9 @@ export default function AdminBoard() {
         </div>
 
         <div className="sales-tools">
-          <input type="search" aria-label="게시글 제목" placeholder="게시글 제목" value={term} onChange={e => setTerm(e.target.value)} />
+          <input type="search" aria-label="제목·작성자" placeholder="제목·작성자" value={term} onChange={e => setTerm(e.target.value)} />
           <button type="button" aria-pressed={pinned} onClick={() => setPinned(!pinned)}>고정 글만</button>
+          <ResetFilters active={!!term || pinned} reset={() => { setTerm(""); setPinned(false); }} />
           {posts && <small aria-live="polite">{visible.length}건 표시</small>}
         </div>
         {isLoading ? (
@@ -97,7 +99,7 @@ export default function AdminBoard() {
               <Skeleton key={i} className="h-16 w-full rounded-none" />
             ))}
           </div>
-        ) : isError ? <p role="alert">게시글을 불러오지 못했습니다.</p> : visible.length === 0 ? (
+        ) : isError ? <ListRetry subject="게시글" retry={refetch} /> : visible.length === 0 ? (
           <div className="border-y border-border py-16 text-center text-sm text-muted-foreground">
             {posts?.length ? "조건에 맞는 글이 없습니다." : "아직 등록된 글이 없습니다."}
           </div>
@@ -146,17 +148,17 @@ function PostRow({ post, onOpen }: { post: PostWithMeta; onOpen: () => void }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             {post.pinned === 1 && (
-              <span className="inline-flex items-center gap-1 border border-foreground bg-foreground/5 px-1.5 py-0.5 font-ui text-[9px] font-bold uppercase tracking-[0.1em] text-foreground">
+              <span className="work-mark">
                 <Pin className="h-2.5 w-2.5" />
                 고정
               </span>
             )}
             {post.isAdmin === 1 && (
-              <span className="inline-flex border border-border bg-muted px-1.5 py-0.5 font-ui text-[9px] font-bold uppercase tracking-[0.1em] text-foreground">
+              <span className="work-mark">
                 관리자
               </span>
             )}
-            <h3 className="truncate text-sm font-semibold text-foreground" data-testid={`text-title-${post.id}`}>
+            <h3 className="work-post-title" data-testid={`text-title-${post.id}`}>
               {post.title}
             </h3>
             {post.commentCount > 0 && (
@@ -298,7 +300,7 @@ function WriteDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="work-dialog max-w-2xl">
         <DialogHeader>
           <DialogTitle>{TABS.find((t) => t.key === category)?.label} 글쓰기</DialogTitle>
           <DialogDescription className="text-xs">
@@ -381,7 +383,7 @@ function PostDetailDialog({
   const { toast } = useToast();
   const [commentBody, setCommentBody] = useState("");
 
-  const { data, isLoading } = useQuery<Post & { comments: Comment[] }>({
+  const { data, isLoading, isError, refetch } = useQuery<Post & { comments: Comment[] }>({
     queryKey: [`/api/posts/${postId}`],
   });
 
@@ -440,8 +442,10 @@ function PostDetailDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
-        {isLoading || !data ? (
+      <DialogContent className="work-dialog max-h-[90vh] max-w-3xl overflow-y-auto">
+        {isError ? (
+          <><DialogTitle>게시글 상세</DialogTitle><ListRetry subject="게시글" retry={refetch} /></>
+        ) : isLoading || !data ? (
           <div className="space-y-3 py-4">
             <Skeleton className="h-8 w-3/4" />
             <Skeleton className="h-40 w-full" />
@@ -453,13 +457,13 @@ function PostDetailDialog({
                 <div className="flex-1">
                   <div className="mb-1 flex items-center gap-2">
                     {data.pinned === 1 && (
-                      <span className="inline-flex items-center gap-1 border border-foreground bg-foreground/5 px-1.5 py-0.5 font-ui text-[9px] font-bold uppercase tracking-[0.1em] text-foreground">
+                      <span className="work-mark">
                         <Pin className="h-2.5 w-2.5" />
                         고정
                       </span>
                     )}
                     {data.isAdmin === 1 && (
-                      <span className="inline-flex border border-border bg-muted px-1.5 py-0.5 font-ui text-[9px] font-bold uppercase tracking-[0.1em] text-foreground">
+                      <span className="work-mark">
                         관리자
                       </span>
                     )}

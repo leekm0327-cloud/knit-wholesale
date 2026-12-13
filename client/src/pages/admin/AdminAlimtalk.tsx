@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import StaffAlertSettings from "@/components/StaffAlertSettings";
 import { AdminFold } from "@/components/AdminFold";
@@ -74,7 +75,16 @@ function fmtWhen(ms: number): string {
   return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+function kindLabel(l: Log) {
+  const labels: Record<string,string> = {
+    partial_dispatch: "부분출고", multi_box_dispatch: "여러 상자", cj_ready: "택배 출고",
+    order: "주문접수", alert: "주문알림", balance: "미수금",
+  };
+  return l.kind.startsWith("test") ? "테스트" : labels[l.kind] ?? l.kind;
+}
+
 export default function AdminAlimtalk() {
+  const [logTerm,setLogTerm] = useState("");
   const [failOnly,setFailOnly] = useState(false);
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -234,12 +244,19 @@ export default function AdminAlimtalk() {
     );
   }
 
-  const logRows = (data?.logs ?? []).filter(log=>!failOnly || log.status === "fail");
+  const historyRows = data?.logs ?? [];
+  const failures = historyRows.filter(log=>log.status==="fail").length;
+  const logRows = historyRows.filter(log=>(!failOnly || log.status==="fail") &&
+    matchesSearch(logTerm, [fmtWhen(log.createdAt), kindLabel(log), log.businessName, log.detail, log.status === "fail" ? "실패" : log.status === "ok" ? "성공" : ""]));
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-alim">
+      <div className="flow-page erp-page fin-page fin-alim">
         <div className="eyebrow">Alimtalk</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">카카오 알림톡</h1>
+        {!!data && !isError && <nav className="flow-links" aria-label="기록 바로가기">
+          <button type="button" onClick={()=>document.getElementById("flow-logs")?.focus()}>최근 발송 기록 {historyRows.length}건 ↓</button>
+          {failures > 0 && <button type="button" data-attention="true" onClick={()=>{setLogTerm("");setFailOnly(true);document.getElementById("flow-logs")?.focus()}}>실패 {failures}건 확인 ↓</button>}
+        </nav>}
         <AdminFold id="AdminAlimtalk.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
           주문 접수와 첫 부분출고는 자동으로 안내하고, 미수금 안내는 선택한 거래처에 직접 보냅니다.
         </p></AdminFold>
@@ -470,12 +487,15 @@ export default function AdminAlimtalk() {
             {/* 발송 기록 */}
             <Card className="overflow-hidden">
               <div className="border-b p-5">
-                <div className="fin-bar"><h2>최근 발송 기록</h2>
-                <label><input type="checkbox" checked={failOnly} onChange={e=>setFailOnly(e.target.checked)}/> 실패만 보기</label>
+                <div className="fin-bar" id="flow-logs" tabIndex={-1}><h2>최근 발송 기록</h2>
+                <input type="search" aria-label="발송 기록 검색" placeholder="일시·발송 종류·거래처·내용" value={logTerm} onChange={e=>setLogTerm(e.target.value)}/>
+                <label><input type="checkbox" checked={failOnly} onChange={e=>setFailOnly(e.target.checked)}/> 실패만 보기 {failures}건</label>
+                <span role="status">{logRows.length}건 표시</span>
+                <ResetFilters active={!!logTerm || failOnly} reset={()=>{setLogTerm("");setFailOnly(false)}}/>
               </div>
               </div>
               {logRows.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">{failOnly ? "최근 기록에 실패한 건이 없습니다." : "아직 발송 기록이 없습니다."}</p>
+                <p className="py-10 text-center text-sm text-muted-foreground">{logTerm.trim() ? "검색 결과가 없습니다." : failOnly ? "최근 기록에 실패한 건이 없습니다." : "아직 발송 기록이 없습니다."}</p>
               ) : (
                 <div className="divide-y">
                   {logRows.map((l) => (
@@ -490,10 +510,7 @@ export default function AdminAlimtalk() {
                       )}
                       <span className="font-display w-20 shrink-0 text-muted-foreground">{fmtWhen(l.createdAt)}</span>
                       <span className="w-16 shrink-0 text-muted-foreground">
-                        {l.kind.startsWith("test") ? "테스트" : ({
-                          partial_dispatch: "부분출고", multi_box_dispatch: "여러 상자", cj_ready: "택배 출고", order: "주문접수",
-                          alert: "주문알림", balance: "미수금",
-                        } as Record<string, string>)[l.kind] ?? l.kind}
+                        {kindLabel(l)}
                       </span>
                       <span className="w-28 shrink-0 truncate text-foreground">{l.businessName}</span>
                       <span className={`min-w-0 flex-1 ${l.status === "fail" ? "text-destructive" : "text-muted-foreground"}`}>

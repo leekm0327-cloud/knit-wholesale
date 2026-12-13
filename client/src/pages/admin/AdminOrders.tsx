@@ -1,6 +1,6 @@
 import { useTodayTarget } from '@/lib/today-target';
 import {OrderTaxLink} from '@/components/OrderTaxLink';
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { adminOrderReviewKey, adminOrderState, effectiveOrderDate, emptyOrderView, filterAdminOrders, kstOrderDate, orderConfirmDescription, orderItems, orderShop, orderViewHref, orderViewParams, readOrderView, type OrderView } from "@/lib/admin-order-view";
 import "./admin-order-ux.css";
@@ -91,27 +91,43 @@ export default function AdminOrders() {
     }
   }
 
-  const filtered = useMemo(() => filterAdminOrders(orders || [],view), [orders,view]);
+  // Count within the current period and search, before applying the status.
+  const scoped = useMemo(() => filterAdminOrders(orders || [], { ...view, status: "all" }), [orders, view]);
+  const filtered = statusFilter === "all" ? scoped : scoped.filter(o => o.status === statusFilter);
+  const pending = scoped.filter(o => o.status === "pending").length;
+  const dayOf = (o: Order) => dateRange === "received" ? kstOrderDate(o.createdAt) : effectiveOrderDate(o);
+  const counts = new Map<string, number>();
+  for (const order of filtered) {
+    const day = dayOf(order);
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+  }
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl admin-order-list">
+      <div className="flow-page mx-auto max-w-5xl admin-order-list">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="eyebrow">Orders</div>
             <h1 id="admin-order-list-title" tabIndex={-1} className="font-display mt-1 text-xl font-semibold text-foreground">주문 관리</h1>
           </div>
-          <div className="admin-order-actions"><Button variant="outline" onClick={() => navigate("/admin/roastery-shipping")}>로스터리 출고 검토</Button>
+          <div className="admin-order-actions"><Button variant="outline" onClick={() => navigate("/admin/roastery-shipping/manage")}>출고할 주문</Button>
           <Button onClick={() => navigate("/admin/orders/new")} data-testid="button-admin-order-new">
             <Plus className="mr-1.5 h-4 w-4" />
             대리 주문 입력
           </Button><OrderTaxLink/></div>
         </div>
 
-        <p className="admin-order-hint">접수 확정은 주문 확인 단계입니다. 송장과 실제 출고는 출고 화면에서 따로 확인하세요.</p>
+        <nav className="flow-links" aria-label="출고와 송장">
+          <a href="#/admin/roastery-shipping/partial">부분출고</a>
+          <a href="#/admin/roastery-shipping/review">송장 검토</a>
+          <a href="#/admin/roastery-shipping/notice">알림톡 확인</a>
+          <a href="#/admin/roastery-shipping">로스터리 화면 보기</a>
+        </nav>
+        <p className="admin-order-hint">접수를 확정한 뒤 송장 등록과 실제 출고를 별도로 확인하세요.</p>
 
         <div className="admin-order-filters">
           <Input
+            type="search"
             aria-label="주문번호, 상품명, 거래처명 검색"
             maxLength={180}
             placeholder="주문번호, 상품명, 거래처명 검색"
@@ -183,7 +199,10 @@ export default function AdminOrders() {
           </label>
         </div>
 
-        <div className="admin-order-results"><span aria-live="polite">{orders && !isError ? `${filtered.length}건${dateRange === "received" ? " · 취소 제외" : ""}` : ""}</span>{orderViewParams(view).size > 0 && <Button variant="ghost" size="sm" onClick={() => setView(emptyOrderView)}>필터 초기화</Button>}</div>
+        <div className="admin-order-results">
+          {orders && !isError && <button type="button" className="flow-pending" aria-pressed={statusFilter === "pending"}
+            onClick={() => change({status: statusFilter === "pending" ? "all" : "pending"})}>확정 대기 {pending}건</button>}
+          <span aria-live="polite">{orders && !isError ? `${filtered.length}건 표시${dateRange === "received" ? " · 취소 제외" : ""}` : ""}</span>{orderViewParams(view).size > 0 && <Button variant="ghost" size="sm" onClick={() => setView(emptyOrderView)}>필터 초기화</Button>}</div>
         <Card className="overflow-hidden">
           {isError ? <div className="p-5" role="alert">주문을 불러오지 못했습니다. <Button variant="outline" size="sm" onClick={() => refetch()}>다시 시도</Button></div> : isLoading || !orders ? (
             <div className="space-y-2 p-5">
@@ -195,13 +214,20 @@ export default function AdminOrders() {
             </div>
           ) : (
             <div className="divide-y">
-              {filtered.map((o) => {
+              {filtered.map((o, index) => {
+                const day = dayOf(o);
                 const items = orderItems(o);
                 const shop = orderShop(o);
                 const cancelled = o.status === "cancelled";
                 return (
+                  <Fragment key={o.id}>
+                  {(index === 0 || day !== dayOf(filtered[index - 1])) && (
+                    <h2 className="flow-day">
+                      {dateRange === "received" ? "접수일" : "주문일"} <time dateTime={day}>{day.replaceAll("-", ".") || "날짜 미상"}</time>
+                      <small>{counts.get(day)}건</small>
+                    </h2>
+                  )}
                   <div
-                    key={o.id}
                     className={`flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between ${cancelled ? "admin-order-cancelled" : ""}`}
                     data-testid={`row-admin-order-${o.id}`}
                   >
@@ -215,8 +241,8 @@ export default function AdminOrders() {
                       )}
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-display text-sm font-semibold tabular text-foreground">{o.orderNo}</span>
-                          <span className="break-words text-sm text-muted-foreground">{shop || "거래처 정보 없음"}</span>
+                          <strong className="flow-shop">{shop || "거래처 정보 없음"}</strong>
+                          <span className="text-sm tabular text-muted-foreground">{o.orderNo}</span>
                           {o.quickRequest === 1 && (
                             <Badge variant="outline" className="shrink-0 border-foreground text-[10px] text-foreground">퀵</Badge>
                           )}
@@ -230,8 +256,9 @@ export default function AdminOrders() {
                               접수 상태에서는 아직 보낼 단계가 아니라 '미전송'을 굳이 띄우지 않는다. */}
 
                         </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {items[0]?.name || "품목 확인 필요"}{items.length > 1 ? ` 외 ${items.length - 1}건` : ""} · {(dateRange === "received" ? kstOrderDate(o.createdAt) : effectiveOrderDate(o)).replaceAll("-",".")}
+                        <div className="flow-items">
+                          {items[0]?.name || "품목 확인 필요"}{items[0]?.qty != null && <b> × {items[0].qty}</b>}
+                          {items.length > 1 ? ` 외 ${items.length - 1}개 품목` : ""}
                         </div>
                       </div>
                     </div>
@@ -253,6 +280,7 @@ export default function AdminOrders() {
                       <Button asChild variant="outline" size="sm"><a href={orderViewHref(view,o.id)} aria-label={`${o.orderNo} 상세`} data-testid={`button-admin-detail-${o.id}`}>상세</a></Button>
                     </div>
                   </div>
+                  </Fragment>
                 );
               })}
             </div>

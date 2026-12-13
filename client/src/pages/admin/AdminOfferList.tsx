@@ -80,7 +80,7 @@ export default function AdminOfferList() {
   }
 
   const disabled = busy || isFetching || !data?.count || !!error;
-  return <AdminLayout><link rel="stylesheet" href="/offer-list.css"/><div className="offer-page sales-offers">
+  return <AdminLayout><link rel="stylesheet" href="/offer-list.css"/><div className="offer-page sales-offers work-list">
     <div className="offer-heading"><div><h1>오퍼리스트</h1><p>현재 주문 가능한 상품으로 자동 구성합니다.</p></div>
       <Button variant="outline" onClick={() => refetch()} disabled={busy || isFetching} data-testid="offer-refresh"><RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />최신 상품 반영</Button>
     </div>
@@ -94,6 +94,13 @@ export default function AdminOfferList() {
       <div>품절 제외<strong>{data.excluded.soldOut}종</strong></div>
       <div>숨김·미분류 제외<strong>{data.excluded.hidden}종</strong></div>
     </div>}
+    {data && !error && data.groups.length > 0 && (
+      <details className="work-groups">
+        <summary>분류별 상품 수 확인</summary>
+        <dl>{data.groups.map(group =>
+          <div key={group.key}><dt>{group.label}</dt><dd>{group.items.length}종</dd></div>)}</dl>
+      </details>
+    )}
     <div className="offer-share-panel">
       <label htmlFor="offer-share-url">거래처 공유 링크</label>
       <div className="offer-share-row">
@@ -101,16 +108,16 @@ export default function AdminOfferList() {
         <Button variant="outline" onClick={copyShareLink}><Link2 className="mr-2 h-4 w-4"/>링크 복사</Button>
         <Button variant="outline" asChild><a href={OFFER_SHARE_URL} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4"/>공유 화면 보기</a></Button>
       </div>
-      <p>로그인 없이 최신 판매 상품과 기본 도매가를 볼 수 있습니다. 아래 가격 표시 선택은 PDF·글 복사에만 적용됩니다.</p>
+      <p>이 링크에는 기본 도매가가 항상 표시됩니다. 로그인 없이 볼 수 있습니다.</p>
     </div>
-    <div className="offer-controls"><label><input type="checkbox" checked={showPrice} onChange={e => { setShowPrice(e.target.checked); setCopyFallback(""); }} disabled={busy} />인쇄·글 복사에 도매가 표시</label>
+    <div className="offer-controls"><label><input type="checkbox" checked={showPrice} onChange={e => { setShowPrice(e.target.checked); setCopyFallback(""); }} disabled={busy} />인쇄·PDF·글 복사에 도매가 표시</label>
       <div className="offer-actions">
         <Button variant="outline" onClick={() => exportList("copy")} disabled={disabled} data-testid="offer-copy"><Copy className="mr-2 h-4 w-4"/>글 복사</Button>
         <Button onClick={() => exportList("print")} disabled={disabled} data-testid="offer-print"><Printer className="mr-2 h-4 w-4"/>인쇄 / PDF 저장</Button>
       </div>
     </div>
     {busy && <p className="offer-state" role="status">최신 상품 정보를 확인하고 있어요…</p>}
-    {error ? <div className="offer-error" role="alert">상품을 불러오지 못했습니다. 최신 상품 반영을 눌러 다시 시도해 주세요.</div> : isPending ? <p className="offer-state" role="status"><Loader2 className="mr-2 inline h-4 w-4 animate-spin"/>상품을 불러오고 있어요…</p> : data && <>
+    {error ? <div className="offer-error" role="alert">상품을 불러오지 못했습니다. <button className="work-reset" disabled={isFetching} onClick={() => void refetch()}>다시 조회</button></div> : isPending ? <p className="offer-state" role="status"><Loader2 className="mr-2 inline h-4 w-4 animate-spin"/>상품을 불러오고 있어요…</p> : data && <>
       <p className="offer-state">{showPrice ? "기본 도매가 표시 · 부가세 별도" : "가격 없이 상품만 표시"}{data.excluded.unnamed ? ` · 상품명 없는 ${data.excluded.unnamed}종 제외` : ""}</p>
       {data.count ? <OfferListDocument list={data} showPrice={showPrice}/> : <div className="offer-error"><FileText className="mb-2 h-5 w-5"/>현재 오퍼리스트에 담을 상품이 없습니다. <Link href="/admin/products" className="underline">상품 관리에서 판매 상태 확인</Link></div>}
     </>}

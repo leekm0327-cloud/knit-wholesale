@@ -1,6 +1,8 @@
+import { useState } from 'react';
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { Link, useRoute } from 'wouter';
 import { ArrowUpRight } from 'lucide-react';
-import { AdminLayout } from '@/components/AdminLayout';
+import { AdminLayout, menuTerms } from '@/components/AdminLayout';
 import { adminModules, adminNavigation } from '@/lib/admin-navigation';
 import { useAuth } from '@/lib/auth';
 import "./admin-finance.css";
@@ -46,7 +48,9 @@ export default function AdminWorkspace() {
  const [,params]=useRoute('/admin/workspace/:group');
  const {user}=useAuth();
  const group=adminModules.find(g=>g.id===params?.group);
- const items=adminNavigation.filter(i=>i.group===group?.id&&(!i.owner||(user as any)?.adminRole==='owner'));
+ const [term,setTerm]=useState("");
+ const allowed=adminNavigation.filter(i=>i.group===group?.id&&(!i.owner||(user as any)?.adminRole==='owner'));
+ const items=allowed.filter(item=>matchesSearch(term,[item.label,menuTerms[item.path],group?.label]));
  const groups=sections[group?.id ?? ""];
  const listed=groups?.flatMap(section=>section.paths) ?? [];
  const other=items.filter(i=>!listed.includes(i.path.replace("/admin/","")));
@@ -59,8 +63,13 @@ export default function AdminWorkspace() {
  );
  return (
   <AdminLayout>
-   <div className="erp-page">
+   <div className="flow-page erp-page">
     <div className="erp-page-heading"><h1>{group?.label || '메뉴를 찾을 수 없습니다'}</h1></div>
+    {allowed.length > 0 && <div className="flow-tools">
+      <input type="search" value={term} aria-label="현재 메뉴에서 찾기" placeholder="업무명이나 키워드로 찾기" onChange={e=>setTerm(e.target.value)}/>
+      <span role="status">{items.length ? `${items.length}개 메뉴` : "일치하는 메뉴가 없습니다."}</span>
+      <ResetFilters active={!!term} reset={()=>setTerm("")}/>
+    </div>}
     {groups && <div className="fin-index">
      {groups.map(section=>{
        const links=section.paths.flatMap(path=>items.filter(i=>i.path==="/admin/"+path));

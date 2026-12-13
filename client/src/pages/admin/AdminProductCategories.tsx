@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -49,7 +50,7 @@ export default function AdminProductCategories() {
   const sorted = (cats ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
 
   const visible = sorted.map((c,idx)=>({c,idx})).filter(({c})=>
-    [c.groupLabel,c.label,c.key].join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+    matchesSearch(term, [c.groupLabel, c.label, c.key]));
 
   function invalidate() {
     queryClient.invalidateQueries({ queryKey: ["/api/product-categories"] });
@@ -151,7 +152,7 @@ export default function AdminProductCategories() {
 
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-categories">
+      <div className="erp-page fin-page fin-categories work-list">
         <div className="eyebrow">Product categories</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">상품 카테고리</h1>
         <AdminFold id="AdminProductCategories.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -209,6 +210,7 @@ export default function AdminProductCategories() {
         {/* 목록 */}
         <Card className="overflow-hidden">
           <div className="fin-bar"><h2>카탈로그 순서 · {visible.length}개</h2>
+            <ResetFilters active={!!term && editingId === null} reset={() => setTerm("")} />
             <input type="search" aria-label="카테고리 검색" placeholder="대분류·표시명·코드 검색" value={term}
               disabled={editingId!==null} onChange={e=>setTerm(e.target.value)}/>
           </div>

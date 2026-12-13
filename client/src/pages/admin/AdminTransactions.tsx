@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -5,8 +6,6 @@ import { LoadError } from "@/components/LoadError";
 import { StatementTools } from "@/components/DocumentTools";
 import type { PublicCustomer } from "@shared/schema";
 import "./admin-receivables.css";
-
-const normalize = (text: string) => text.toLowerCase().replace(/\s/g, "");
 
 export default function AdminTransactions() {
   const [customerId, setCustomerId] = useState(() => {
@@ -17,12 +16,12 @@ export default function AdminTransactions() {
   const { data: customers, isLoading, isError, refetch } = useQuery<PublicCustomer[]>({
     queryKey: ["/api/admin/customers"],
   });
-  const matches = (customers ?? []).filter(c => normalize(c.businessName).includes(normalize(search)));
+  const matches = (customers ?? []).filter(c => matchesSearch(search,[c.businessName,c.managerName,c.phone]));
   const selected = !isError && matches.some(c => String(c.id) === customerId) ? customerId : "";
 
   return (
     <AdminLayout>
-      <div className="erp-page ar-page">
+      <div className="flow-page erp-page ar-page">
         <div className="no-print">
           <div className="eyebrow">Transactions</div>
           <h1>거래내역서</h1>
@@ -33,7 +32,7 @@ export default function AdminTransactions() {
           ) : (
             <div className="doc-customer">
               <label>거래처 검색
-                <input type="search" placeholder="상호명 입력" value={search} onChange={e => {
+                <input type="search" placeholder="상호·담당자·연락처" value={search} onChange={e => {
                   setSearch(e.target.value);
                   setCustomerId("");
                 }} />
@@ -45,6 +44,7 @@ export default function AdminTransactions() {
                   {matches.map(c => <option key={c.id} value={c.id}>{c.businessName}</option>)}
                 </select>
               </label>
+              <ResetFilters active={!!search} reset={()=>{setSearch("");setCustomerId("")}}/>
             </div>
           )}
         </StatementTools>

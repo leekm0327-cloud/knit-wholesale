@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-finance.css";
 // 자동화 — 정해진 시각에 스스로 도는 작업들을 켜고 끄고, 결과를 확인하는 화면.
 // 자동화의 가장 흔한 실패는 "조용히 멈추는 것"이라, 마지막 실행 결과를 늘 앞에 보여준다.
@@ -65,6 +66,7 @@ function fmtSize(bytes: number): string {
 }
 
 export default function AdminAutomation() {
+  const [logTerm,setLogTerm] = useState("");
   const [failOnly,setFailOnly] = useState(false);
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -124,12 +126,19 @@ export default function AdminAutomation() {
     }
   }
 
-  const logRows = (data?.runs ?? []).filter(log=>!failOnly || log.status==="fail");
+  const historyRows = data?.runs ?? [];
+  const failures = historyRows.filter(log=>log.status==="fail").length;
+  const logRows = historyRows.filter(log=>(!failOnly || log.status==="fail") &&
+    matchesSearch(logTerm, [fmtWhen(log.startedAt), log.trigger === "manual" ? "수동" : "자동", log.message, log.status === "fail" ? "실패" : log.status === "ok" ? "성공" : ""]));
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-auto">
+      <div className="flow-page erp-page fin-page fin-auto">
         <div className="eyebrow">Automation</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">자동화</h1>
+        {!!data && !isError && <nav className="flow-links" aria-label="기록 바로가기">
+          <button type="button" onClick={()=>document.getElementById("flow-logs")?.focus()}>최근 실행 기록 {historyRows.length}건 ↓</button>
+          {failures > 0 && <button type="button" data-attention="true" onClick={()=>{setLogTerm("");setFailOnly(true);document.getElementById("flow-logs")?.focus()}}>실패 {failures}건 확인 ↓</button>}
+        </nav>}
         <p className="mb-6 text-sm text-muted-foreground">
           정해진 시각에 서버가 스스로 하는 일들입니다. 켜 두면 사람이 기억하지 않아도 되고, 결과는 아래에 그대로
           남습니다. 실패하면 대표님 카카오톡으로 알려드립니다.
@@ -366,12 +375,15 @@ export default function AdminAutomation() {
             {/* 실행 기록 */}
             <Card className="overflow-hidden">
               <div className="border-b p-5">
-                <div className="fin-bar"><h2>최근 실행 기록</h2>
-                <label><input type="checkbox" checked={failOnly} onChange={e=>setFailOnly(e.target.checked)}/> 실패만 보기</label>
+                <div className="fin-bar" id="flow-logs" tabIndex={-1}><h2>최근 실행 기록</h2>
+                <input type="search" aria-label="실행 기록 검색" placeholder="일시·실행 방식·내용" value={logTerm} onChange={e=>setLogTerm(e.target.value)}/>
+                <label><input type="checkbox" checked={failOnly} onChange={e=>setFailOnly(e.target.checked)}/> 실패만 보기 {failures}건</label>
+                <span role="status">{logRows.length}건 표시</span>
+                <ResetFilters active={!!logTerm || failOnly} reset={()=>{setLogTerm("");setFailOnly(false)}}/>
               </div>
               </div>
               {logRows.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">{failOnly ? "최근 기록에 실패한 건이 없습니다." : "아직 실행된 자동화가 없습니다."}</p>
+                <p className="py-10 text-center text-sm text-muted-foreground">{logTerm.trim() ? "검색 결과가 없습니다." : failOnly ? "최근 기록에 실패한 건이 없습니다." : "아직 실행된 자동화가 없습니다."}</p>
               ) : (
                 <div className="divide-y">
                   {logRows.map((r) => (

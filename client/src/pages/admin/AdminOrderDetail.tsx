@@ -154,7 +154,7 @@ export default function AdminOrderDetail() {
 
   return (
     <AdminLayout>
-      <div className="admin-order-detail mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flow-page admin-order-detail mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="no-print order-utilities">
           <button
             onClick={() => returnList ? window.location.assign(returnList) : navigate("/admin")}
@@ -173,6 +173,10 @@ export default function AdminOrderDetail() {
         ) : (
           <>
             <OrderProgressSummary key={order.id} order={order}/>
+            <nav className="flow-links no-print" aria-label="주문 상세 바로가기">
+              <button type="button" onClick={()=>document.getElementById("flow-shipping")?.focus()}>출고·송장 ↓</button>
+              <a href="#/admin/roastery-shipping/review">송장 검토 목록</a>
+            </nav>
             {order.customerId > 0 && (
               <nav className="sales-tabs no-print" aria-label="주문 거래처 바로가기">
                 <a href={`#/admin/customers/${order.customerId}/overview`}>거래처 정보·주문 이력</a>
@@ -313,6 +317,7 @@ export default function AdminOrderDetail() {
                 </div>
               </div>
 
+              <div id="flow-shipping" tabIndex={-1}>
               {order.dispatch && (order.dispatch.status === 'partial' || order.dispatch.status === 'open') && !order.trackingNo ? (
                 <section className="order-dispatch-editor space-y-2" aria-label="주문 출고">
                   <Label className="text-xs">출고 · 송장번호</Label>
@@ -348,6 +353,7 @@ export default function AdminOrderDetail() {
                   </div>
                 </div>
               )}
+              </div>
 
 
 

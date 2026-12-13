@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters, ListRetry } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
@@ -44,11 +45,11 @@ export default function AdminOrderNew() {
   const [submitting, setSubmitting] = useState(false);
 
   // 거래처 목록 (승인/활성 거래처)
-  const { data: customers, isLoading: loadingCustomers, isError: customersError } = useQuery<Customer[]>({
+  const { data: customers, isLoading: loadingCustomers, isError: customersError, refetch: retryCustomers } = useQuery<Customer[]>({
     queryKey: ["/api/admin/customers"],
   });
   // 전체 상품 목록
-  const { data: products, isLoading: loadingProducts, isError: productsError } = useQuery<Product[]>({
+  const { data: products, isLoading: loadingProducts, isError: productsError, refetch: retryProducts } = useQuery<Product[]>({
     queryKey: ["/api/products"],
   });
   // 카테고리(원두 여부)
@@ -220,13 +221,13 @@ export default function AdminOrderNew() {
   const [buyer, setBuyer] = useState("");
   const [goods, setGoods] = useState("");
   const matchingCustomers = customerList.filter(c =>
-    [c.businessName, c.managerName, c.phone].join(" ").toLowerCase().includes(buyer.trim().toLowerCase()));
-  const matchingProducts = availableProducts.filter(p => p.name.toLowerCase().includes(goods.trim().toLowerCase()));
+    matchesSearch(buyer,[c.businessName, c.managerName, c.phone]));
+  const matchingProducts = availableProducts.filter(p => matchesSearch(goods, [p.name]));
   const selectedCustomer = customerList.find((c) => c.id === numericCustomerId);
 
   return (
     <AdminLayout>
-      <div className="erp-page sales-page sales-new">
+      <div className="flow-page erp-page sales-page sales-new">
         <div className="mb-6">
           <div className="eyebrow">Orders</div>
           <h1 className="font-display mt-1 text-xl font-semibold text-foreground">대리 주문 입력</h1>
@@ -235,7 +236,7 @@ export default function AdminOrderNew() {
           </p></AdminFold>
         </div>
 
-        {customersError || productsError ? <p role="alert">거래처 또는 상품 목록을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p> : loadingCustomers || loadingProducts ? (
+        {customersError || productsError ? <ListRetry subject="거래처·상품 목록" retry={()=>{ if (customersError) void retryCustomers(); if (productsError) void retryProducts(); }} /> : loadingCustomers || loadingProducts ? (
           <Skeleton className="h-64 w-full" />
         ) : (
           <div className="space-y-4">
@@ -244,6 +245,7 @@ export default function AdminOrderNew() {
               <label className="mb-2 block text-sm font-semibold text-foreground">01　거래처 선택</label>
               <div className="sales-tools">
                 <input type="search" aria-label="상호·담당자·연락처" placeholder="상호·담당자·연락처" value={buyer} onChange={e => setBuyer(e.target.value)} />
+                <ResetFilters active={!!buyer} reset={()=>setBuyer("")} />
                 <small aria-live="polite">{matchingCustomers.length}곳</small>
               </div>
               {selectedCustomer && lines.length > 0 && <p className="sales-warning">거래처를 변경하면 담은 품목이 비워집니다.</p>}
@@ -279,6 +281,7 @@ export default function AdminOrderNew() {
               <label className="mb-2 block text-sm font-semibold text-foreground">02　품목 추가</label>
               <div className="sales-tools">
                 <input type="search" aria-label="상품명" placeholder="상품명" value={goods} onChange={e => { setGoods(e.target.value); setAddProductId(""); }} />
+                <ResetFilters active={!!goods} reset={()=>setGoods("")} />
                 <small aria-live="polite">{matchingProducts.length}종</small>
               </div>
               <div className="flex flex-wrap gap-2">

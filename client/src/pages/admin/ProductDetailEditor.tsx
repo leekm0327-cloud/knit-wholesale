@@ -196,7 +196,7 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
   }
 
   return (
-    <div className="space-y-4 rounded-md border border-border bg-muted/20 p-3">
+    <div className="space-y-4 border-t py-4">
       <div className="flex items-center justify-between">
         <h3 className="font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground">
           상세페이지 양식
@@ -338,7 +338,7 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
       </div>
 
       {/* 권장 레시피 — 에스프레소 / 필터 중 택1 (없음이면 표시 안 함) */}
-      <div className="space-y-3 rounded-md border border-border bg-background p-3">
+      <div className="space-y-3 border-t py-4">
         <div className="flex items-center justify-between">
           <Label className="text-xs font-semibold">권장 레시피</Label>
           <div className="w-32">

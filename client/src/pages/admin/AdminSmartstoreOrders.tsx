@@ -45,7 +45,7 @@ export default function AdminSmartstoreOrders(){
  function exportOrders(selectedOrders: SmartstoreOrder[]){saveCsv(`스마트스토어-준비목록-${filter.start}-${filter.end}.csv`,[['상품주문번호','주문번호','구매자','상품','옵션','잔여수량','상태','발송기한'],...selectedOrders.map(o=>[o.id,o.orderId,o.buyerName,o.name,o.option,o.remainingQuantity??o.quantity,smartstoreStatusNames[o.status]||o.status,o.shippingDueDate])]);}
  function find(e:React.FormEvent){e.preventDefault();if(!/^\d{8,25}$/.test(number.trim())){setFormError('8~25자리 숫자로 된 상품주문번호를 입력해 주세요.');return;}setFormError('');setSelected(number.trim());}
 
- return <AdminLayout><div className="erp-page online-page">
+ return <AdminLayout><div className="erp-page online-page work-list">
    <OnlineHeading channel="Naver" title="스마트스토어 주문" busy={connection.isFetching || list.isFetching}
      refresh={() => { void connection.refetch(); if (canQuery) void list.refetch(); }} />
    {connection.isError ? <OnlineError message={connection.error.message} retry={() => void connection.refetch()} />

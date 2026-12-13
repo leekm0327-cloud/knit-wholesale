@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -21,7 +22,6 @@ interface BalanceResponse {
 
 const filters = ["전체", "미수", "선입금", "정산 완료"] as const;
 const statusOf = (amount: number) => amount > 0 ? "미수" : amount < 0 ? "선입금" : "정산 완료";
-const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, "");
 
 export default function AdminBalances() {
   const [, navigate] = useLocation();
@@ -34,17 +34,16 @@ export default function AdminBalances() {
     refetchInterval: 30000,
   });
 
-  const term = normalize(search);
   const matches = (data?.balances ?? []).filter(b =>
-    !term || [b.businessName, b.managerName].some(s => normalize(s || "").includes(term))
-  );
+    matchesSearch(search, [b.businessName, b.managerName, b.phone]));
+  const reset = () => { setFilter("전체"); setSearch(""); setSort("default"); };
   const rows = matches.filter(b => filter === "전체" || statusOf(b.balance) === filter);
   if (sort === "amount") rows.sort((a, b) => b.balance - a.balance);
   if (sort === "name") rows.sort((a, b) => a.businessName.localeCompare(b.businessName, "ko"));
 
   return (
     <AdminLayout>
-      <div className="erp-page ar-page">
+      <div className="erp-page ar-page work-list">
         <div className="eyebrow">Receivables</div>
         <h1>채권 관리</h1>
         <AdminFold id="AdminBalances.tsx-intro-0"><p>전체 거래처 기준 금액입니다. 검색과 상태 필터는 아래 목록에만 적용됩니다.</p></AdminFold>
@@ -56,7 +55,7 @@ export default function AdminBalances() {
         ) : (
           <>
             <dl className="ar-summary" aria-label="전체 거래처 합계">
-              <div><dt>총 미수금</dt><dd data-due={data.totalOutstanding > 0}>{won(data.totalOutstanding)}</dd></div>
+              <div><dt>전체 미수금</dt><dd data-due={data.totalOutstanding > 0}>{won(data.totalOutstanding)}</dd></div>
               <div><dt>누적 청구</dt><dd>{won(data.totalOrdered)}</dd></div>
               <div><dt>누적 입금</dt><dd>{won(data.totalPaid)}</dd></div>
             </dl>
@@ -64,7 +63,7 @@ export default function AdminBalances() {
             <div className="ar-heading">
               <h2>거래처별 잔액</h2>
               <div className="ar-search">
-                <Input type="search" aria-label="상호명 또는 담당자 검색" placeholder="상호명 또는 담당자 검색"
+                <Input type="search" aria-label="상호·담당자·연락처" placeholder="상호·담당자·연락처"
                   value={search} onChange={e => setSearch(e.target.value)} />
                 <select aria-label="거래처 정렬" value={sort} onChange={e => setSort(e.target.value)}>
                   <option value="default">기본순</option>
@@ -80,9 +79,13 @@ export default function AdminBalances() {
                 </button>
               ))}
             </div>
+            {(!!search || filter !== "전체" || sort !== "default") &&
+              <div className="work-result"><span role="status">전체 {data.balances.length}곳 중 {rows.length}곳 표시</span>
+                <ResetFilters active reset={reset} />
+              </div>}
             {rows.length === 0 ? (
               <p className="ar-message" role="status">
-                {!data.balances.length ? "등록된 거래처가 없습니다." : <>조건에 맞는 거래처가 없습니다. <button onClick={() => {setFilter("전체"); setSearch("");}}>조건 초기화</button></>}
+                {!data.balances.length ? "등록된 거래처가 없습니다." : "조건에 맞는 거래처가 없습니다."}
               </p>
             ) : (
               <ul aria-label="거래처별 잔액">

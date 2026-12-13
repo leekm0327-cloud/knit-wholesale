@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useState } from "react";
 import { AdminFold } from "@/components/AdminFold";
 import { useQuery } from "@tanstack/react-query";
@@ -28,8 +29,7 @@ export default function AdminSupplierBalances() {
     refetchInterval: 30000,
   });
 
-  const term = search.trim().toLowerCase();
-  const rows = (data?.balances ?? []).filter(b => [b.name, b.contact, b.phone].join(" ").toLowerCase().includes(term));
+  const rows = (data?.balances ?? []).filter(b => matchesSearch(search, [b.name,b.contact,b.phone]));
   const groups = [
     { label: "전체", rows },
     { label: "미지급", rows: rows.filter(b => b.balance > 0) },
@@ -39,7 +39,7 @@ export default function AdminSupplierBalances() {
   const shown = groups.find(g => g.label === status)?.rows ?? rows;
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-supplierbalances">
+      <div className="flow-page erp-page desk-page desk-supplierbalances">
         <div className="eyebrow">Factory Debt</div>
         <h1 className="desk-title">공장 채무 현황</h1>
         <AdminFold id="AdminSupplierBalances.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">OEM 공급처별 채무(미지급) 현황 · 채무·발주 금액은 <span className="font-medium text-foreground">부가세 포함</span> 기준입니다.</p></AdminFold>
@@ -56,6 +56,7 @@ export default function AdminSupplierBalances() {
           <div className="desk-directory"><h2>공급처별 채무</h2>
             <input type="search" aria-label="공급처별 채무 검색" placeholder="공급처·담당자·연락처 검색"
               value={search} onChange={e => setSearch(e.target.value)} />
+            <ResetFilters active={!!search || status !== "전체"} reset={()=>{setSearch(""); setStatus("전체")}} />
           </div>
           {!isLoading && <div className="desk-tabs">{groups.map(g => (
             <button key={g.label} aria-pressed={status === g.label} onClick={() => setStatus(g.label)}>

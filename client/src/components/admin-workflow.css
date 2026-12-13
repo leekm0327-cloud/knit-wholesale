@@ -1,0 +1,130 @@
+/* Keep screen controls independent of the printed ledger and invoice. */
+@media screen {
+  .flow-page {
+    --flow-line:var(--knit-rule,#dedede);
+    --flow-muted:var(--knit-muted,#606060);
+    --flow-active:var(--knit-action,#185b45);
+    --flow-alert:var(--knit-alert,#b04626);
+    min-width:0;
+    word-break:keep-all;
+    overflow-wrap:anywhere;
+    font-variant-numeric:tabular-nums;
+  }
+  .flow-page :is(.eyebrow,.ship-kicker) {display:none}
+  .flow-page :is(.flow-tools,.flow-links,.admin-order-results,.desk-directory,.fin-bar,.sales-tools) {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:4px 16px;
+    min-width:0;
+  }
+  .flow-page :is(.flow-tools,.flow-links) {margin:6px 0 14px; font-size:14px}
+  .flow-page .flow-tools span {color:var(--flow-muted)}
+  .flow-page :is(.flow-tools,.desk-directory,.fin-bar,.sales-tools) input[type=search] {
+    width:auto; max-width:100%; min-width:0; flex:1 1 215px;
+  }
+  body .flow-page :is(input[type=search], .admin-order-filters [role=combobox], .desk-directory select, .fin-bar select, .bank-list-filters select, .ship-inline input, .ship-inline select) {
+    border:0 !important;
+    border-bottom:1px solid #aaa !important;
+    padding-inline:0 !important;
+    background:transparent !important;
+    border-radius:0 !important;
+    box-shadow:none !important;
+    color:var(--knit-ink,#151515);
+    min-height:44px;
+  }
+  body :is(.flow-page,.work-list) input[type=search]::placeholder {
+    opacity:1; color:var(--knit-muted,#606060); font-size:14px;
+  }
+  body .flow-page :is(.flow-links a,.flow-links button,.flow-pending,.work-reset,.ship-toolbar-actions button,.ship-detail-toggle) {
+    display:inline-flex; align-items:center; justify-content:center; gap:4px;
+    min-height:44px; padding:0 !important; border:0 !important;
+    background:none !important; color:var(--flow-active) !important;
+    font-size:14px; font-weight:560; text-decoration:underline; text-underline-offset:5px;
+  }
+  .flow-page :is(.flow-links,.flow-tools) [role=status] {margin:0; font-size:14px}
+  body .flow-page :is(.flow-links button[data-attention=true],.flow-pending[aria-pressed=true]) {color:var(--flow-alert) !important; font-weight:700}
+  .flow-page :is([id^=flow-],.ship-day,.ship-queue-count) {scroll-margin-block:110px}
+  body .flow-page :is(input,select,button,summary,a,[tabindex]):focus-visible {
+    outline:2px solid var(--flow-active) !important;
+    outline-offset:2px;
+  }
+  body .flow-page :is(.font-ui.inline-flex.border,[data-testid^=row-supplier-] .font-ui,.ship-status,.ship-warning,.ship-error,.ship-notice) {
+    background:transparent !important; box-shadow:none !important; border:0 !important;
+    padding:0 !important; color:var(--flow-active) !important; font-size:13px !important;
+  }
+  body .flow-page :is(.font-ui.inline-flex.bg-destructive,.font-ui.inline-flex.admin-order-wait,.ship-warning,.ship-error,[role=alert]) {color:var(--flow-alert) !important}
+  body .flow-page .admin-order-cancelled .font-ui.inline-flex {color:var(--flow-muted) !important}
+  body .flow-page :is(.bg-border.grid,.shadcn-card,thead,.animate-pulse.bg-muted,.bank-list-filters,.ship-brief,.ship-tracking,.ship-panel,.ship-history,.ship-work,.ship-detail-body,.dispatch-form,.erp-panel,.erp-module) {
+    background:transparent !important; box-shadow:none !important; border-radius:0 !important;
+  }
+  body .flow-page .animate-pulse.bg-muted {height:52px; border-bottom:1px solid var(--flow-line)}
+  body .flow-page :is(.desk-tabs,.ops-filters,.fin-bar,.sales-tools,.sales-tabs) button:not([role]) {
+    background:none !important;
+    border:0 !important;
+    min-height:44px;
+    box-shadow:none !important;
+    color:var(--flow-muted) !important;
+  }
+  body .flow-page :is(.desk-tabs,.ops-filters,.fin-bar,.sales-tools,.sales-tabs) button:is([aria-pressed=true],.work-reset) {
+    color:var(--flow-active) !important; text-decoration:underline; text-underline-offset:6px; font-weight:650;
+  }
+  body .flow-page .fin-bar label:has(input[type=checkbox]) {display:inline-flex; align-items:center; gap:8px; min-height:44px}
+  .flow-page .fin-log {font-size:14px; line-height:1.55}
+  .flow-page .fin-log .truncate {white-space:normal; overflow-wrap:anywhere}
+  .flow-page .admin-operations-jumps {flex-wrap:wrap; gap:0 18px}
+  .flow-page .admin-order-actions {gap:0 16px}
+  .flow-page.admin-order-list>div:first-child {margin-bottom:0}
+  body .flow-page .admin-order-actions :is(button,a) {
+    background:none !important; border:0 !important; color:var(--flow-active) !important;
+    padding-inline:0 !important; font-size:14px; font-weight:600; justify-content:flex-start;
+    text-decoration:underline; text-underline-offset:5px;
+  }
+  .flow-page.admin-order-list .flow-links {margin:0 0 6px}
+  .flow-page.admin-order-list .admin-order-filters {padding:6px 0; border-top:0}
+  .flow-page.admin-order-list .admin-order-results {padding:4px 0}
+  .flow-page.admin-order-list>.shadcn-card {border-top:0}
+  .flow-page.admin-order-list .flow-day {
+    display:flex; align-items:baseline; gap:8px; padding:15px 0;
+    font-size:14px; font-weight:550; border-top:1px solid var(--knit-ink,#151515);
+  }
+  .flow-day time {font-size:18px; font-weight:650; letter-spacing:-.02em}
+  .flow-day small {font-size:14px; color:var(--flow-muted); margin-left:auto}
+  .flow-shop {font-size:16px; font-weight:620}
+  .flow-items {font-size:14px; color:var(--flow-muted); margin-top:4px}
+  .flow-items b {font-weight:600; color:var(--knit-ink,#151515); white-space:nowrap}
+  body .flow-page.admin-order-list :is([data-testid^=button-admin-toggle-],[data-testid^=button-admin-detail-]) {
+    padding:0 4px !important; border:0 !important; min-width:44px;
+    background:none !important; text-decoration:underline; text-underline-offset:5px;
+    color:var(--flow-active) !important; font-weight:600;
+  }
+  .flow-page .ship-day h2 {display:flex; align-items:baseline; gap:8px}
+  .flow-page .ship-day h2 small {margin-left:auto}
+  .flow-page .ship-heading h1 {margin-top:0}
+  body .flow-page :is(.ship-toolbar,.ship-queues,.ship-day) {min-width:0}
+  body .flow-page .ship-toolbar-actions {gap:0 16px}
+  body .flow-page .ship-inline input {min-width:0; font-variant-numeric:tabular-nums}
+  body[data-knit-surface=admin] :is(.admin-order-confirm,.erp-search-dialog,.desk-dialog,.work-dialog) {
+    background:#fff !important; border-radius:0 !important; box-shadow:none !important;
+    max-height:calc(100dvh - 28px); overflow:auto; overscroll-behavior:contain;
+  }
+  body[data-knit-surface=admin] :is(.admin-order-confirm,.desk-dialog,.work-dialog,.erp-search-dialog) [class*="bg-muted"] {
+    background:transparent !important; box-shadow:none !important;
+  }
+}
+@media screen and (max-width:760px) {
+  .flow-page .fin-bar h2,.flow-page .desk-directory h2 {flex-basis:100%}
+  .flow-page .fin-log {display:flex; flex-wrap:wrap; gap:4px 10px}
+  .flow-page .fin-log>span:not(.sr-only) {width:auto}
+  .flow-page .fin-log>span:last-child {flex:1 0 100%}
+  body .flow-page input[type=search] {font-size:16px}
+  .flow-page [data-testid^=row-supplier-] .flex:has(>.font-ui) {flex-wrap:wrap}
+  .flow-page .desk-ledger-rows .truncate {white-space:normal; max-width:none}
+  .flow-page .desk-ledger-rows td>div {flex-wrap:wrap}
+  .flow-page.admin-order-list [data-testid^=row-admin-order-] {gap:6px; padding:16px 0 8px}
+  .flow-page.admin-order-list :is(.admin-order-actions,.flow-links) {display:flex; flex-wrap:wrap; gap:0 14px}
+  .flow-page.admin-order-list .admin-order-actions>.no-print {width:auto}
+  .flow-page.admin-order-list :is(.admin-order-actions,.flow-links) :is(button,a) {font-size:13px}
+  .flow-page.admin-order-list .admin-order-hint {font-size:13px; margin-bottom:4px}
+  .flow-page .admin-order-results {gap:0 12px}
+}

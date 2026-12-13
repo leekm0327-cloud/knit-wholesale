@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useRef } from "react";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -259,11 +260,11 @@ export default function AdminPurchases() {
   const supplierName = (sid: number) => suppliers?.find((s) => s.id === sid)?.name ?? `#${sid}`;
 
   const needle = term.trim().toLowerCase();
-  const results = (purchases ?? []).filter(row => !needle || [row.purchaseNo, row.purchaseDate, supplierName(row.supplierId), row.items, row.memo, row.customerName, (row as any).sourceCustomer, (row as any).sourceOrderNo].join(" ").toLowerCase().includes(needle));
+  const results = (purchases ?? []).filter(row => matchesSearch(term, [row.purchaseNo, row.purchaseDate, supplierName(row.supplierId), row.items, row.memo, row.customerName, (row as any).sourceCustomer, (row as any).sourceOrderNo]));
 
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-purchases">
+      <div className="flow-page erp-page desk-page desk-purchases">
         <div className="eyebrow">Purchases</div>
         <h1 className="desk-title">발주 관리</h1>
         <AdminFold id="AdminPurchases.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">OEM 공장 발주 등록 · 공장 채무 반영</p></AdminFold>
@@ -409,6 +410,7 @@ export default function AdminPurchases() {
           <div className="desk-directory">
             <h2>발주 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
             <input type="search" placeholder="발주번호·공급처·거래처·품목 검색" aria-label="발주 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
+            <ResetFilters active={!!term} reset={()=>setTerm("")} />
           </div>
           {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
@@ -416,7 +418,7 @@ export default function AdminPurchases() {
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다. <button onClick={() => setTerm("")}>검색 해제</button></p> : !purchases || purchases.length === 0 ? (
+          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !purchases || purchases.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <PackagePlus className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">등록된 발주가 없습니다.</p>

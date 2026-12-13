@@ -1,3 +1,4 @@
+import { matchesSearch, ListRetry, ResetFilters } from "@/components/AdminListTools";
 import "./customer-prices.css";
 import "./admin-management.css";
 import { AdminFold } from "@/components/AdminFold";
@@ -30,7 +31,11 @@ type SortDir = "asc" | "desc";
 export default function AdminCustomers() {
   const [, navigate] = useLocation();
   const { data: customers, isLoading, isError, refetch } = useQuery<PublicCustomer[]>({ queryKey: ["/api/admin/customers"] });
-  const { data: balanceData } = useQuery<{ balances: CustomerBalance[] }>({ queryKey: ["/api/admin/balances"] });
+  const { data: balanceData, isError: balanceError, refetch: retryBalances } = useQuery<{ balances: CustomerBalance[] }>({ queryKey: ["/api/admin/balances"] });
+  function retryList() {
+    void refetch();
+    if (balanceError) void retryBalances();
+  }
   const balanceMap = new Map((balanceData?.balances ?? []).map((b) => [b.customerId, b.balance]));
   const [detailId, setDetailId] = useState<number | null>(null);
   // 메일 설정 진단 — 재설정 메일이 왜 안 나가는지 이 화면에서 바로 알 수 있게
@@ -59,8 +64,8 @@ export default function AdminCustomers() {
 
   const filtered = useMemo(() => {
     const list = customers ?? [];
-    const q = search.trim().toLowerCase();
-    const searched = q ? list.filter((c) => c.businessName.toLowerCase().includes(q)) : list;
+    const searched = list.filter(c =>
+      matchesSearch(search, [c.businessName, c.managerName, c.phone, c.bizRegNo, c.email]));
     return [...searched].sort((a, b) => {
       let cmp = 0;
       if (sortKey === "businessName") {
@@ -119,7 +124,7 @@ export default function AdminCustomers() {
 
   return (
     <AdminLayout>
-      <div className="account-directory erp-page">
+      <div className="account-directory erp-page work-list">
         <div className="management-heading">
           <div>
             <div className="eyebrow">Customers</div>
@@ -188,8 +193,8 @@ export default function AdminCustomers() {
         <div className="account-toolbar">
           <Input
             type="search"
-            aria-label="거래처 상호명 검색"
-            placeholder="상호명 검색"
+            aria-label="거래처 상호, 담당자, 연락처, 사업자번호, 이메일 검색"
+            placeholder="상호·담당자·연락처"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             data-testid="input-customer-search"
@@ -211,11 +216,13 @@ export default function AdminCustomers() {
             <option value="balance-desc">미수금 높은순</option>
             <option value="balance-asc">미수금 낮은순</option>
           </select>
+          <ResetFilters active={!!search} reset={() => setSearch("")} />
           {!isLoading && !isError && <p role="status">{search.trim() ? "검색 결과" : "전체 거래처"} <strong>{filtered.length}곳</strong></p>}
         </div>
 
+        {balanceError && !isError && <ListRetry subject="거래처 잔액" retry={retryBalances} />}
         {isError ? (
-          <div role="alert">거래처를 불러오지 못했습니다. <Button variant="outline" onClick={() => refetch()}>다시 시도</Button></div>
+          <ListRetry subject="거래처" retry={retryList} />
         ) : isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-none" />)}
@@ -498,7 +505,7 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
           <Field label="초기 비밀번호 (비워두면 사업자등록번호로 자동 설정)">
             <Input type="password" value={form.password} onChange={set("password")} placeholder="비워두면 사업자등록번호" data-testid="input-new-password" />
           </Field>
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-muted/30 p-3">
+          <label className="flex cursor-pointer items-start gap-2.5 border-t py-3">
             <input
               type="checkbox"
               checked={form.isStore}
@@ -617,7 +624,7 @@ function EditCustomerDialog({ customer, onClose }: { customer: PublicCustomer | 
           <Field label="기본 배송지">
             <Input value={form.defaultAddress} onChange={set("defaultAddress")} placeholder="배송지 주소" data-testid="input-edit-default-address" />
           </Field>
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-muted/30 p-3">
+          <label className="flex cursor-pointer items-start gap-2.5 border-t py-3">
             <input
               type="checkbox"
               checked={form.isStore}
@@ -632,7 +639,7 @@ function EditCustomerDialog({ customer, onClose }: { customer: PublicCustomer | 
               </span>
             </span>
           </label>
-          <div className="space-y-1.5 rounded-md border border-border bg-muted/40 px-3 py-2.5">
+          <div className="space-y-1.5 border-t py-3">
             <p className="text-[11px] text-muted-foreground">비밀번호</p>
             <ResetPasswordButton customer={customer} />
           </div>
@@ -811,7 +818,7 @@ function ResetPasswordButton({ customer }: { customer: PublicCustomer | null }) 
       </div>
 
       {link && (
-        <div className="rounded-md border bg-muted/30 p-2">
+        <div className="border-t py-3">
           <div className="text-[10px] text-muted-foreground">
             이 링크를 카카오톡이나 문자로 보내주세요. 1시간 동안만 쓸 수 있습니다.
           </div>
@@ -826,7 +833,7 @@ function ResetPasswordButton({ customer }: { customer: PublicCustomer | null }) 
       )}
 
       {isOwner && pwOpen && (
-        <div className="rounded-md border bg-muted/30 p-2">
+        <div className="border-t py-3">
           <div className="text-[10px] text-muted-foreground">
             새 비밀번호를 지금 바로 지정합니다. 바꾼 뒤 거래처에 직접 알려주세요.
           </div>
@@ -851,7 +858,7 @@ function ResetPasswordButton({ customer }: { customer: PublicCustomer | null }) 
               type="button"
               onClick={savePw}
               disabled={pwPending}
-              className="rounded bg-foreground px-3 py-1 text-[11px] font-medium text-background disabled:opacity-50"
+              className="min-h-11 px-2 text-sm font-medium underline underline-offset-4 disabled:opacity-50"
               data-testid="button-save-customer-password"
             >
               {pwPending ? "변경 중…" : "변경"}
@@ -860,7 +867,7 @@ function ResetPasswordButton({ customer }: { customer: PublicCustomer | null }) 
 
           {savedPw && (
             <div
-              className="mt-2 rounded-md border border-emerald-300/60 bg-emerald-50/60 p-2 dark:bg-emerald-950/20"
+              className="mt-2 border-t py-3"
               data-testid="box-saved-password"
             >
               <div className="text-[10px] text-emerald-900 dark:text-emerald-200">
@@ -912,7 +919,7 @@ function Field({ label, required, children }: { label: string; required?: boolea
 }
 
 function CustomerDetail({ id, onClose, onOpenOrder }: { id: number | null; onClose: () => void; onOpenOrder: (oid: number) => void }) {
-  const { data, isLoading } = useQuery<{ customer: PublicCustomer; orders: Order[] }>({
+  const { data, isLoading, isError, refetch } = useQuery<{ customer: PublicCustomer; orders: Order[] }>({
     queryKey: ["/api/admin/customers", id],
     enabled: id != null,
   });
@@ -923,7 +930,7 @@ function CustomerDetail({ id, onClose, onOpenOrder }: { id: number | null; onClo
         <DialogHeader>
           <DialogTitle>{data?.customer.businessName ?? "거래처 상세"}</DialogTitle>
         </DialogHeader>
-        {isLoading || !data ? (
+        {isError ? <ListRetry subject="거래처 상세" retry={refetch} /> : isLoading || !data ? (
           <Skeleton className="h-48 w-full" />
         ) : (
           <div className="space-y-5">
@@ -990,11 +997,11 @@ export function CustomerPricesSection({ customerId }: { customerId: number }) {
   const [open, setOpen] = useState(false);
   const [edits, setEdits] = useState<Record<number, string>>({});
 
-  const { data: products } = useQuery<Product[]>({
+  const { data: products, isError: productError, refetch: retryProducts } = useQuery<Product[]>({
     queryKey: ["/api/products"],
     enabled: open,
   });
-  const { data: prices } = useQuery<CustomerPrice[]>({
+  const { data: prices, isError: priceError, refetch: retryPrices } = useQuery<CustomerPrice[]>({
     queryKey: [`/api/admin/customers/${customerId}/prices`],
     enabled: open,
   });
@@ -1055,14 +1062,16 @@ export function CustomerPricesSection({ customerId }: { customerId: number }) {
             <Button
               size="sm"
               onClick={() => saveMut.mutate()}
-              disabled={saveMut.isPending || !products}
+              disabled={saveMut.isPending || !products || !prices || productError || priceError}
               data-testid="button-save-customer-prices"
               className="shrink-0"
             >
               {saveMut.isPending ? "저장 중…" : "이 거래처 가격 저장"}
             </Button>
           </div>
-          {!products ? (
+          {productError ? <ListRetry subject="상품" retry={retryProducts} />
+            : priceError ? <ListRetry subject="전용 가격" retry={retryPrices} />
+            : !products || !prices ? (
             <Skeleton className="h-32 w-full" />
           ) : products.length === 0 ? (
             <div className="py-4 text-center text-xs text-muted-foreground">등록된 상품이 없습니다.</div>

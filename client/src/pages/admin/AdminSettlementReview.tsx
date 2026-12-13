@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import {useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
@@ -38,9 +39,9 @@ export default function AdminSettlementReview(){
  const differences = view?.rows.filter((row:any) => row.status === '수량 차이') ?? [];
  const [search,setSearch]=useState("");
  const rows = (showAll ? view?.rows ?? [] : differences).filter((r:any)=>
-   [r.customer,r.product].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+   matchesSearch(search,[r.customer,r.product]));
 
- return <AdminLayout><div className="settlement-review erp-page fin-page fin-settle space-y-5">
+ return <AdminLayout><div className="flow-page settlement-review erp-page fin-page fin-settle space-y-5">
   <header><span className="eyebrow">Settlement</span><h1 className="text-2xl font-semibold">정산 대조</h1><p className="mt-2 text-sm text-muted-foreground">공장 엑셀과 카카오톡을 사이트 발주와 비교합니다. 검토 결과는 이 화면에만 저장되며 주문·발주·장부에는 영향을 주지 않습니다.</p></header>
   <details className="settlement-upload" open={!view}><summary className="cursor-pointer font-medium">새 정산표 대조하기</summary><section className="mt-4" aria-label="정산 파일 가져오기">
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -79,6 +80,8 @@ export default function AdminSettlementReview(){
     <h2>거래처·원두별 수량 차이 <span data-attention={differences.length>0}>{num(differences.length)}건</span></h2>
     <input type="search" aria-label="거래처·원두 검색" placeholder="거래처·원두 검색" value={search} onChange={e=>setSearch(e.target.value)}/>
     <label><input type="checkbox" checked={showAll} onChange={e=>setShowAll(e.target.checked)}/> 전체 항목 보기</label>
+    <span role="status">{showAll ? "전체 항목" : "수량 차이"} 중 {num(rows.length)}건 표시</span>
+    <ResetFilters active={!!search || showAll} reset={()=>{setSearch("");setShowAll(false)}}/>
    </div>
    <table className="settlement-items" aria-label="거래처와 원두별 수량 비교" role="table">
     <thead role="rowgroup"><tr role="row">{['거래처 / 원두','카톡','엑셀','사이트','확인'].map(h=><th scope="col" role="columnheader" key={h}>{h}</th>)}</tr></thead>

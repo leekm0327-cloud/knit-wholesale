@@ -1,3 +1,4 @@
+import { ListRetry, matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -42,14 +43,17 @@ function Row({ label, value }: { label: string; value?: string }) {
   return (
     <div className="flex gap-3 text-sm">
       <span className="w-24 shrink-0 font-ui text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{label}</span>
-      <span className="min-w-0 flex-1 text-foreground">{value}</span>
+      <span className="min-w-0 flex-1">
+        {label === "연락처" && /^[+\d ()-]+$/.test(value)
+          ? <a className="work-phone" href={`tel:${value.replace(/[^+\d]/g, "")}`}>{value}</a> : value}
+      </span>
     </div>
   );
 }
 
 export default function AdminVisitSetups() {
   const { toast } = useToast();
-  const { data: list, isLoading, isError } = useQuery<VisitRequest[]>({
+  const { data: list, isLoading, isError, refetch } = useQuery<VisitRequest[]>({
     queryKey: ["/api/admin/visit-requests"],
     refetchInterval: 60000,
   });
@@ -84,13 +88,12 @@ export default function AdminVisitSetups() {
 
   const all = list ?? [];
   const items = all.filter(it => (status === "all" || it.status === status) &&
-    [it.businessName, it.contactName, it.phone, it.preferredDate1, it.preferredDate2, it.confirmedDate, it.adminMemo, it.message]
-      .join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+    matchesSearch(term, [it.businessName, it.contactName, it.phone, it.preferredDate1, it.preferredDate2, it.confirmedDate, it.adminMemo, it.message]));
   const newCount = all.filter((i) => i.status === "new").length;
 
   return (
     <AdminLayout>
-      <div className="erp-page sales-page sales-visits">
+      <div className="erp-page sales-page sales-visits work-list">
         <div className="mb-2">
           <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">방문 세팅</h1>
           <AdminFold id="AdminVisitSetups.tsx-intro-0"><p className="mt-1 text-sm text-muted-foreground">
@@ -107,13 +110,14 @@ export default function AdminVisitSetups() {
           </select>
           {list && !isError && <>
             <button type="button" aria-pressed={status === "new"} onClick={() => setStatus(status === "new" ? "all" : "new")}>신규 {newCount}건</button>
-            <small aria-live="polite">{items.length}건 표시</small>
+            <ResetFilters active={!!term || status !== "all"} reset={() => { setTerm(""); setStatus("all"); }} />
+          <small aria-live="polite">{items.length}건 표시</small>
           </>}
         </div>
 
         {isLoading ? (
           <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-48 w-full" />)}</div>
-        ) : isError ? <p role="alert">접수 내역을 불러오지 못했습니다.</p> : items.length === 0 ? (
+        ) : isError ? <ListRetry subject="접수 내역" retry={refetch} /> : items.length === 0 ? (
           <Card className="flex flex-col items-center gap-3 py-16 text-center text-sm text-muted-foreground">
             <CalendarCheck className="h-10 w-10 text-muted-foreground/40" />
             {all.length ? "조건에 맞는 신청이 없습니다." : "아직 접수된 신청이 없습니다."}
@@ -147,7 +151,7 @@ export default function AdminVisitSetups() {
                   </div>
 
                   {it.message && it.message.trim() && (
-                    <div className="mt-3 whitespace-pre-wrap rounded-md border border-border bg-muted/30 p-3 text-sm leading-relaxed text-foreground">
+                    <div className="work-message">
                       {it.message}
                     </div>
                   )}
@@ -173,21 +177,21 @@ export default function AdminVisitSetups() {
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
-                        <label className="text-xs text-muted-foreground">방문 확정일</label>
+                        <label htmlFor={`visit-confirmed-${it.id}`} className="text-xs text-muted-foreground">방문 확정일</label>
                         <Input
                           type="date"
                           value={e.confirmedDate ?? it.confirmedDate}
                           onChange={(ev) => patchLocal(it.id, "confirmedDate", ev.target.value)}
-                          data-testid={`input-visit-confirmed-${it.id}`}
+                          id={`visit-confirmed-${it.id}`} data-testid={`input-visit-confirmed-${it.id}`}
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <label className="text-xs text-muted-foreground">관리자 메모</label>
+                        <label htmlFor={`visit-memo-${it.id}`} className="text-xs text-muted-foreground">관리자 메모</label>
                         <Input
                           value={e.adminMemo ?? it.adminMemo}
                           onChange={(ev) => patchLocal(it.id, "adminMemo", ev.target.value)}
                           placeholder="예: 7/15 통화, 오전 방문 확정"
-                          data-testid={`input-visit-memo-${it.id}`}
+                          id={`visit-memo-${it.id}`} data-testid={`input-visit-memo-${it.id}`}
                         />
                       </div>
                     </div>

@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -93,11 +94,11 @@ export default function AdminSupplierPayments() {
   const supplierName = (sid: number) => suppliers?.find((s) => s.id === sid)?.name ?? `#${sid}`;
 
   const needle = term.trim().toLowerCase();
-  const results = (payments ?? []).filter(row => !needle || [supplierName(row.supplierId), row.paidAt, METHOD_LABEL[row.method], row.memo].join(" ").toLowerCase().includes(needle));
+  const results = (payments ?? []).filter(row => matchesSearch(term, [supplierName(row.supplierId), row.paidAt, METHOD_LABEL[row.method], row.memo]));
 
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-supplierpayments">
+      <div className="flow-page erp-page desk-page desk-supplierpayments">
         <div className="eyebrow">Supplier Payments</div>
         <h1 className="desk-title">공장 지급 관리</h1>
         <AdminFold id="AdminSupplierPayments.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">OEM 공장에 송금한 지급 내역 등록 · 채무 차감</p></AdminFold>
@@ -160,6 +161,7 @@ export default function AdminSupplierPayments() {
           <div className="desk-directory">
             <h2>지급 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
             <input type="search" placeholder="공급처·지급일·수단·메모 검색" aria-label="지급 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
+            <ResetFilters active={!!term} reset={()=>setTerm("")} />
           </div>
           {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
@@ -167,7 +169,7 @@ export default function AdminSupplierPayments() {
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다. <button onClick={() => setTerm("")}>검색 해제</button></p> : !payments || payments.length === 0 ? (
+          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !payments || payments.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Wallet className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">등록된 지급 내역이 없습니다.</p>

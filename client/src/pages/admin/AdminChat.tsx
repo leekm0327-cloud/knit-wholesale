@@ -1,3 +1,4 @@
+import { ListRetry, matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState, useEffect, useRef } from "react";
@@ -39,7 +40,7 @@ export default function AdminChat() {
 
   useEffect(() => { ensureChatNotifyPermission(); }, []);
 
-  const { data: threadsData, isLoading: threadsLoading, isError: threadsError } = useQuery<ThreadsResponse>({
+  const { data: threadsData, isLoading: threadsLoading, isError: threadsError, refetch: reloadThreads } = useQuery<ThreadsResponse>({
     queryKey: ["/api/admin/chat/threads"],
     queryFn: async () => (await apiRequest("GET", "/api/admin/chat/threads")).json(),
     refetchInterval: 15000,
@@ -48,7 +49,7 @@ export default function AdminChat() {
   const [unread, setUnread] = useState(false);
   const threads = threadsData?.threads ?? [];
   const visible = threads.filter(t => (!unread || t.unread > 0) &&
-    [t.businessName, t.lastBody].join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+    matchesSearch(term, [t.businessName, t.lastBody]));
   const { toast } = useToast();
 
   async function removeThread(customerId: number, name: string) {
@@ -66,7 +67,7 @@ export default function AdminChat() {
 
   return (
     <AdminLayout>
-      <div className="erp-page sales-page sales-chat">
+      <div className="erp-page sales-page sales-chat work-list" data-reading={!!selectedId}>
         <div className="eyebrow">Chat</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">거래처 채팅</h1>
         <AdminFold id="AdminChat.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">거래처와 1:1로 메시지를 주고받습니다. 거래처가 보낸 메시지는 알림센터에도 표시됩니다.</p></AdminFold>
@@ -79,14 +80,15 @@ export default function AdminChat() {
               <div className="sales-tools">
                 <input type="search" aria-label="상호·마지막 메시지" placeholder="상호·마지막 메시지" value={term} onChange={e => setTerm(e.target.value)} />
                 <button type="button" aria-pressed={unread} onClick={() => setUnread(!unread)}>안 읽음 {threadsData && threads.filter(t => t.unread > 0).length}</button>
-                {threadsData && <small aria-live="polite">{visible.length}개 대화</small>}
+                <ResetFilters active={!!term || unread} reset={() => { setTerm(""); setUnread(false); }} />
+          {threadsData && <small aria-live="polite">{visible.length}개 대화</small>}
               </div>
             </div>
             {threadsLoading ? (
               <div className="space-y-2 p-4">
                 {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}
               </div>
-            ) : threadsError ? <p role="alert">대화 목록을 불러오지 못했습니다.</p> : threads.length === 0 ? (
+            ) : threadsError ? <ListRetry subject="대화 목록" retry={reloadThreads} /> : threads.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-12 text-center">
                 <MessageSquare className="h-8 w-8 text-muted-foreground/40" />
                 <p className="text-sm text-muted-foreground">아직 대화가 없습니다.</p>
@@ -98,7 +100,7 @@ export default function AdminChat() {
                 {visible.map((t) => (
                   <div
                     key={t.customerId} data-selected={t.customerId === selectedId}
-                    className={`flex items-center ${selectedId === t.customerId ? "bg-muted/50" : ""}`}
+                    className="flex items-center"
                   >
                     <button
                       onClick={() => navigate(`/admin/chat/${t.customerId}`)}
@@ -114,7 +116,7 @@ export default function AdminChat() {
                           {t.lastSender === "admin" ? "나: " : ""}{t.lastBody}
                         </span>
                         {t.unread > 0 && (
-                          <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                          <span className="work-unread">
                             {t.unread}
                           </span>
                         )}
@@ -138,7 +140,7 @@ export default function AdminChat() {
           {/* 대화창 */}
           <div className={selectedId ? "" : "hidden lg:block"}>
             {selectedId ? (
-              <Conversation customerId={selectedId} onBack={() => navigate("/admin/chat")} />
+              <Conversation customerId={selectedId} threadName={threads.find(t => t.customerId === selectedId)?.businessName} onBack={() => navigate("/admin/chat")} />
             ) : (
               <Card className="flex h-[400px] flex-col items-center justify-center gap-2 text-center">
                 <MessageSquare className="h-9 w-9 text-muted-foreground/40" />
@@ -152,18 +154,19 @@ export default function AdminChat() {
   );
 }
 
-function Conversation({ customerId, onBack }: { customerId: number; onBack: () => void }) {
+function Conversation({ customerId, threadName, onBack }: { customerId: number; threadName?: string; onBack: () => void }) {
   const { toast } = useToast();
   const [text, setText] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const sendingRef = useRef(false); // 중복 전송(한글 IME Enter 이중 발생 등) 방지
 
-  const { data, isLoading, isError } = useQuery<MessagesResponse>({
+  const { data, isLoading, isError, refetch } = useQuery<MessagesResponse>({
     queryKey: ["/api/admin/chat", customerId],
     queryFn: async () => (await apiRequest("GET", `/api/admin/chat/${customerId}`)).json(),
     refetchInterval: 10000,
   });
   const messages = data?.messages ?? [];
+  const customerName = data?.customer.businessName || threadName;
 
   useEffect(() => {
     // 관리자가 열면 목록의 미읽음 배지도 갱신
@@ -193,7 +196,7 @@ function Conversation({ customerId, onBack }: { customerId: number; onBack: () =
   };
 
   async function removeThread() {
-    const name = data?.customer.businessName ?? "이 거래처";
+    const name = customerName ?? "이 거래처";
     if (!confirm(`'${name}'와의 대화를 삭제할까요?\n주고받은 메시지가 모두 삭제되며 되돌릴 수 없습니다.`)) return;
     try {
       await apiRequest("DELETE", `/api/admin/chat/${customerId}`);
@@ -219,20 +222,20 @@ function Conversation({ customerId, onBack }: { customerId: number; onBack: () =
   }
 
   return (
-    <Card className="flex h-[70vh] flex-col overflow-hidden">
+    <Card className="work-conversation flex flex-col overflow-hidden">
       {/* 헤더 */}
       <div className="flex items-center gap-2 border-b p-4">
         <button onClick={onBack} className="text-muted-foreground hover:text-foreground lg:hidden" aria-label="뒤로">
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div className="min-w-0">
-          <div className="truncate text-sm font-semibold text-foreground">{data?.customer.businessName ?? "…"}</div>
+          <div className="truncate text-sm font-semibold text-foreground">{customerName || (isLoading ? "불러오는 중…" : "거래처 대화")}</div>
           <div className="truncate text-xs text-muted-foreground">{data?.customer.managerName}</div>
         </div>
         {data && <a href={`#/admin/customers/${customerId}/overview`} className="sales-link shrink-0">거래처 정보</a>}
         <button
           onClick={removeThread}
-          title="대화 전체 삭제"
+          aria-label="대화 전체 삭제" title="대화 전체 삭제" disabled={!customerName}
           data-testid="button-delete-thread"
           className="ml-auto shrink-0 rounded p-2 text-muted-foreground hover:bg-muted hover:text-destructive"
         >
@@ -241,13 +244,13 @@ function Conversation({ customerId, onBack }: { customerId: number; onBack: () =
       </div>
 
       {/* 메시지 목록 */}
-      <div ref={scrollRef} className="flex-1 space-y-2 overflow-y-auto bg-muted/20 p-4">
+      <div ref={scrollRef} className="work-messages" role="log" aria-label="주고받은 메시지">
         {isLoading ? (
           <div className="space-y-2">
             <Skeleton className="h-10 w-2/3" />
             <Skeleton className="ml-auto h-10 w-1/2" />
           </div>
-        ) : isError ? <p role="alert">메시지를 불러오지 못했습니다.</p> : messages.length === 0 ? (
+        ) : isError ? <ListRetry subject="메시지" retry={refetch} /> : messages.length === 0 ? (
           <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
             첫 메시지를 보내보세요.
           </div>
@@ -255,35 +258,18 @@ function Conversation({ customerId, onBack }: { customerId: number; onBack: () =
           messages.map((m) => {
             const mine = m.sender === "admin";
             return (
-              <div key={m.id} className={`group flex items-center gap-1 ${mine ? "justify-end" : "justify-start"}`}>
-                {mine && (
-                  <button
-                    onClick={() => removeMessage(m.id)}
-                    title="메시지 삭제"
-                    aria-label="메시지 삭제"
-                    className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-                <div className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-sm ${
-                  mine ? "bg-foreground text-background" : "border border-border bg-card text-foreground"
-                }`}>
-                  <div className="whitespace-pre-wrap break-words">{m.body}</div>
-                  <div className={`mt-1 text-[10px] ${mine ? "text-background/60" : "text-muted-foreground"}`}>
-                    {fmtTime(m.createdAt)}
+              <div key={m.id} className="work-chat-line" data-outgoing={mine}>
+                <div>
+                  <div className="work-chat-meta">
+                    <strong>{mine ? "니트커피" : customerName || "거래처"}</strong>
+                    <time>{fmtTime(m.createdAt)}</time>
                   </div>
+                  <p>{m.body}</p>
                 </div>
-                {!mine && (
-                  <button
-                    onClick={() => removeMessage(m.id)}
-                    title="메시지 삭제"
-                    aria-label="메시지 삭제"
-                    className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
+                <button type="button" onClick={() => removeMessage(m.id)}
+                  title="메시지 삭제" aria-label={`${fmtTime(m.createdAt)} 메시지 삭제`}>
+                  <Trash2 size={15} aria-hidden="true" />
+                </button>
               </div>
             );
           })
@@ -299,12 +285,12 @@ function Conversation({ customerId, onBack }: { customerId: number; onBack: () =
             // 한글 IME 조합 중 Enter는 무시 (조합 확정 Enter가 이중 전송되는 문제 방지)
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSend(); }
           }}
-          placeholder="메시지를 입력하세요 (Enter 전송 · Shift+Enter 줄바꿈)"
+          placeholder="메시지 입력" aria-label="메시지 입력, Enter로 전송, Shift와 Enter로 줄바꿈"
           rows={1}
           data-testid="input-chat"
           className="max-h-32 min-h-[42px] flex-1 resize-none"
         />
-        <Button onClick={onSend} disabled={send.isPending || !text.trim()} data-testid="btn-send" className="h-[42px] shrink-0">
+        <Button onClick={onSend} disabled={send.isPending || !text.trim()} aria-label="전송" data-testid="btn-send" className="h-[42px] shrink-0">
           <Send className="h-4 w-4" />
         </Button>
       </div>

@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { orderShop, orderItems } from "@/lib/admin-order-view";
@@ -96,7 +97,7 @@ export default function Dashboard() {
   const [term, setTerm] = useState("");
   const [pending, setPending] = useState(false);
   const visible = (orders ?? []).filter(o => (!pending || o.status === "pending") &&
-    (!term.trim() || [o.orderNo, orderShop(o)].join(" ").toLowerCase().includes(term.trim().toLowerCase())));
+    (!term.trim() || matchesSearch(term,[o.orderNo, orderShop(o), ...orderItems(o).map(i=>i.name)])));
   const chartData = (stats?.monthly ?? []).map((m) => ({
     month: m.month.slice(2).replace("-", "."),
     revenue: Math.round(m.revenue / 1000),
@@ -104,7 +105,7 @@ export default function Dashboard() {
 
   return (
     <AdminLayout>
-      <div className="erp-page sales-page sales-summary">
+      <div className="flow-page erp-page sales-page sales-summary">
         <div className="mb-6 flex items-center justify-between">
           <div>
             <div className="eyebrow">Dashboard</div>
@@ -221,8 +222,9 @@ export default function Dashboard() {
           <div className="border-b p-5">
             <h2 className="text-sm font-semibold text-foreground">최근 주문</h2>
             <div className="sales-tools">
-              <input type="search" aria-label="상호·주문번호" placeholder="상호·주문번호" value={term} onChange={e => setTerm(e.target.value)} />
+              <input type="search" aria-label="상호·주문번호·상품명" placeholder="상호·주문번호·상품명" value={term} onChange={e => setTerm(e.target.value)} />
               <button type="button" aria-pressed={pending} onClick={() => setPending(!pending)}>미처리만</button>
+              <ResetFilters active={!!term || pending} reset={()=>{setTerm("");setPending(false)}}/>
               {orders && <small aria-live="polite">{visible.length}건 중 최근 {Math.min(10,visible.length)}건</small>}
             </div>
           </div>

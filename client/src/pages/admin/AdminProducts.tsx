@@ -1,3 +1,4 @@
+import { matchesSearch, ListRetry } from "@/components/AdminListTools";
 import { productDetailKind, storedDetailObject, productThumbnail } from "@shared/product-detail-kind";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -102,7 +103,11 @@ function parseStoredImages(p: Product): string[] {
 export default function AdminProducts() {
   const { toast } = useToast();
   const { data: products, isLoading, isError, refetch } = useQuery<Product[]>({ queryKey: ["/api/products?includeHidden=true"] });
-  const { data: categoryRows } = useQuery<ProductCategory[]>({ queryKey: ["/api/product-categories"] });
+  const { data: categoryRows, isError: categoryError, refetch: retryCategory } = useQuery<ProductCategory[]>({ queryKey: ["/api/product-categories"] });
+  function retryList() {
+    void refetch();
+    if (categoryError) void retryCategory();
+  }
   const categoryOptions = (categoryRows ?? [])
     .slice()
     .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
@@ -124,6 +129,13 @@ export default function AdminProducts() {
     const c = categoryOptions.find(c => c.key === key);
     return c ? [c.groupLabel, c.label].filter(Boolean).join(" › ") : CATEGORY_LABEL[key] ?? key;
   };
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const applied = [
+    groupFilter !== "all" && groupFilter,
+    categoryFilter !== "all" && (categoryOptions.find(c => c.key === categoryFilter)?.label ?? categoryFilter),
+    saleFilter !== "all" && (saleFilter === "1" ? "판매 중" : "품절"),
+    sort !== "order" && (sort === "name" ? "상품명순" : "낮은 가격순"),
+  ].filter(Boolean);
   const resetFilters = () => { setSearch(""); setGroupFilter("all"); setCategoryFilter("all"); setSaleFilter("all"); setSort("order"); };
   const visibleProducts = (products ?? []).filter(p => {
     const c = categoryOptions.find(c => c.key === p.category);
@@ -131,7 +143,7 @@ export default function AdminProducts() {
       && (groupFilter === "all" || c?.groupLabel === groupFilter)
       && (categoryFilter === "all" || p.category === categoryFilter)
       && (saleFilter === "all" || p.available === Number(saleFilter))
-      && [p.name, p.origin, p.ecountCode, categoryLabel(p.category)].join(" ").toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
+      && matchesSearch(search, [p.name, p.origin, p.ecountCode, categoryLabel(p.category)]);
   }).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "ko") : sort === "price" ? a.price - b.price || a.id - b.id : a.sortOrder - b.sortOrder || a.id - b.id);
   const invalidateProducts = () => queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith("/api/products") || q.queryKey[0] === "/api/admin/offer-list" });
   async function toggleHidden(p: Product) {
@@ -281,7 +293,7 @@ export default function AdminProducts() {
 
   return (
     <AdminLayout>
-      <div className="product-directory erp-page">
+      <div className="product-directory erp-page work-list">
         <header className="management-heading">
           <div>
             <div className="eyebrow">Products</div>
@@ -302,8 +314,16 @@ export default function AdminProducts() {
         {stockOpen && <ProductStockPanel />}
 
         <section className="product-filters" aria-label="상품 찾기">
-          <div className="product-fields">
+          {categoryError && !isError && <ListRetry subject="상품 분류" retry={retryCategory} />}
+          <div className="work-product-search">
             <div className="col-span-2"><Label htmlFor="product-search">상품 검색</Label><Input id="product-search" type="search" className="mt-1.5" placeholder="상품명, 원산지, 품목코드 검색" value={search} onChange={e => setSearch(e.target.value)} /></div>
+            <button type="button" aria-expanded={filtersOpen} aria-controls="product-options"
+              onClick={() => setFiltersOpen(!filtersOpen)}>
+              필터·정렬{applied.length > 0 ? ` ${applied.length}` : ""} {filtersOpen ? "−" : "+"}
+            </button>
+          </div>
+          {applied.length > 0 && !filtersOpen && <p className="work-active">{applied.join(" · ")}</p>}
+          <div className="product-fields" id="product-options" data-expanded={filtersOpen}>
             <div><Label htmlFor="product-group">대분류</Label><select id="product-group" className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 text-sm" value={groupFilter} onChange={e => { setGroupFilter(e.target.value); setCategoryFilter("all"); }}><option value="all">전체 대분류</option>{Array.from(new Set(categoryOptions.map(c => c.groupLabel).filter(Boolean))).map(g => <option key={g} value={g}>{g}</option>)}</select></div>
             <div><Label htmlFor="product-category-filter">상품 분류</Label><select id="product-category-filter" className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 text-sm" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="all">전체 분류</option>{categoryOptions.filter(c => groupFilter === "all" || c.groupLabel === groupFilter).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}</select></div>
             <div><Label htmlFor="product-sale-filter">판매 상태</Label><select id="product-sale-filter" className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 text-sm" value={saleFilter} onChange={e => setSaleFilter(e.target.value)}><option value="all">전체 상태</option><option value="1">판매중</option><option value="0">품절</option></select></div>
@@ -318,10 +338,10 @@ export default function AdminProducts() {
           {showHidden && <p className="product-hint">숨긴 상품은 주문 목록과 오퍼리스트에서 제외됩니다. 과거 주문·정산 기록은 유지됩니다.</p>}
           <div className="product-results">
             <p role="status">{isLoading ? "상품 확인 중…" : isError ? "목록 확인 필요" : `검색 결과 ${visibleProducts.length}개`}</p>
-            <button type="button" onClick={resetFilters}>필터 초기화</button>
+            {(!!search || applied.length > 0) && <button type="button" onClick={resetFilters}>필터 초기화</button>}
           </div>
         </section>
-        {isError ? <Card className="p-8 text-center"><p>상품을 불러오지 못했습니다.</p><Button className="mt-3" variant="outline" onClick={() => refetch()}>다시 시도</Button></Card> : isLoading ? (
+        {isError ? <ListRetry subject="상품" retry={retryList} /> : isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-none" />)}
           </div>

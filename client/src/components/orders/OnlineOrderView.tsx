@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Download, RefreshCw } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -106,7 +107,7 @@ export function OnlineOrders<T extends Row>({ orders, queues, searchText, status
   const active = groups.find(group => group.title === queue) ?? groups[0];
   const term = text.trim().toLowerCase();
   const filtered = orders.filter(o => active.match(o) && (!state || status?.value(o) === state)
-    && (!term || [o.id, o.buyerName, searchText(o)].join(" ").toLowerCase().includes(term)));
+    && (!term || matchesSearch(term, [o.id, o.buyerName, searchText(o)])));
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const current = Math.min(page, pages);
   const visible = filtered.slice((current - 1) * pageSize, current * pageSize);
@@ -116,6 +117,12 @@ export function OnlineOrders<T extends Row>({ orders, queues, searchText, status
   function resetSelection() {
     setPage(1);
     setChosen([]);
+  }
+  function resetFilters() {
+    resetSelection();
+    setQueue("");
+    setText("");
+    setState("");
   }
   function changePage(next: number) {
     setPage(next);
@@ -147,16 +154,19 @@ export function OnlineOrders<T extends Row>({ orders, queues, searchText, status
           {Object.entries(status.labels).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select>}
       </div>
+      {!!orders.length && (!!text || !!state || active !== groups[0]) &&
+        <div className="work-result">
+          <span role="status">조회 {orders.length}건 중 {filtered.length}건 표시</span>
+          <ResetFilters active reset={resetFilters} />
+        </div>}
       <div ref={results} className="on-results" tabIndex={-1}>
         {filtered.length === 0 ? (
           <div role="status" className="on-empty">
-            {orders.length ? <>조건에 맞는 주문이 없습니다. <button className="on-link" onClick={() => {
-              resetSelection(); setQueue(""); setText(""); setState("");
-            }}>필터 초기화</button></> : "조회한 기간과 조건에 해당하는 주문이 없습니다."}
+            {orders.length ? "조건에 맞는 주문이 없습니다." : "조회한 기간과 조건에 해당하는 주문이 없습니다."}
           </div>
         ) : (
           <>
-            <div className="on-bulk">
+            <div className="on-bulk" data-bulk={!!selected.length}>
               <label>
                 <input type="checkbox" checked={allVisible}
                   ref={node => { if (node) node.indeterminate = !allVisible && visible.some(o => ids.has(o.id)); }}
@@ -171,9 +181,9 @@ export function OnlineOrders<T extends Row>({ orders, queues, searchText, status
                 현재 페이지
               </label>
               <span aria-live="polite">{selected.length ? "선택 " + selected.length : "결과 " + filtered.length}건</span>
-              {selected.length > 0 && <button className="on-link" onClick={() => setChosen([])}>해제</button>}
-              <button disabled={!selected.length} onClick={() => download(selected)} aria-label="선택한 주문 준비 목록 CSV 다운로드">
-                <Download size={15} />준비 목록
+              {selected.length > 0 && <button className="on-link" onClick={() => setChosen([])}>선택 해제</button>}
+              <button disabled={!selected.length} onClick={() => download(selected)} aria-label={`선택한 주문 ${selected.length}건 준비 목록 CSV 다운로드`}>
+                <Download size={15} />준비 목록 CSV
               </button>
             </div>
             {visible.map(order => (

@@ -1,3 +1,4 @@
+import { ListRetry, matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-sales.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
@@ -45,12 +46,11 @@ export default function AdminCustomerActivity() {
   const [onlyOverdue, setOnlyOverdue] = useState(false);
 
   const key = `/api/admin/customer-activity?days=${days}&beanOnly=${beanOnly ? 1 : 0}`;
-  const { data, isLoading, isError } = useQuery<Res>({ queryKey: [key] });
+  const { data, isLoading, isError, refetch } = useQuery<Res>({ queryKey: [key] });
 
   const rows = useMemo(() => {
-    const query = term.trim().toLowerCase();
     const all = (data?.rows ?? []).filter(r => (!never || r.daysSince < 0) &&
-      [r.businessName, r.managerName, r.phone].join(" ").toLowerCase().includes(query));
+      matchesSearch(term, [r.businessName, r.managerName, r.phone]));
     if (!onlyOverdue) return all;
     return all.filter((r) => r.overdue).sort((a, b) => b.overdueRatio - a.overdueRatio);
   }, [data, onlyOverdue, never, term]);
@@ -84,7 +84,7 @@ export default function AdminCustomerActivity() {
 
   return (
     <AdminLayout>
-      <div className="erp-page sales-page sales-activity">
+      <div className="erp-page sales-page sales-activity work-list">
         <div className="eyebrow">Activity</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">미주문 거래처</h1>
         <AdminFold id="AdminCustomerActivity.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -108,7 +108,7 @@ export default function AdminCustomerActivity() {
                   className="w-24"
                   data-testid="input-days"
                 />
-                <div className="flex gap-1">
+                <div className="work-presets">
                   {PRESETS.map((d) => (
                     <Button
                       key={d} aria-pressed={days === d}
@@ -188,7 +188,8 @@ export default function AdminCustomerActivity() {
             <h2 className="text-sm font-semibold text-foreground">
               {never ? "주문 이력 없음" : onlyOverdue ? "주기를 넘긴 거래처" : "미주문 거래처"}
             </h2>
-            <span className="text-xs text-muted-foreground">{rows.length}곳</span>
+            <ResetFilters active={!!term || never || onlyOverdue} reset={() => { setTerm(""); setNever(false); setOnlyOverdue(false); }} />
+          <span className="text-xs text-muted-foreground">{rows.length}곳</span>
           </div>
 
           {isLoading ? (
@@ -197,7 +198,7 @@ export default function AdminCustomerActivity() {
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : isError ? <p role="alert">거래처 목록을 불러오지 못했습니다.</p> : rows.length === 0 ? (
+          ) : isError ? <ListRetry subject="거래처 목록" retry={refetch} /> : rows.length === 0 ? (
             <p className="py-14 text-center text-sm text-muted-foreground">
               {term.trim() || never ? "조건에 맞는 거래처가 없습니다." : onlyOverdue ? "주기를 넘긴 거래처가 없습니다." : "이 기간에 모든 거래처가 주문했습니다."}
             </p>

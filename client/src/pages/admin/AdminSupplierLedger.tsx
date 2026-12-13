@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
@@ -74,6 +75,11 @@ export default function AdminSupplierLedger() {
     },
   });
 
+  const [term, setTerm] = useState("");
+  const entries = (data?.rows ?? []).filter(r => {
+    const fields = r.kind === "purchase" ? ["발주", r.purchaseNo, r.memo] : ["지급", METHOD_LABEL[r.method] ?? r.method, r.memo];
+    return matchesSearch(term, [fmtDate(r.date), ...fields]);
+  });
   const b = data?.balance;
   const period = data?.period ?? null;
 
@@ -87,7 +93,7 @@ export default function AdminSupplierLedger() {
 
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-supplierledger">
+      <div className="flow-page erp-page desk-page desk-supplierledger">
         <Button variant="ghost" size="sm" onClick={() => navigate("/admin/supplier-balances")} className="mb-3 -ml-2">
           <ArrowLeft className="mr-1 h-4 w-4" />
           공장 채무 현황으로
@@ -205,7 +211,12 @@ export default function AdminSupplierLedger() {
                 </div>
                 <span className="text-xs text-muted-foreground">{data!.rows.length}건</span>
               </div>
-              {data!.rows.length === 0 ? (
+              <div className="flow-tools no-print">
+                <input type="search" value={term} aria-label="거래 원장 검색" placeholder="일자·발주번호·지급 수단·메모" onChange={e=>setTerm(e.target.value)}/>
+                <ResetFilters active={!!term} reset={()=>setTerm("")}/>
+                {term && <span role="status">{entries.length}건 표시 · 잔액은 각 거래 당시 기준입니다.</span>}
+              </div>
+              {term && !entries.length ? <p className="py-5">일치하는 거래가 없습니다.</p> : data!.rows.length === 0 ? (
                 <div className="py-12 text-center text-sm text-muted-foreground">{period ? "선택한 기간에 거래 내역이 없습니다." : "거래 내역이 없습니다."}</div>
               ) : (
                 <div className="overflow-x-auto">
@@ -220,7 +231,7 @@ export default function AdminSupplierLedger() {
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {data!.rows.map((r) => (
+                      {entries.map((r) => (
                         <tr key={`${r.kind}-${r.id}`} data-testid={`row-supplier-ledger-${r.kind}-${r.id}`}>
                           <td data-label="일자" className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{fmtDate(r.date)}</td>
                           <td data-label="구분" className="px-4 py-3">

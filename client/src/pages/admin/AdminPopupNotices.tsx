@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useRef, useState, type ChangeEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -58,6 +59,7 @@ export default function AdminPopupNotices() {
   const [imageLoading, setImageLoading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDetailsElement>(null);
+  const [term, setTerm] = useState("");
   const [filter, setFilter] = useState("전체");
   const formCard = useRef<HTMLDivElement>(null);
   const imageRequest = useRef(0);
@@ -167,10 +169,12 @@ export default function AdminPopupNotices() {
     n.active === 1 && (!n.startDate || n.startDate <= t) && (!n.endDate || n.endDate >= t);
 
   const state = (n: PopupNotice) => !n.active ? "꺼짐" : isLive(n) ? "노출 중" : n.startDate && n.startDate > t ? "예정" : "종료";
-  const popups = (data ?? []).filter(n => filter === "전체" || state(n) === filter);
+  const results = (data ?? []).filter(n =>
+    matchesSearch(term, [n.title, n.body, n.startDate, n.endDate, n.orderUntil, n.orderResume, n.deliveryNote]));
+  const popups = results.filter(n => filter === "전체" || state(n) === filter);
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-popupnotices">
+      <div className="erp-page desk-page desk-popupnotices work-list">
         <div className="eyebrow">Popup</div>
         <h1 className="desk-title">팝업 공지</h1>
         <AdminFold id="AdminPopupNotices.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -307,7 +311,9 @@ export default function AdminPopupNotices() {
         {/* 목록 */}
         <Card className="overflow-hidden">
           <div className="desk-directory">
-            <h2>등록된 팝업</h2>
+            <h2>등록된 팝업{data && <small role="status">{popups.length}건</small>}</h2>
+            <input type="search" aria-label="팝업 검색" placeholder="제목·내용·날짜 검색" value={term} onChange={e => setTerm(e.target.value)} />
+            <ResetFilters active={!!term || filter !== "전체"} reset={() => { setTerm(""); setFilter("전체"); }} />
             <div className="desk-tabs">{["전체", "노출 중", "예정", "종료", "꺼짐"].map(tab =>
               <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab}</button>)}</div>
           </div>
@@ -318,7 +324,7 @@ export default function AdminPopupNotices() {
               ))}
             </div>
           ) : !popups.length ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">조건에 맞는 팝업이 없습니다.</p>
+            <p className="py-12 text-center text-sm text-muted-foreground">{data?.length ? "조건에 맞는 팝업이 없습니다." : "등록된 팝업이 없습니다."}</p>
           ) : (
             <div className="divide-y">
               {popups.map((n) => (

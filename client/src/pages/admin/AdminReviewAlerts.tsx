@@ -14,10 +14,19 @@ export default function AdminReviewAlerts(){
  const oauthError=new URLSearchParams(window.location.search).get('cafe24_connection_error');
  async function connect(){setBusy(true);setError('');try{const r=await apiRequest('POST','/api/admin/cafe24/connect',{reviews:true});window.location.assign((await r.json()).url);}catch(e){setError(e instanceof Error?e.message:'연결을 시작하지 못했습니다.');setBusy(false);}}
  async function acknowledge(){if(!data)return;setBusy(true);setError('');try{const r=await apiRequest('POST','/api/admin/cafe24/reviews/acknowledge',{through:data.through});cache.setQueryData(reviewKey,await r.json());}catch(e){setError(e instanceof Error?e.message:'확인 표시를 저장하지 못했습니다.');}finally{setBusy(false);}}
- return <AdminLayout><div className="erp-page online-page on-reviews">
+ function jump(id: string) {
+   const section = document.getElementById(id);
+   section?.focus({ preventScroll: true });
+   section?.scrollIntoView({ block: "start" });
+ }
+ return <AdminLayout><div className="erp-page online-page on-reviews work-list">
    <OnlineHeading channel="Reviews" title="새 리뷰" busy={query.isFetching || busy} refresh={() => void query.refetch()} />
    {(error || oauthError) && <OnlineError message={error || "리뷰 조회 연결이 완료되지 않았습니다. 개발자센터 권한을 확인해 주세요."} />}
-   <section className="on-review">
+   <div className="work-channels" role="group" aria-label="리뷰 바로가기">
+     <button type="button" onClick={() => jump("reviews-cafe")}>자사몰</button>
+     <button type="button" onClick={() => jump("reviews-naver")}>스마트스토어</button>
+   </div>
+   <section className="on-review" id="reviews-cafe" tabIndex={-1}>
      <div className="on-review-name"><h2>자사몰</h2><span>카페24</span></div>
      {query.isPending && <p role="status">리뷰 연결을 확인하고 있습니다.</p>}
      {query.isError && <OnlineError message={"리뷰 수를 확인하지 못했습니다. " + query.error.message} retry={() => void query.refetch()} />}
@@ -35,7 +44,7 @@ export default function AdminReviewAlerts(){
            {busy ? "저장 중…" : data.unread + "건 확인 처리"}
          </Button>}
        </div>
-       {data.unread > 0 && <p className="on-note">확인 처리는 모든 관리자에게 적용되며 리뷰 원문은 유지됩니다.</p>}
+       {data.unread > 0 && <p className="on-note">모든 관리자의 미확인 건수가 함께 바뀝니다. 리뷰 원문은 유지됩니다.</p>}
        <details className="on-review-help">
          <summary>새 리뷰 집계 기준</summary>
          <p>관리자 화면을 열어 두면 1분마다 새 리뷰를 확인합니다. 처음 연결하기 전에 작성된 리뷰는 제외됩니다.</p>
@@ -48,7 +57,7 @@ export default function AdminReviewAlerts(){
        <p className="on-note">게시판 읽기 권한만 추가합니다. 답글은 카페24에서 작성해 주세요.</p>
      </>}
    </section>
-   <section className="on-review">
+   <section className="on-review" id="reviews-naver" tabIndex={-1}>
      <div className="on-review-name"><h2>스마트스토어</h2><span>네이버</span></div>
      <p>판매자센터에서 직접 확인</p>
      <p className="on-note">현재 연결된 네이버 서비스는 새 리뷰 알림을 지원하지 않습니다.</p>

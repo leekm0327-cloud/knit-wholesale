@@ -64,7 +64,7 @@ export default function AdminCafe24Orders(){
        </Button>}
    </div>
  );
- return <AdminLayout><div className="erp-page online-page">
+ return <AdminLayout><div className="erp-page online-page work-list">
    <OnlineHeading channel="Cafe24" title="자사몰 주문" busy={connection.isFetching || list.isFetching}
      refresh={() => { void connection.refetch(); if (connected) { void list.refetch(); if (selected) void detail.refetch(); } }} />
    {connection.isPending && <p role="status">연결 상태를 확인하고 있습니다.</p>}

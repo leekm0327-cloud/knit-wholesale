@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -92,11 +93,11 @@ export default function AdminSuppliers() {
   }
 
   const needle = term.trim().toLowerCase();
-  const results = (suppliers ?? []).filter(row => !needle || [row.name, row.contact, row.phone, row.memo, row.ecountCode].join(" ").toLowerCase().includes(needle));
+  const results = (suppliers ?? []).filter(row => matchesSearch(term, [row.name, row.contact, row.phone, row.memo, row.ecountCode]));
 
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-suppliers">
+      <div className="flow-page erp-page desk-page desk-suppliers">
         <div className="mb-6 flex items-end justify-between">
           <div>
             <div className="eyebrow">Suppliers</div>
@@ -113,6 +114,7 @@ export default function AdminSuppliers() {
           <div className="desk-directory">
             <h2>공급처 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
             <input type="search" placeholder="공급처·담당자·연락처 검색" aria-label="공급처 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
+            <ResetFilters active={!!term} reset={()=>setTerm("")} />
           </div>
           {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
@@ -120,7 +122,7 @@ export default function AdminSuppliers() {
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다. <button onClick={() => setTerm("")}>검색 해제</button></p> : !suppliers || suppliers.length === 0 ? (
+          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !suppliers || suppliers.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Factory className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">

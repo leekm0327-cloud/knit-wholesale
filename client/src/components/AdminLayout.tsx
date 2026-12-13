@@ -14,9 +14,11 @@ import type { Order } from "@shared/schema";
 import { LayoutDashboard, ShoppingBag, ShoppingCart, Package, Store, Users, Wallet, Settings, Search, Menu, LogOut, Loader2, ExternalLink } from "lucide-react";
 import "./admin-erp.css";
 import "./admin-coverage.css";
+import "./admin-lists.css";
+import "./admin-workflow.css";
 import "@/pages/admin/admin-operations.css";
 
-const menuTerms: Record<string, string> = {
+export const menuTerms: Record<string, string> = {
   "/admin/purchases": "매입 공장 원두 OEM",
   "/admin/suppliers": "공장 거래처",
   "/admin/supplier-balances": "미지급 원장",
@@ -24,7 +26,19 @@ const menuTerms: Record<string, string> = {
   "/admin/orders": "송장 택배 배송 출고",
   "/admin/roastery-shipping/manage": "송장 택배 배송 출고 알림톡 검토 부분출고 배정",
   "/admin/web-analytics": "방문자 트래픽 유입 페이지뷰 조회수 사이트 통계",
-  "/admin/products": "매장 원두 재고 실측",
+  "/admin/products": "매장 원두 재고 실측 단가 가격 상품등록 판매중 품절",
+  "/admin/inquiries": "납품 문의 원두 상담 컨설팅 신규",
+  "/admin/visit-setups": "방문 세팅 신청 일정 셋팅",
+  "/admin/chat": "채팅 상담 대화 메시지 일대일 1:1 문의",
+  "/admin/customers": "거래처 연락처 사업자 정보 샘플 승인 등록",
+  "/admin/customer-activity": "미주문 거래처 주문주기 휴면 이탈",
+  "/admin/quotes": "견적 제안 단가표",
+  "/admin/offer-list": "오퍼 리스트 가격표 도매가 PDF",
+  "/admin/product-categories": "상품 분류 카테고리 대분류 소분류",
+  "/admin/board": "게시판 공지 글쓰기",
+  "/admin/news": "소식 발행 초안 뉴스",
+  "/admin/popup-notices": "팝업 공지 휴무 배송 마감",
+  "/admin/review-alerts": "카페24 후기 리뷰",
   "/admin/staff/supply": "입고 식자재 비품",
   "/admin/staff/logs": "생산 폐기 추출",
   "/admin/staff/attendance": "출근 퇴근",
@@ -33,8 +47,8 @@ const menuTerms: Record<string, string> = {
   "/admin/balances": "미수금 원장",
   "/admin/manuals": "제조 업무 지침",
   "/admin/pos-sales": "포스 메뉴 판매량",
-  "/admin/smartstore-orders": "네이버",
-  "/admin/cafe24-orders": "카페24 cafe24"
+  "/admin/smartstore-orders": "네이버 스마트 스토어 발송 배송",
+  "/admin/cafe24-orders": "카페24 cafe24 자사몰 발송 배송"
 };
 const normalize = (s: string) => s.toLowerCase().replace(/[·\s]/g, "");
 
