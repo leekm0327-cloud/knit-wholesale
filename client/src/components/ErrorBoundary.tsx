@@ -1,17 +1,16 @@
 import { Component, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { AlertTriangle, RotateCw } from "lucide-react";
+import { recoveryLinks } from "./RecoveryLinks";
 
 // 화면 렌더 중 예외가 나도 흰 화면이 되지 않도록 감싸는 안전망.
 // (예: 저장된 데이터가 손상되어 JSON.parse가 실패하는 경우)
 type Props = { children: ReactNode };
-type State = { hasError: boolean; message: string };
+type State = { hasError: boolean };
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { hasError: false, message: "" };
+  state: State = { hasError: false };
 
-  static getDerivedStateFromError(error: any): State {
-    return { hasError: true, message: String(error?.message ?? error ?? "") };
+  static getDerivedStateFromError(): State {
+    return { hasError: true };
   }
 
   componentDidCatch(error: any) {
@@ -20,28 +19,25 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.hasError) return this.props.children;
+    const [home] = recoveryLinks(window.location.hash.slice(1));
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6 text-center">
-        <AlertTriangle className="h-10 w-10 text-amber-500/70" />
+      <main className="knit-not-found" role="alert">
         <div>
-          <p className="text-base font-semibold text-foreground">화면을 표시하는 중 문제가 발생했습니다.</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            새로고침하면 대부분 해결됩니다. 저장된 데이터가 사라진 것은 아닙니다.
-          </p>
+          <span>KNIT COFFEE</span>
+          <h1>화면을 열 수 없습니다</h1>
+          <p>저장하지 않은 입력은 사라질 수 있습니다. 주문이나 신청을 보낸 직후라면 내역을 먼저 확인해 주세요.</p>
+          <nav className="knit-recovery" aria-label="화면 복구">
+            <button type="button" onClick={() => window.location.reload()} data-testid="button-reload">새로고침</button>
+            <button type="button" onClick={() => {
+              const url = new URL(window.location.href);
+              url.search = "";
+              url.hash = home.href;
+              window.history.replaceState(null, "", url.href);
+              window.location.reload();
+            }}>{home.label} →</button>
+          </nav>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => window.location.reload()} data-testid="button-reload">
-            <RotateCw className="mr-1.5 h-4 w-4" />
-            새로고침
-          </Button>
-          <Button variant="outline" onClick={() => { window.location.hash = "#/catalog"; window.location.reload(); }}>
-            처음 화면으로
-          </Button>
-        </div>
-        {this.state.message && (
-          <p className="max-w-md break-words text-[11px] text-muted-foreground/70">{this.state.message}</p>
-        )}
-      </div>
+      </main>
     );
   }
 }

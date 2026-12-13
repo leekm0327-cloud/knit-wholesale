@@ -41,7 +41,12 @@ export const menuTerms: Record<string, string> = {
   "/admin/news": "소식 발행 초안 뉴스",
   "/admin/popup-notices": "팝업 공지 휴무 배송 마감",
   "/admin/review-alerts": "카페24 후기 리뷰",
-  "/admin/staff/supply": "입고 식자재 비품",
+  "/admin/staff/supply": "입고 식자재 비품 재고 발주 원두",
+  "/admin/staff/leave": "휴가 반차 승인",
+  "/admin/staff/notices": "직원 공지 전달",
+  "/admin/bank-review": "입금 매칭 통장 거래내역",
+  "/admin/tax-invoices": "전자세금계산서 발행 취소",
+  "/admin/money": "지출 가계부 비용 입력",
   "/admin/staff/logs": "생산 폐기 추출",
   "/admin/staff/attendance": "출근 퇴근",
   "/admin/staff/schedule": "근무표 시프트",
@@ -71,6 +76,13 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
  const menuTitle = useRef<HTMLHeadingElement>(null);
  const searchDialog = useRef<HTMLDivElement>(null);
  const searchOrigin = useRef<HTMLElement | null>(null);
+ function focusMatch(index: number) {
+   const dialog = searchDialog.current;
+   if (!dialog) return;
+   const links = dialog.querySelectorAll<HTMLAnchorElement>(".erp-search-results a");
+   if (index < 0) dialog.querySelector("input")?.focus();
+   else links[Math.min(index, links.length - 1)]?.focus();
+ }
  const reviewAlert=useReviewAlert();
  const newReviews=!reviewAlert.isError&&reviewAlert.data?.state==='ready'?reviewAlert.data.unread:0;
  const isOwner = (user as any)?.adminRole === 'owner';
@@ -313,7 +325,12 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       <input type="search" aria-label="메뉴 이름" placeholder="메뉴 이름 또는 업무 검색" value={search}
         onChange={e => setSearch(e.target.value)}
         onKeyDown={e => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing && matches.length === 1) {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "ArrowDown" && matches.length) {
+            e.preventDefault();
+            focusMatch(0);
+          }
+          if (e.key === "Enter" && matches.length === 1) {
             e.preventDefault();
             setSearchOpen(false);
             navigate(matches[0].path);
@@ -328,8 +345,14 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         }}>검색 지우기</button>}
       </div>
       <div className="erp-search-results" key={searchGroup + ":" + search}>
-        {matches.map(item => (
+        {matches.map((item, index) => (
           <Link key={item.path} href={item.path} aria-current={active?.path === item.path ? "page" : undefined}
+            onKeyDown={e => {
+              if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.nativeEvent.isComposing) return;
+              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+              e.preventDefault();
+              focusMatch(index + (e.key === "ArrowDown" ? 1 : -1));
+            }}
             onClick={() => setSearchOpen(false)}>
             <span>{item.label}{item.owner && <small className="ops-owner-label">대표 전용</small>}</span><small>{sections.find(g => g.id === item.group)?.label}</small>
           </Link>

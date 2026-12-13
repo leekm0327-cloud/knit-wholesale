@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { Link, useRoute } from 'wouter';
 import { ArrowUpRight } from 'lucide-react';
@@ -49,6 +49,7 @@ export default function AdminWorkspace() {
  const {user}=useAuth();
  const group=adminModules.find(g=>g.id===params?.group);
  const [term,setTerm]=useState("");
+ useEffect(() => setTerm(""), [group?.id]);
  const allowed=adminNavigation.filter(i=>i.group===group?.id&&(!i.owner||(user as any)?.adminRole==='owner'));
  const items=allowed.filter(item=>matchesSearch(term,[item.label,menuTerms[item.path],group?.label]));
  const groups=sections[group?.id ?? ""];

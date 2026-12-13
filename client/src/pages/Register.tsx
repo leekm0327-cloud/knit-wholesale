@@ -50,6 +50,10 @@ export default function Register() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting.current) return;
+    if (next || passwordShort || pwMismatch) {
+      document.getElementById(next?.key ?? (passwordShort ? "password" : "passwordConfirm"))?.focus();
+      if (next || passwordShort) return;
+    }
     if (form.password !== form.passwordConfirm) {
       toast({ title: "비밀번호 불일치", description: "비밀번호와 비밀번호 확인이 일치하지 않습니다.", variant: "destructive" });
       return;
@@ -86,14 +90,18 @@ export default function Register() {
   const missing = required.filter(f => !form[f.key as keyof typeof form].trim());
   const filled = required.length - missing.length;
   const next = missing[0];
+  const passwordShort = form.password.length > 0 && form.password.length < 6;
+  const emailInvalid = form.email.length > 0 && !/^[^@\s]+@[^@\s]+$/.test(form.email.trim());
   const field = (f: typeof fields[number]) => {
     const mismatch = f.key === "passwordConfirm" && pwMismatch;
+    const problem = f.key === "password" && passwordShort ? "비밀번호는 6자 이상 입력해 주세요."
+      : f.key === "email" && emailInvalid ? "이메일 주소를 확인해 주세요." : "";
     const key = f.key as keyof typeof form;
     const input = {
       id: key, name: key, autoComplete: f.auto, required: f.required, placeholder: f.placeholder,
       value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value),
-      "aria-invalid": mismatch || undefined,
-      "aria-describedby": mismatch ? "password-error" : f.hint ? key + "-hint" : undefined,
+      "aria-invalid": mismatch || !!problem || undefined,
+      "aria-describedby": mismatch ? "password-error" : problem ? key + "-feedback" : f.hint ? key + "-hint" : undefined,
     };
     return (
       <div className={`public-field ${["email", "defaultAddress"].includes(f.key) ? "span-all" : ""}`} key={f.key}>
@@ -101,6 +109,7 @@ export default function Register() {
         <EntryInput {...input} label={f.label} type={f.type || "text"} minLength={f.type === "password" ? 6 : undefined}
           inputMode={f.key === "bizRegNo" ? "numeric" : undefined} data-testid={`input-${f.key}`} />
         {f.hint && <p className="field-hint" id={f.key + "-hint"}>{f.hint}</p>}
+        {problem && <p id={key + "-feedback"} className="public-error">{problem}</p>}
         {mismatch && <p id="password-error" className="public-error" role="alert">비밀번호가 일치하지 않습니다.</p>}
       </div>
     );
@@ -131,12 +140,14 @@ export default function Register() {
           <details className="public-form-block">
             <summary>기본 배송지 {form.defaultAddress.trim() ? "수정" : "추가"} (선택)</summary><div className="public-form-grid">{field(fields[7])}</div>
           </details>
-          {next && filled > 0 && (
-            <div className="entry-missing">
-              <span>남은 필수 항목 {missing.length}개</span>
-              <button type="button" onClick={() => document.getElementById(next.key)?.focus()}>
-                {next.label} 입력하기
-              </button>
+          {filled > 0 && (next || passwordShort || emailInvalid || pwMismatch) && (
+            <div className="knit-review-form">
+              <p>{next ? "남은 필수 항목 " + missing.length + "개" : "입력 내용을 확인해 주세요."}</p>
+              {missing.map(f => <button key={f.key} type="button"
+                onClick={() => document.getElementById(f.key)?.focus()}>{f.label} 입력</button>)}
+              {emailInvalid && <button type="button" onClick={() => document.getElementById("email")?.focus()}>이메일 확인</button>}
+              {passwordShort && <button type="button" onClick={() => document.getElementById("password")?.focus()}>비밀번호 수정</button>}
+              {pwMismatch && form.passwordConfirm.trim() && <button type="button" onClick={() => document.getElementById("passwordConfirm")?.focus()}>비밀번호 확인</button>}
             </div>
           )}
           {error && <p className="public-error" role="alert">{error}</p>}

@@ -126,12 +126,12 @@ export default function AdminSupplierPayments() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">지급액 *</Label>
-              <Input type="number" step="1" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" data-testid="input-payment-amount" />
+              <Label htmlFor="knit-supplier-payment" className="text-xs">지급액 *</Label>
+              <Input id="knit-supplier-payment" type="number" step="1" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" data-testid="input-payment-amount" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">지급일 *</Label>
-              <Input type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} data-testid="input-payment-date" />
+              <Label htmlFor="knit-supplier-paid-at" className="text-xs">지급일 *</Label>
+              <Input id="knit-supplier-paid-at" type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} data-testid="input-payment-date" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">지급 수단</Label>

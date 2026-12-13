@@ -1,3 +1,4 @@
+import { menuMatches, MenuSearch } from "./MenuSearch";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { BookOpen, LogOut, MoreHorizontal, Package, ShoppingBag, User } from "lucide-react";
@@ -14,6 +15,11 @@ export function MobileTabBar({ count = 0, unread = 0 }: { count?: number; unread
   const [loc, navigate] = useLocation();
   const { logout } = useAuth();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [term, setTerm] = useState("");
+  useEffect(() => { if (!moreOpen) setTerm(""); }, [moreOpen]);
+  const groups = MORE_GROUPS.map(group => ({
+    ...group, items: group.items.filter(item => menuMatches(term, item)),
+  })).filter(group => group.items.length);
   const menuTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => { setMoreOpen(false); }, [loc]);
   useEffect(() => {
@@ -58,7 +64,9 @@ export function MobileTabBar({ count = 0, unread = 0 }: { count?: number; unread
       onOpenAutoFocus={e => { e.preventDefault(); menuTitle.current?.focus(); }}>
       <SheetTitle ref={menuTitle} tabIndex={-1}>파트너 지원</SheetTitle>
       <nav aria-label="파트너 지원">
-        {MORE_GROUPS.map(group => (
+        <MenuSearch term={term} change={setTerm} hint="거래내역서, 샘플, 문의"
+          count={groups.reduce((sum, group) => sum + group.items.length, 0)} />
+        {groups.map(group => (
           <section key={group.title}>
             <h3>{group.title}</h3>
             <div className="knit-menu-list">
@@ -72,7 +80,7 @@ export function MobileTabBar({ count = 0, unread = 0 }: { count?: number; unread
             </div>
           </section>
         ))}
-        <button type="button" className="knit-menu-logout" onClick={async () => {
+        <button hidden={!!term.trim()} type="button" className="knit-menu-logout" onClick={async () => {
           await logout();
           setMoreOpen(false);
           navigate("/login");

@@ -7,7 +7,6 @@ import { Card } from "@/components/ui/card";
 import { LoadError } from "@/components/LoadError";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -171,23 +170,23 @@ export default function Account() {
           <form onSubmit={save} className="space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="상호">
-                <Input value={form.businessName} onChange={(e) => set("businessName", e.target.value)} data-testid="input-businessName" />
+                <Input autoComplete="organization" value={form.businessName} onChange={(e) => set("businessName", e.target.value)} data-testid="input-businessName" />
               </Field>
               <Field label="담당자명">
-                <Input value={form.managerName} onChange={(e) => set("managerName", e.target.value)} data-testid="input-managerName" />
+                <Input autoComplete="name" value={form.managerName} onChange={(e) => set("managerName", e.target.value)} data-testid="input-managerName" />
               </Field>
               <Field label="연락처">
-                <Input value={form.phone} onChange={(e) => set("phone", e.target.value)} data-testid="input-phone" />
+                <Input inputMode="tel" autoComplete="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} data-testid="input-phone" />
               </Field>
               <Field label="사업자등록번호">
-                <Input value={form.bizRegNo} onChange={(e) => set("bizRegNo", e.target.value)} data-testid="input-bizRegNo" />
+                <Input inputMode="numeric" value={form.bizRegNo} onChange={(e) => set("bizRegNo", e.target.value)} data-testid="input-bizRegNo" />
               </Field>
               <Field label="이메일">
-                <Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} data-testid="input-email" />
+                <Input type="email" autoComplete="email" value={form.email} onChange={(e) => set("email", e.target.value)} data-testid="input-email" />
               </Field>
             </div>
             <Field label="기본 배송지">
-              <Input id="partner-address" value={form.defaultAddress} onChange={(e) => set("defaultAddress", e.target.value)} data-testid="input-defaultAddress" />
+              <Input id="partner-address" autoComplete="street-address" value={form.defaultAddress} onChange={(e) => set("defaultAddress", e.target.value)} data-testid="input-defaultAddress" />
             </Field>
             <Button type="submit" disabled={loading} data-testid="button-save-account">
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -262,9 +261,9 @@ function PasswordCard() {
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      <Label className="text-xs">{label}</Label>
+    <label className="block space-y-1.5">
+      <span className="block text-xs">{label}</span>
       {children}
-    </div>
+    </label>
   );
 }

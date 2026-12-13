@@ -1,3 +1,4 @@
+import { menuMatches, MenuSearch } from "./MenuSearch";
 import "./staff-editorial.css";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useEffect, useRef, useState } from "react";
@@ -18,6 +19,8 @@ import {
   User,
   ArrowLeftRight,
   ShoppingCart,
+  Package,
+  ShoppingBag,
   MoreHorizontal,
   ListChecks,
   LogOut,
@@ -52,7 +55,9 @@ const WORK: MenuItem[] = [
   { href: "/staff/manuals", label: "레시피 · 매뉴얼", desc: "업무 방법 검색", icon: ListChecks },
   { href: "/staff/store-performance", label: "매장 성과", desc: "공유된 판매 현황", icon: ChartNoAxesCombined },
   { href: "/staff/dessert", label: "준비 작업", desc: "오늘 할 일", icon: ClipboardList, flag: "knit.staffPrep" },
-  { href: "/staff/supply", label: "발주 · 재고", desc: "입고 확인 · 원두 재고", icon: ShoppingCart },
+  { href: "/staff/supply", label: "발주 · 입고", desc: "구매 기록 · 입고 확인", icon: ShoppingCart },
+  { href: "/staff/supply/stock", label: "원두 재고", desc: "남은 원두 기록", icon: Package },
+  { href: "/staff/supply/bean-orders", label: "원두 주문", desc: "요청 · 진행 확인", icon: ShoppingBag },
 ];
 const PERSONAL: MenuItem[] = [
   { href: "/staff/schedule", label: "스케줄", desc: "근무표 · 내 근무", icon: CalendarDays },
@@ -81,9 +86,14 @@ export function StaffLayout({
   const { data: staff, isLoading, isError, refetch } = useStaff();
   const [location, navigate] = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [term, setTerm] = useState("");
+  useEffect(() => { if (!moreOpen) setTerm(""); }, [moreOpen]);
+  const groups = GROUPS.map(group => ({
+    ...group, items: group.items.filter(item => menuMatches(term, item)),
+  })).filter(group => group.items.length);
   const menuTitle = useRef<HTMLHeadingElement>(null);
   const prepRequested = useRef(false);
-  const current = (href: string) => location === href || location.startsWith(href + "/");
+  const current = (href: string) => location === href;
   const moreActive = GROUPS.some(group => group.items.some(m => !m.flag && current(m.href)));
   useEffect(() => { setMoreOpen(false); }, [location]);
 
@@ -148,7 +158,9 @@ export function StaffLayout({
           }}>
           <SheetTitle tabIndex={-1} ref={menuTitle}>직원 메뉴</SheetTitle>
           <nav aria-label="직원 더보기">
-            {GROUPS.map(group => (
+            <MenuSearch term={term} change={setTerm} hint="원두 재고, 근무표, 연차"
+              count={groups.reduce((sum, group) => sum + group.items.length, 0)} />
+            {groups.map(group => (
               <section key={group.title}>
                 <h3>{group.title}</h3>
                 <div className="knit-menu-list">
@@ -175,7 +187,7 @@ export function StaffLayout({
                 </div>
               </section>
             ))}
-            <button type="button" className="knit-menu-logout" data-testid="more-staff-logout"
+            <button hidden={!!term.trim()} type="button" className="knit-menu-logout" data-testid="more-staff-logout"
               onClick={async () => {
                 if (!confirm("로그아웃 할까요?")) return;
                 try { await apiRequest("POST", "/api/staff/logout"); } catch { /* 세션이 이미 끊겨도 로그인으로 보낸다 */ }

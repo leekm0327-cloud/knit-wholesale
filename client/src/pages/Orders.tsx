@@ -1,3 +1,4 @@
+import { usePartnerLists, useReturnFocus } from "@/components/PartnerLists";
 import { partnerSearch } from "@/components/PartnerFind";
 import { readLines } from "@/lib/documentData";
 import { CustomerShipping, CustomerOrderState, customerOrderState, visibleTracking } from '@/components/CustomerShipping';
@@ -27,13 +28,20 @@ export default function Orders() {
   const [, navigate] = useLocation();
   const { data: orders, isLoading, isError, refetch } = useQuery<(Order & {shipping?:Shipping|null})[]>({ refetchInterval: 15000, refetchOnWindowFocus: true, staleTime: 0, queryKey: ["/api/orders/mine"] });
 
-  const [withTracking, setWithTracking] = useState(false);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [dateRange, setDateRange] = useState("all");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const lists = usePartnerLists();
+  const [saved] = useState(() => lists.orders);
+  const [withTracking, setWithTracking] = useState(saved?.withTracking ?? false);
+  const [query, setQuery] = useState(saved?.query ?? "");
+  const [statusFilter, setStatusFilter] = useState(saved?.statusFilter ?? "all");
+  const [dateRange, setDateRange] = useState(saved?.dateRange ?? "all");
+  const [fromDate, setFromDate] = useState(saved?.fromDate ?? "");
+  const [toDate, setToDate] = useState(saved?.toDate ?? "");
 
+  useReturnFocus(saved && (saved.invoice ? "invoice-" : "order-") + saved.order, !isLoading && !isError);
+  function openOrder(order: number, invoice: boolean) {
+    lists.orders = { query, withTracking, statusFilter, dateRange, fromDate, toDate, order, invoice };
+    navigate((invoice ? "/invoice/" : "/orders/") + order);
+  }
   const filtered = useMemo(() => {
     if (!orders) return [];
     const matches = partnerSearch(query);
@@ -198,9 +206,9 @@ export default function Orders() {
                     </div>
                   </div>
                   <div className="doc-order-actions">
-                    <Button variant="outline" onClick={() => navigate(`/orders/${o.id}`)}
+                    <Button variant="outline" id={"order-" + o.id} onClick={() => openOrder(o.id, false)}
                       data-testid={`button-view-order-${o.id}`}>주문 상세</Button>
-                    <Button variant="outline" onClick={() => navigate(`/invoice/${o.id}`)}
+                    <Button variant="outline" id={"invoice-" + o.id} onClick={() => openOrder(o.id, true)}
                       data-testid={`button-invoice-${o.id}`}>
                       <FileText size={15} /> 거래명세서
                     </Button>

@@ -240,10 +240,10 @@ export default function AdminQuotes() {
 
           {/* 기본 정보 */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5"><Label className="text-xs">발행일</Label>
-              <Input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></div>
-            <div className="space-y-1.5"><Label className="text-xs">유효기간(일)</Label>
-              <Input type="number" min="1" value={validDays} onChange={(e) => setValidDays(e.target.value)} className="w-28" /></div>
+            <div className="space-y-1.5"><Label htmlFor="knit-issue-date" className="text-xs">발행일</Label>
+              <Input id="knit-issue-date" type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="knit-valid-days" className="text-xs">유효기간(일)</Label>
+              <Input id="knit-valid-days" type="number" min="1" value={validDays} onChange={(e) => setValidDays(e.target.value)} className="w-28" /></div>
           </div>
 
           {/* 견적자(니트커피) */}

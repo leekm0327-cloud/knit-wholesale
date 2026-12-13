@@ -151,12 +151,12 @@ export default function AdminExpenseDuplicates() {
         <Card className="mb-5 p-5">
           <div className="fin-dates">
             <div className="space-y-1.5">
-              <Label className="text-xs">시작일</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} data-testid="input-dup-from" />
+              <Label htmlFor="knit-duplicate-start" className="text-xs">시작일</Label>
+              <Input id="knit-duplicate-start" type="date" value={from} onChange={(e) => setFrom(e.target.value)} data-testid="input-dup-from" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">종료일</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} data-testid="input-dup-to" />
+              <Label htmlFor="knit-duplicate-end" className="text-xs">종료일</Label>
+              <Input id="knit-duplicate-end" type="date" value={to} onChange={(e) => setTo(e.target.value)} data-testid="input-dup-to" />
             </div>
           </div>
           <div className="mt-4 space-y-2.5">

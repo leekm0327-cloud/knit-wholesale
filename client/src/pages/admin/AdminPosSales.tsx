@@ -291,12 +291,12 @@ export default function AdminPosSales() {
         <Card className="mb-6 p-4">
           <div className="desk-pos-dates">
             <div className="space-y-1.5">
-              <Label className="text-xs">시작일</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+              <Label htmlFor="knit-pos-start" className="text-xs">시작일</Label>
+              <Input id="knit-pos-start" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">종료일</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
+              <Label htmlFor="knit-pos-end" className="text-xs">종료일</Label>
+              <Input id="knit-pos-end" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={thisMonth}>이번 달</Button>
@@ -439,15 +439,15 @@ export default function AdminPosSales() {
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="w-10 shrink-0 text-xs text-muted-foreground">이전</span>
-                    <Input type="date" value={rngA.from} onChange={(e) => setRngA({ ...rngA, from: e.target.value })} className="w-36" data-testid="input-cmp-a-from" />
+                    <Input type="date" aria-label="이전 기간 시작일" value={rngA.from} onChange={(e) => setRngA({ ...rngA, from: e.target.value })} className="w-36" data-testid="input-cmp-a-from" />
                     <span className="text-xs text-muted-foreground">~</span>
-                    <Input type="date" value={rngA.to} onChange={(e) => setRngA({ ...rngA, to: e.target.value })} className="w-36" data-testid="input-cmp-a-to" />
+                    <Input type="date" aria-label="이전 기간 종료일" value={rngA.to} onChange={(e) => setRngA({ ...rngA, to: e.target.value })} className="w-36" data-testid="input-cmp-a-to" />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="w-10 shrink-0 text-xs text-muted-foreground">기준</span>
-                    <Input type="date" value={rngB.from} onChange={(e) => setRngB({ ...rngB, from: e.target.value })} className="w-36" data-testid="input-cmp-b-from" />
+                    <Input type="date" aria-label="기준 기간 시작일" value={rngB.from} onChange={(e) => setRngB({ ...rngB, from: e.target.value })} className="w-36" data-testid="input-cmp-b-from" />
                     <span className="text-xs text-muted-foreground">~</span>
-                    <Input type="date" value={rngB.to} onChange={(e) => setRngB({ ...rngB, to: e.target.value })} className="w-36" data-testid="input-cmp-b-to" />
+                    <Input type="date" aria-label="기준 기간 종료일" value={rngB.to} onChange={(e) => setRngB({ ...rngB, to: e.target.value })} className="w-36" data-testid="input-cmp-b-to" />
                   </div>
                   <p className="text-[11px] text-muted-foreground">
                     같은 길이의 기간끼리 비교해야 증감이 의미 있습니다. 예: 지난달 1~15일 vs 이번달 1~15일

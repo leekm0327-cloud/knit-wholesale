@@ -487,8 +487,8 @@ export default function AdminOrderNew() {
             <Card className="p-5 space-y-3">
               <h2 className="text-sm font-semibold">04　배송과 메모</h2>
               <div>
-                <label className="mb-1 block text-sm font-semibold text-foreground">희망 배송일</label>
-                <Input
+                <label htmlFor="knit-desired-day" className="mb-1 block text-sm font-semibold text-foreground">희망 배송일</label>
+                <Input id="knit-desired-day"
                   type="date"
                   value={desiredDate}
                   onChange={(e) => setDesiredDate(e.target.value)}

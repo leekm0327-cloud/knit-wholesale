@@ -58,12 +58,14 @@ export default function Inquiry() {
     { id: "inq-message", name: "문의 내용", ready: !!form.message.trim() },
   ];
   const next = requiredFields.find(f => !f.ready);
+  const [review, setReview] = useState(false);
   const showVolume = inquiryType !== "consulting";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting.current) return;
     if ((!unregisteredName && !form.businessName.trim()) || !form.phone.trim() || !form.message.trim()) {
+      if (next) document.getElementById(next.id)?.focus();
       setError("상호 또는 ‘상호 미정’을 선택하고 연락처와 문의 내용을 입력해 주세요.");
       return;
     }
@@ -107,7 +109,7 @@ export default function Inquiry() {
               {inquiryType !== "consulting" ? (
                 <button type="button" className="public-btn" onClick={() => { try { sessionStorage.setItem("knit.sampleIntent", "1"); } catch {} navigate("/register"); }} data-testid="button-go-register">가입하고 샘플 자격 확인</button>
               ) : <Link href="/login" className="public-btn" data-testid="button-go-home">처음으로</Link>}
-              <button type="button" className="public-btn secondary" onClick={() => { setForm(EMPTY); setUnregisteredName(false); setDone(false); }}>추가 문의하기</button>
+              <button type="button" className="public-btn secondary" onClick={() => { setForm(EMPTY); setReview(false); setUnregisteredName(false); setDone(false); }}>추가 문의하기</button>
             </div>
           </div>
         ) : (
@@ -184,6 +186,19 @@ export default function Inquiry() {
                   {next.name} 입력하기
                 </button>
               )}
+              {!next && <details className="knit-review-form" open={review} onToggle={e => setReview(e.currentTarget.open)}>
+                <summary>보내기 전 문의 내용 확인</summary>
+                <dl>
+                  <div><dt>문의 유형</dt><dd>{TYPE_OPTIONS.find(t => t.value === inquiryType)?.title}</dd></div>
+                  <div><dt>상호</dt><dd>{unregisteredName ? "상호 미정" : form.businessName.trim()}</dd></div>
+                  <div><dt>연락처</dt><dd>{form.phone}</dd></div>
+                  {form.email && <div><dt>이메일</dt><dd>{form.email}</dd></div>}
+                  {showVolume && form.volume && <div><dt>사용량</dt><dd>{form.volume}</dd></div>}
+                  <div><dt>내용</dt><dd>{form.message}</dd></div>
+                </dl>
+                <button type="button" onClick={() => document.getElementById("inq-phone")?.focus()}>연락처 수정</button>
+                <button type="button" onClick={() => document.getElementById("inq-message")?.focus()}>문의 내용 수정</button>
+              </details>}
               {error && <p className="public-error" role="alert">{error}</p>}
               <button type="submit" className="public-btn full" disabled={loading} data-testid="button-submit-inquiry">
                 {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{loading ? "접수 중…" : "문의 보내기"}

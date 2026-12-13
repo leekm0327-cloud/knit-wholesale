@@ -1,3 +1,4 @@
+import { PartnerLists } from "@/components/PartnerLists";
 import "./pages/partner-editorial.css";
 import {AppUpdateNotice} from '@/components/AppUpdateNotice';
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
@@ -173,7 +174,7 @@ function AppRouter() {
         <RequireCustomer><Catalog /></RequireCustomer>
       </Route>
       <Route path="/products/:id">
-        <RequireCustomer><ProductDetail /></RequireCustomer>
+        <RequireCustomer><ProductDetail key={user?.id} /></RequireCustomer>
       </Route>
       <Route path="/board">
         <RequireCustomer><Board /></RequireCustomer>
@@ -197,7 +198,7 @@ function AppRouter() {
         <RequireCustomer><VisitSetup /></RequireCustomer>
       </Route>
       <Route path="/orders">
-        <RequireCustomer><Orders /></RequireCustomer>
+        <RequireCustomer><Orders key={user?.id} /></RequireCustomer>
       </Route>
       <Route path="/orders/:id">
         <RequireCustomer><OrderDetail /></RequireCustomer>
@@ -322,7 +323,7 @@ function App() {
               <Router hook={useHashLocation}>
                 <ErrorBoundary>
                   <Suspense fallback={<div className="grid min-h-[42vh] place-content-center gap-3 text-center text-sm text-muted-foreground" role="status"><Loader2 className="mx-auto h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />화면을 불러오는 중…</div>}>
-                    <AppRouter />
+                    <PartnerLists><AppRouter /></PartnerLists>
                   </Suspense>
                   <PopupNoticeLayer />
                 </ErrorBoundary>

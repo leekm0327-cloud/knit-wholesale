@@ -105,9 +105,9 @@ export default function AdminCustomerActivity() {
         <Card className="mb-5 p-4">
           <div className="flex flex-wrap items-end gap-4">
             <div>
-              <Label className="text-xs text-muted-foreground">기간 (일)</Label>
+              <Label htmlFor="knit-customer-interval" className="text-xs text-muted-foreground">기간 (일)</Label>
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                <Input
+                <Input id="knit-customer-interval"
                   type="number"
                   min={1}
                   max={365}
@@ -271,17 +271,15 @@ export default function AdminCustomerActivity() {
 
                   <div className="flex items-center gap-2">
                     {r.phone && (
-                      <a href={`tel:${r.phone.replace(/[^0-9+]/g, "")}`}>
-                        <Button size="sm" variant="outline" aria-label="전화">
-                          <Phone className="h-3.5 w-3.5" />
-                        </Button>
-                      </a>
-                    )}
-                    <Link href={`/admin/chat/${r.customerId}`}>
-                      <Button size="sm" variant="outline">
-                        채팅
+                      <Button size="sm" variant="outline" asChild className="min-h-11 min-w-11">
+                        <a href={`tel:${r.phone.replace(/[^0-9+]/g, "")}`} aria-label={`${r.businessName} 전화`}>
+                          <Phone className="h-3.5 w-3.5" aria-hidden />
+                        </a>
                       </Button>
-                    </Link>
+                    )}
+                    <Button size="sm" variant="outline" asChild className="min-h-11">
+                      <Link href={`/admin/chat/${r.customerId}`} aria-label={`${r.businessName} 채팅`}>채팅</Link>
+                    </Button>
                   </div>
                 </div>
               ))}

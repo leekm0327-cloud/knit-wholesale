@@ -122,8 +122,8 @@ export default function AdminStoreSales() {
           <Card className="mb-6 p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">매출일 *</Label>
-              <Input type="date" value={saleDate} onChange={(e) => setSaleDate(e.target.value)} data-testid="input-sale-date" />
+              <Label htmlFor="knit-sales-date" className="text-xs">매출일 *</Label>
+              <Input id="knit-sales-date" type="date" value={saleDate} onChange={(e) => setSaleDate(e.target.value)} data-testid="input-sale-date" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">부문 *</Label>
@@ -139,8 +139,8 @@ export default function AdminStoreSales() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">매출액 *</Label>
-              <Input type="number" step="1" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" data-testid="input-sale-amount" />
+              <Label htmlFor="knit-sales-amount" className="text-xs">매출액 *</Label>
+              <Input id="knit-sales-amount" type="number" step="1" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" data-testid="input-sale-amount" />
             </div>
           </div>
           <div className="mt-4 space-y-1.5">

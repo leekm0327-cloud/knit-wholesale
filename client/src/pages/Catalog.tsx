@@ -1,3 +1,4 @@
+import { usePartnerLists, useReturnFocus } from "@/components/PartnerLists";
 import { partnerSearch } from "@/components/PartnerFind";
 import { pendingBeans } from "@/lib/pendingBeans";
 import { productDetailKind } from "@shared/product-detail-kind";
@@ -141,6 +142,8 @@ export default function Catalog() {
 }
 
 function CatalogDesk() {
+  const lists = usePartnerLists();
+  const [saved] = useState(() => lists.catalog);
   const { data: products, isLoading, isError, isFetching, refetch } = useQuery<Product[]>({ queryKey: ["/api/products"], staleTime: 0 });
   // 카테고리(순서·표시 여부)는 관리자 설정을 따른다.
   const { data: categoryRows } = useQuery<any[]>({ queryKey: ["/api/product-categories"] });
@@ -154,10 +157,10 @@ function CatalogDesk() {
   // ③ 니트커피 소식 (발행분). 최신 4개만 상품 목록 아래 카드로 노출.
   const { data: newsList } = useQuery<NewsSummary[]>({ queryKey: ["/api/news"] });
   const topNews = (newsList ?? []).slice(0, 4);
-  const [qtyMap, setQtyMap] = useState<Record<number, number>>({});
-  const [mode, setMode] = useState<"frequent" | "all" | "selected" | null>(null);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
+  const [qtyMap, setQtyMap] = useState<Record<number, number>>(saved?.quantities ?? {});
+  const [mode, setMode] = useState<"frequent" | "all" | "selected" | null>(saved?.mode ?? null);
+  const [search, setSearch] = useState(saved?.search ?? "");
+  const [category, setCategory] = useState(saved?.category ?? "");
   const [expanded, setExpanded] = useState(false);
   function chooseList(next: "frequent" | "all" | "selected") {
     setMode(next);
@@ -173,7 +176,7 @@ function CatalogDesk() {
   const { data: myOrders } = useQuery<Order[]>({ queryKey: ["/api/orders/mine"] });
   const lastOrder = useMemo(() => lastRealOrder(myOrders), [myOrders]);
   const [reorderError, setReorderError] = useState("");
-  const [draftNotice, setDraftNotice] = useState<ReturnType<typeof useCart>["reorderNotice"]>(null);
+  const [draftNotice, setDraftNotice] = useState<ReturnType<typeof useCart>["reorderNotice"]>(saved?.notice ?? null);
   const frequentIds = useMemo(() => {
     const ids = new Set<number>();
     const recent = (myOrders ?? []).filter(o => lastRealOrder([o])).sort((a,b)=>b.createdAt-a.createdAt).slice(0, 6);
@@ -237,6 +240,10 @@ function CatalogDesk() {
   }), [available, categories, term, match]);
   const visible = results.filter(p => (!category || p.category === category)
     && (activeMode === "selected" ? qtyMap[p.id] > 0 : activeMode === "all" || frequentIds.has(p.id)));
+  useReturnFocus(saved && "catalog-item-" + saved.product, !isLoading && !isError && !isFetching && !!categoryRows && !!myOrders);
+  function rememberProduct(product: number) {
+    lists.catalog = { search, category, mode: activeMode, quantities: qtyMap, notice: draftNotice, product };
+  }
   const hiddenCount = selected.length - visible.filter(p => qtyMap[p.id] > 0).length;
   const grouped = categories.map(cat => ({ ...cat, items: visible.filter(p => p.category === cat.key) }))
     .filter(c => c.items.length);
@@ -274,6 +281,7 @@ function CatalogDesk() {
   function addAllToCart() {
     if (advancing.current || isError || isLoading || isFetching || (!selected.length && !cartItems.length)) return;
     advancing.current = true;
+    lists.catalog = undefined;
     for (const p of selected) add({ productId:p.id, name:p.name, category:p.category, unitPrice:(p as any).effectivePrice ?? p.price },qtyMap[p.id]);
     if (draftNotice) setReorderNotice(draftNotice);
     navigate("/cart");
@@ -342,7 +350,7 @@ function CatalogDesk() {
             {isLoading ? <p role="status" className="py-8 text-sm text-muted-foreground">상품 목록을 불러오고 있습니다.</p> : isError ? <LoadError compact onRetry={()=>refetch()} title="상품 목록을 불러오지 못했습니다." /> : !grouped.length ? <p className="desk-note" role="status">{activeMode === "selected" ? "수량을 입력한 품목을 여기에서 모아 볼 수 있습니다." : term || category ? "조건에 맞는 상품이 없습니다. 다른 검색어나 분류를 선택해 주세요." : "표시할 상품이 없습니다."}</p> :
               grouped.map(group=><section key={group.key} className="desk-group" aria-label={group.label}>
                 {grouped.length > 1 && <h2>{group.groupLabel ? group.groupLabel+" · " : ""}{group.label}</h2>}
-                <ul>{group.items.map(p=><ProductRow key={p.id} product={p} qty={qtyMap[p.id] ?? 0} onQtyChange={q=>setQty(p.id,q)} onToggleFavorite={()=>toggleFavorite(p)} />)}</ul>
+                <ul>{group.items.map(p=><ProductRow key={p.id} onOpen={rememberProduct} product={p} qty={qtyMap[p.id] ?? 0} onQtyChange={q=>setQty(p.id,q)} onToggleFavorite={()=>toggleFavorite(p)} />)}</ul>
               </section>)}
             <p className="desk-note">단가와 품목 금액은 부가세 별도입니다. 평일 12시 이전 주문은 택배 당일 출고 대상이며 주문량에 따라 지연될 수 있습니다.</p>
             <div className="desk-support"><KakaoChannelButton /><Link href="/visit-setup">커피 세팅 문의</Link><button type="button" onClick={()=>document.getElementById("espresso-section")?.scrollIntoView({behavior:"smooth"})}>니트커피 레시피</button></div>
@@ -458,11 +466,13 @@ function StarButton({
 }
 
 function ProductRow({
+  onOpen,
   product,
   qty,
   onQtyChange,
   onToggleFavorite,
 }: {
+  onOpen: (id: number) => void;
   product: Product;
   qty: number;
   onQtyChange: (qty: number) => void;
@@ -492,7 +502,9 @@ function ProductRow({
               Sold out
             </span>
           )}
-          <Link href={`/products/${product.id}`}
+          <Link id={"catalog-item-" + product.id} onClick={e => {
+            if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) onOpen(product.id);
+          }} href={`/products/${product.id}`}
               className="block text-sm font-medium text-foreground underline decoration-transparent underline-offset-4 transition-colors hover:decoration-current"
               data-testid={`link-product-${product.id}`}
             >
@@ -591,22 +603,9 @@ function QtyControl({
   onQtyChange: (qty: number) => void;
   compact?: boolean;
 }) {
-  // 입력 중에는 빈 문자열도 허용하기 위해 로컴 문자열 state 유지
+  // 입력 중에는 빈 문자열도 허용하기 위해 로컬 문자열 state 유지
   const [draft, setDraft] = useState<string | null>(null);
   const display = draft ?? (qty > 0 ? String(qty) : "");
-
-  function commitDraft(raw: string) {
-    // 숫자 이외 문자 제거
-    const digits = raw.replace(/[^0-9]/g, "");
-    if (digits === "") {
-      // 비우면 미선택(0)으로 처리
-      onQtyChange(0);
-      return;
-    }
-    const n = parseInt(digits, 10);
-    // 하한 1, 상한 없음
-    onQtyChange(Math.max(1, n));
-  }
 
   return (
     <div className="qty-control flex items-center">
@@ -629,14 +628,18 @@ function QtyControl({
         placeholder="0"
         onChange={(e) => {
           const v = e.target.value.replace(/[^0-9]/g, "");
-          setDraft(v);
+          const next = Math.min(999, Number(v));
+          setDraft(v ? String(next) : "");
+          // Keep a selected row mounted while replacing its quantity.
+          if (next > 0 && next !== qty) onQtyChange(next);
         }}
         onFocus={(e) => {
           setDraft(display);
           e.currentTarget.select();
         }}
         onBlur={(e) => {
-          commitDraft(e.target.value);
+          const next = Number(e.currentTarget.value) || 0;
+          if (next !== qty) onQtyChange(next);
           setDraft(null);
         }}
         onKeyDown={(e) => {

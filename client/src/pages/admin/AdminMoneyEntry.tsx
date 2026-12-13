@@ -444,8 +444,8 @@ export default function AdminMoneyEntry() {
           {/* 금액 · 날짜 */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label className="text-xs">금액 *</Label>
-              <Input
+              <Label htmlFor="knit-money-amount" className="text-xs">금액 *</Label>
+              <Input id="knit-money-amount"
                 type="number"
                 step="1"
                 min="0"
@@ -460,8 +460,8 @@ export default function AdminMoneyEntry() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">날짜 *</Label>
-              <Input
+              <Label htmlFor="knit-money-date" className="text-xs">날짜 *</Label>
+              <Input id="knit-money-date"
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}

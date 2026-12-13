@@ -318,8 +318,8 @@ export default function AdminPurchases() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">발주일 *</Label>
-              <Input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} data-testid="input-purchase-date" />
+              <Label htmlFor="knit-purchase-day" className="text-xs">발주일 *</Label>
+              <Input id="knit-purchase-day" type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} data-testid="input-purchase-date" />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="purchase-segment" className="text-xs">매입 부문 *</Label>
@@ -373,12 +373,12 @@ export default function AdminPurchases() {
                   <Input value={l.name} onChange={(e) => updateLine(idx, { name: e.target.value })} placeholder="품목명" data-testid={`input-line-name-${idx}`} />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">수량</Label>
-                  <Input type="number" step="0.1" min="0" value={l.qty} onChange={(e) => updateLine(idx, { qty: e.target.value })} data-testid={`input-line-qty-${idx}`} />
+                  <Label htmlFor={"knit-line-qty-" + idx} className="text-[11px] text-muted-foreground">수량</Label>
+                  <Input id={"knit-line-qty-" + idx} type="number" step="0.1" min="0" value={l.qty} onChange={(e) => updateLine(idx, { qty: e.target.value })} data-testid={`input-line-qty-${idx}`} />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">매입단가</Label>
-                  <Input type="number" step="1" min="0" value={l.unitPrice} onChange={(e) => updateLine(idx, { unitPrice: e.target.value })} data-testid={`input-line-price-${idx}`} />
+                  <Label htmlFor={"knit-line-price-" + idx} className="text-[11px] text-muted-foreground">매입단가</Label>
+                  <Input id={"knit-line-price-" + idx} type="number" step="1" min="0" value={l.unitPrice} onChange={(e) => updateLine(idx, { unitPrice: e.target.value })} data-testid={`input-line-price-${idx}`} />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-[11px] text-muted-foreground">금액</Label>
@@ -628,12 +628,12 @@ function RepriceCard({ products }: { products: Product[] }) {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">적용 시작일 *</Label>
-              <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPreview(null); }} data-testid="input-reprice-from" />
+              <Label htmlFor="knit-reprice-start" className="text-xs">적용 시작일 *</Label>
+              <Input id="knit-reprice-start" type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPreview(null); }} data-testid="input-reprice-from" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">종료일 <span className="font-normal text-muted-foreground">(비우면 오늘까지 전부)</span></Label>
-              <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPreview(null); }} data-testid="input-reprice-to" />
+              <Label htmlFor="knit-reprice-end" className="text-xs">종료일 <span className="font-normal text-muted-foreground">(비우면 오늘까지 전부)</span></Label>
+              <Input id="knit-reprice-end" type="date" value={to} onChange={(e) => { setTo(e.target.value); setPreview(null); }} data-testid="input-reprice-to" />
             </div>
           </div>
 

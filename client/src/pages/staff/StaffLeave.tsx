@@ -149,6 +149,10 @@ export default function StaffLeave() {
   }
 
   const bal = data.balance;
+  const conflicts = dateProblem ? [] : data.requests.filter(r =>
+    (r.status === "pending" || r.status === "approved") &&
+    r.startDate <= (half ? start : end) && r.endDate >= start
+  );
   const available = Math.max(0, (bal?.remaining ?? 0) - (bal?.pending ?? 0));
 
   return (
@@ -222,6 +226,17 @@ export default function StaffLeave() {
               <input className="s-input" disabled={busy} maxLength={200} value={reason}
                 onChange={(e) => setReason(e.target.value)} placeholder="예시　개인 일정" />
             </label>
+            <div className="knit-leave-check" role="status">
+              {!dateProblem && <p>{half ? "반차" : "연차"}　{koDate(start)}
+                {!half && start !== end && " – " + koDate(end, start.slice(0, 4) !== end.slice(0, 4))}
+              </p>}
+              {conflicts.length > 0 && <>
+                <strong>기간이 겹치는 신청이 {conflicts.length}건 있습니다.</strong>
+                {conflicts.map(r => <p key={r.id}>{koDate(r.startDate)}
+                  {r.startDate !== r.endDate ? " – " + koDate(r.endDate) : ""}
+                  {r.halfDay === 1 && " · 반차"} · {r.status === "pending" ? "승인 대기" : "승인"}</p>)}
+              </>}
+            </div>
             <div className="personal-actions">
               <button className="s-pill" onClick={submit} disabled={busy || isFetching || !!dateProblem} data-testid="button-submit-leave">
                 {busy ? "신청 중…" : half ? "반차 신청" : "연차 신청"}

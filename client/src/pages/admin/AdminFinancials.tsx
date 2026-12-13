@@ -295,12 +295,12 @@ export default function AdminFinancials() {
         <Card className="mb-6 p-4">
           <div className="fin-dates">
             <div className="space-y-1.5">
-              <Label className="text-xs">시작일</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" data-testid="input-fs-from" />
+              <Label htmlFor="knit-financial-from" className="text-xs">시작일</Label>
+              <Input id="knit-financial-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" data-testid="input-fs-from" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">종료일</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" data-testid="input-fs-to" />
+              <Label htmlFor="knit-financial-to" className="text-xs">종료일</Label>
+              <Input id="knit-financial-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" data-testid="input-fs-to" />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={thisMonth} data-testid="button-fs-month">이번 달</Button>

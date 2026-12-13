@@ -1,3 +1,4 @@
+import { usePartnerLists } from "@/components/PartnerLists";
 import { goToPartnerItem } from "@/components/PartnerFind";
 import { productDetailKind, storedDetailObject, PRODUCT_SPEC_FIELDS, productGalleryImages } from "@shared/product-detail-kind";
 import type { ProductCategory } from "@shared/schema";
@@ -85,7 +86,7 @@ export default function ProductDetail() {
           <LoadError compact title="상품 정보를 불러오지 못했습니다."
             description="연결을 확인하고 다시 시도해 주세요." onRetry={() => void refetch()} />
         ) : (
-          <ProductDetailView product={product} />
+          <ProductDetailView key={product.id} product={product} />
         )}
       </main>
     </div>
@@ -97,7 +98,9 @@ function ProductDetailView({ product }: { product: Product }) {
   const inCart = items.find(i => i.productId === product.id)?.qty ?? 0;
   const minimum = product.minOrderQty ?? 0;
   const { toast } = useToast();
-  const [qty, setQty] = useState(0);
+  const lists = usePartnerLists();
+  const [draftQty, setDraftQty] = useState(() => lists.catalog?.quantities[product.id] ?? 0);
+  const [qty, setQty] = useState(draftQty);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
 
   const { data: categories } = useQuery<ProductCategory[]>({ queryKey: ["/api/product-categories"] });
@@ -126,6 +129,11 @@ function ProductDetailView({ product }: { product: Product }) {
       qty,
     );
     toast({ title: "장바구니 담기", description: `${product.name} × ${qty}` });
+    // When a product is added here, count it only once on return to the list.
+    if (lists.catalog && draftQty) {
+      lists.catalog.quantities = { ...lists.catalog.quantities, [product.id]: 0 };
+      setDraftQty(0);
+    }
     setQty(0);
   }
 
@@ -136,6 +144,9 @@ function ProductDetailView({ product }: { product: Product }) {
         <p className="eyebrow mb-2" data-testid="text-category">
           {category ? [category.groupLabel, category.label].filter(Boolean).join(" › ") : kind.label || CATEGORY_LABEL[product.category] || "상품"}
         </p>
+        {draftQty > 0 && <p className="knit-list-draft" role="status">
+          목록에서 입력한 {draftQty} EA를 불러왔습니다. 여기서 담은 수량은 목록에서 다시 담기지 않습니다.
+        </p>}
         <h1 className="font-product-name text-2xl font-semibold tracking-tight text-foreground sm:text-3xl" data-testid="text-name">
           {product.name}
         </h1>
