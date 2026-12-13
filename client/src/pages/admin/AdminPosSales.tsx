@@ -1,3 +1,5 @@
+import { SectionLinks } from "@/components/AdminDeskTools";
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -233,7 +235,7 @@ export default function AdminPosSales() {
   }
 
   const cats = data?.categories ?? [];
-  const matches = (data?.byProduct ?? []).filter(row => [row.product, row.category].join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+  const matches = (data?.byProduct ?? []).filter(row => matchesSearch(term,[row.product,row.category]));
   const topProducts = matches.slice(0, 30);
   const showMonth = (data?.byMonth?.length ?? 0) > 1;
   const avgPerDay = data && data.totals.days > 0 ? Math.round(data.totals.amount / data.totals.days) : 0;
@@ -252,7 +254,7 @@ export default function AdminPosSales() {
 
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-possales">
+      <div className="admin-desk erp-page desk-page desk-possales">
         <div className="eyebrow">POS sales</div>
         <h1 className="desk-title">POS 매출 분석</h1>
         <AdminFold id="AdminPosSales.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -561,6 +563,10 @@ export default function AdminPosSales() {
           </div>
         ) : (
           <>
+            <SectionLinks label="POS 분석 바로가기" items={[
+              ["desk-pos-category","카테고리"],["desk-pos-product","메뉴별 순위"],["desk-pos-date","일별 추이"],
+              ["desk-pos-hour","시간대"],["desk-pos-week","요일"]
+            ]}/>
             {/* 요약 지표 */}
             <div className="desk-kpis desk-pos-kpis mb-6">
               <div className="rounded-md border p-4">
@@ -583,7 +589,7 @@ export default function AdminPosSales() {
 
             {/* 카테고리 집계 */}
             <Card className="mb-6 p-5">
-              <h2 className="mb-4 text-sm font-semibold text-foreground">카테고리별 매출</h2>
+              <h2 className="mb-4 text-sm font-semibold text-foreground" id="desk-pos-category" tabIndex={-1}>카테고리별 매출</h2>
               <div className="space-y-2">
                 {data.byCategory.map((c) => {
                   const ratio = data.totals.amount > 0 ? (c.amount / data.totals.amount) * 100 : 0;
@@ -606,8 +612,9 @@ export default function AdminPosSales() {
             <Card className="mb-6 overflow-hidden">
               <div className="border-b p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-foreground">메뉴별 판매 순위 {category !== "all" && <span className="text-muted-foreground">· {category}</span>}</h2>
+                  <h2 className="text-sm font-semibold text-foreground" id="desk-pos-product" tabIndex={-1}>메뉴별 판매 순위 {category !== "all" && <span className="text-muted-foreground">· {category}</span>}</h2>
                   <input className="desk-pos-search" type="search" value={term} aria-label="POS 메뉴 검색" placeholder="메뉴·카테고리 검색" onChange={e=>setTerm(e.target.value)} />
+                  <ResetFilters active={!!term} reset={()=>{setTerm("")}} />
                   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <input type="checkbox" checked={groupOrigin} onChange={(e) => setGroupOrigin(e.target.checked)} data-testid="check-group-origin" />
                     산지 원두를 ‘Filter Coffee’로 묶기
@@ -646,7 +653,7 @@ export default function AdminPosSales() {
 
             {/* 일별 추이 */}
             <Card className="mb-6 p-5">
-              <h2 className="mb-4 text-sm font-semibold text-foreground">일별 매출 추이</h2>
+              <h2 className="mb-4 text-sm font-semibold text-foreground" id="desk-pos-date" tabIndex={-1}>일별 매출 추이</h2>
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={data.byDate.map((d) => ({ label: d.date.slice(5), amount: d.amount }))}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
@@ -677,7 +684,7 @@ export default function AdminPosSales() {
             {/* 시간대 · 요일 */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <Card className="p-5">
-                <h2 className="mb-4 text-sm font-semibold text-foreground">시간대별 매출</h2>
+                <h2 className="mb-4 text-sm font-semibold text-foreground" id="desk-pos-hour" tabIndex={-1}>시간대별 매출</h2>
                 {data.byHour.length === 0 ? (
                   <p className="py-8 text-center text-xs text-muted-foreground">시간 정보가 있는 데이터가 없습니다. (상세내역 시트 필요)</p>
                 ) : (
@@ -693,7 +700,7 @@ export default function AdminPosSales() {
                 )}
               </Card>
               <Card className="p-5">
-                <h2 className="mb-4 text-sm font-semibold text-foreground">요일별 매출</h2>
+                <h2 className="mb-4 text-sm font-semibold text-foreground" id="desk-pos-week" tabIndex={-1}>요일별 매출</h2>
                 {data.byWeekday.length === 0 ? (
                   <p className="py-8 text-center text-xs text-muted-foreground">시간 정보가 있는 데이터가 없습니다.</p>
                 ) : (

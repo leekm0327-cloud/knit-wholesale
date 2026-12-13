@@ -1,3 +1,4 @@
+import { LocateRow } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -95,7 +96,7 @@ export default function AdminActivityLogs() {
 
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-audit">
+      <div className="admin-desk erp-page fin-page fin-audit">
         <div className="mb-6 border-b border-border pb-5">
           <p className="eyebrow mb-1">Audit trail</p>
           <h1 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
@@ -168,6 +169,11 @@ export default function AdminActivityLogs() {
         )}
 
         {valid&&!isLoading&&!isError&&<div className="fin-bar"><h2>활동 기록 · {total.toLocaleString()}건</h2></div>}
+        {valid && !isLoading && !isError && <LocateRow key={page} label="현재 페이지에서 활동 찾기"
+          placeholder="현재 페이지에서 요약·작업자 검색" items={logs.map(log=>({
+            id:"desk-audit-"+log.id,
+            text:[fmtDateTime(new Date(log.createdAt).getTime()),log.summary ?? log.action,log.actorEmail.split("@")[0],log.targetType].filter(Boolean).join(" · ")
+          }))}/>}
         {/* 테이블 */}
         <div className="fin-audit-results">
           <div className="hidden border-b border-border bg-muted/30 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:grid lg:grid-cols-[160px_1fr_100px_100px_140px]">
@@ -192,7 +198,7 @@ export default function AdminActivityLogs() {
             <ul className="divide-y divide-border">
               {logs.map((log) => (
                 <li
-                  key={log.id}
+                  key={log.id} tabIndex={-1} id={"desk-audit-"+log.id}
                   className="px-4 py-3"
                   data-testid={`row-log-${log.id}`}
                 >

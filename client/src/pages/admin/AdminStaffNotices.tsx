@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -74,7 +75,7 @@ export default function AdminStaffNotices() {
 
   const term = search.trim().toLowerCase();
   const matches = (data ?? []).filter(a =>
-    !term || [a.title, a.body, a.authorName].some(value => value?.toLowerCase().includes(term))
+    !term || matchesSearch(term, [a.title, a.body, a.authorName])
   );
   const groups = [
     { label: "전체", rows: matches },
@@ -86,7 +87,7 @@ export default function AdminStaffNotices() {
 
   return (
     <AdminLayout>
-      <div className="erp-page store-ops">
+      <div className="admin-desk erp-page store-ops">
         <div className="ops-heading">
           <div><div className="eyebrow">Notices</div><h1>직원 공지</h1></div>
           {!open && (
@@ -140,9 +141,13 @@ export default function AdminStaffNotices() {
                 </button>
               ))}
             </div>
+            {(!!search || filter !== "전체") && <div className="desk-result">
+              <span role="status">{rows.length}건 표시</span>
+              <ResetFilters active reset={()=>{setSearch("");setFilter("전체")}}/>
+            </div>}
             {!rows.length && (
               <p role="status" className="ops-empty">
-                {!data?.length ? "등록된 공지가 없습니다." : <>조건에 맞는 공지가 없습니다. <button onClick={() => { setSearch(""); setFilter("전체"); }}>전체 보기</button></>}
+                {!data?.length ? "등록된 공지가 없습니다." : "조건에 맞는 공지가 없습니다."}
               </p>
             )}
             {rows.map(a => (

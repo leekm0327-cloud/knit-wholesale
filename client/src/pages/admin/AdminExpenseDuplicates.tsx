@@ -1,3 +1,4 @@
+import { LocateRow } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
@@ -137,7 +138,7 @@ export default function AdminExpenseDuplicates() {
 
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-duplicates">
+      <div className="admin-desk erp-page fin-page fin-duplicates">
         <div className="eyebrow">Duplicates</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">지출 중복 정리</h1>
         <AdminFold id="AdminExpenseDuplicates.tsx-intro-0"><p className="mb-6 break-keep text-sm leading-relaxed text-muted-foreground">
@@ -213,9 +214,11 @@ export default function AdminExpenseDuplicates() {
               </Button>
             </Card>
 
+            <LocateRow label="중복 묶음에서 찾기" placeholder="일자·금액·메모로 위치 찾기"
+              items={groups.map((g,i)=>({id:"desk-dup-"+i,text:[g.date,won(g.amount),...new Set(g.rows.map(r=>r.memo))].join(" · ")}))}/>
             <div className="space-y-3">
-              {groups.map((g) => (
-                <Card key={g.key} className="p-4" data-testid={`card-dup-${g.key}`}>
+              {groups.map((g,index) => (
+                <Card id={"desk-dup-"+index} tabIndex={-1} key={g.key} className="p-4" data-testid={`card-dup-${g.key}`}>
                   <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
                     <span className="font-display text-sm font-semibold tabular text-foreground">
                       {g.date.replace(/-/g, ".")} · {won(g.amount)}

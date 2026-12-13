@@ -1,3 +1,4 @@
+import { LocateRow } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
@@ -114,7 +115,7 @@ export default function AdminExpenseCleanup() {
 
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-cleanup">
+      <div className="admin-desk erp-page fin-page fin-cleanup">
         <div className="eyebrow">Expense cleanup</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">지출 재분류</h1>
         <AdminFold id="AdminExpenseCleanup.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -187,6 +188,8 @@ export default function AdminExpenseCleanup() {
         </Card>
 
         {/* 그룹 목록 */}
+        <LocateRow label="재분류 목록에서 찾기" placeholder="메모·항목·부문·금액으로 위치 찾기"
+          items={groups.map((g,i)=>({id:"desk-clean-"+i,text:[g.memo,g.category,SECTOR_LABEL[g.sector as Sector] ?? g.sector,won(g.amount)].join(" · ")}))}/>
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b p-5">
             <div>
@@ -221,8 +224,8 @@ export default function AdminExpenseCleanup() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {groups.map((g) => (
-                    <tr
+                  {groups.map((g,i) => (
+                    <tr id={"desk-clean-"+i} tabIndex={-1}
                       key={g.key}
                       className="cursor-pointer" data-selected={selected.has(g.key)}
                       onClick={() => toggle(g.key)}

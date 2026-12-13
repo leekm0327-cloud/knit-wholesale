@@ -9,7 +9,7 @@ export function FeatureShell({ staff = false, title, children }: {
   return staff ? (
     <StaffLayout title={title} subtitle="매장 운영"><div className="feature-page">{children}</div></StaffLayout>
   ) : (
-    <AdminLayout><div className="erp-page feature-page"><h1 className="mb-6">{title}</h1>{children}</div></AdminLayout>
+    <AdminLayout><div className="erp-page feature-page admin-desk"><h1 className="mb-6">{title}</h1>{children}</div></AdminLayout>
   );
 }
 

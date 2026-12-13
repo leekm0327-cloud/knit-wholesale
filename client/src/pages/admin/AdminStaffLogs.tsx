@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { EspressoSensorySummary } from "@/components/EspressoSensory";
 import { readNotes } from "@shared/espresso-sensory";
 import { AdminFold } from "@/components/AdminFold";
@@ -45,14 +46,14 @@ export default function AdminStaffLogs() {
   });
 
   const needle = term.trim().toLowerCase();
-  const beans = (espresso ?? []).filter(l => [l.beanName, l.machine, l.staffName, l.memo].join(" ").toLowerCase().includes(needle));
-  const cakes = (dessert ?? []).filter(l => [l.itemName, l.producedByName, l.discardedByName, l.memo].join(" ").toLowerCase().includes(needle));
+  const beans = (espresso ?? []).filter(l => matchesSearch(needle, [l.beanName, l.machine, l.staffName, l.memo]));
+  const cakes = (dessert ?? []).filter(l => matchesSearch(needle, [l.itemName, l.producedByName, l.discardedByName, l.memo]));
   const failed = tab === "espresso" ? e1 : e2;
   const loading = tab === "espresso" ? l1 : l2;
 
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-stafflogs">
+      <div className="admin-desk erp-page desk-page desk-stafflogs">
         <div className="eyebrow">Staff Records</div>
         <h1 className="desk-title">직원 기록 조회</h1>
         <AdminFold id="AdminStaffLogs.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">직원들이 남긴 추출 기록과 생산일지를 기간별로 확인합니다.</p></AdminFold>
@@ -89,6 +90,10 @@ export default function AdminStaffLogs() {
             </div>
             <label>기록 검색<Input type="search" value={term} onChange={e => setTerm(e.target.value)}
               placeholder={tab === "espresso" ? "원두·머신·메모" : "디저트·담당자·메모"} /></label>
+            <div className="desk-result">
+              {valid && !failed && !loading && <span role="status">{tab==="espresso" ? beans.length : cakes.length}건 표시</span>}
+              <ResetFilters active={!!term || !!staffId} reset={()=>{setStaffId("");setTerm("")}}/>
+            </div>
           </div>
         </Card>
 

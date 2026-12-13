@@ -1,3 +1,5 @@
+import { jumpToSection } from "@/components/AdminDeskTools";
+import { ResetFilters } from "@/components/AdminListTools";
 import StaffPayroll from '@/components/StaffPayroll';
 import AttendanceRequests from "@/components/AttendanceRequests";
 import { AdminFold } from "@/components/AdminFold";
@@ -153,11 +155,17 @@ export default function AdminStaffAttendance() {
     openByStaff.set(row.staffId, count);
   }
   const missing = staffRows.filter(missed);
+  const allMissed = allRows.filter(missed).length;
+  function showDays(person = "", missedOnly = false) {
+    setStaffFilter(person);
+    setMissingOnly(missedOnly);
+    requestAnimationFrame(() => jumpToSection("desk-days"));
+  }
   const rows = missingOnly ? missing : staffRows;
 
   return (
     <AdminLayout>
-      <div className="erp-page people-page">
+      <div className="admin-desk erp-page people-page">
         <div className="eyebrow">Attendance</div>
         <h1>근태 현황</h1>
         <AdminFold id="AdminStaffAttendance.tsx-intro-0"><p>
@@ -200,6 +208,10 @@ export default function AdminStaffAttendance() {
                 <h2>직원별 합계</h2>
                 <strong>총 {totalMinutes ? fmtMinutes(totalMinutes) : "0시간"}</strong>
               </div>
+              {!!allRows.length && <nav className="desk-jumps" aria-label="일별 기록 바로가기">
+                <button type="button" onClick={()=>showDays()}>전체 기록 {allRows.length}건</button>
+                {!!allMissed && <button type="button" data-alert="true" onClick={()=>showDays("",true)}>퇴근 미기록 {allMissed}건</button>}
+              </nav>}
               {data.summary.length === 0 ? (
                 <p className="people-empty">이 기간에 기록이 없습니다.</p>
               ) : (
@@ -209,7 +221,9 @@ export default function AdminStaffAttendance() {
                     return (
                       <li key={s.staffId} className="people-row">
                         <div>
-                          <h3>{s.name}</h3>
+                          <h3>{names.has(String(s.staffId))
+                            ? <button className="desk-inline" type="button" aria-label={s.name+" 일별 기록"} onClick={()=>showDays(String(s.staffId))}>{s.name}</button>
+                            : s.name}</h3>
                           <p>{s.position} · {s.days}일 근무</p>
                         </div>
                         <div className="people-value">
@@ -244,7 +258,7 @@ export default function AdminStaffAttendance() {
             </details>
 
             <section className="people-block">
-              <div className="people-heading"><h2>일별 기록</h2><span>{rows.length}건</span></div>
+              <div className="people-heading"><h2 id="desk-days" tabIndex={-1}>일별 기록</h2><span>{rows.length}건</span></div>
               <div className="people-filters">
                 <select aria-label="일별 기록 직원" value={selected} onChange={e => setStaffFilter(e.target.value)}>
                   <option value="">전체 직원</option>
@@ -254,6 +268,7 @@ export default function AdminStaffAttendance() {
                   <input type="checkbox" checked={missingOnly} onChange={e => setMissingOnly(e.target.checked)} />
                   퇴근 미기록 <strong data-alert={missing.length > 0}>{missing.length}건</strong>
                 </label>
+                <ResetFilters active={!!selected || missingOnly} reset={()=>{setStaffFilter("");setMissingOnly(false)}}/>
               </div>
               {!rows.length && <p className="people-empty">{missingOnly ? "어제까지 퇴근 미기록이 없습니다." : "이 기간에 기록이 없습니다."}</p>}
               {rows.map(r => {

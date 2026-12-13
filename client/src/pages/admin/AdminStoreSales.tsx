@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -89,11 +90,11 @@ export default function AdminStoreSales() {
   }
 
   const needle = term.trim().toLowerCase();
-  const results = (sales ?? []).filter(row => !needle || [row.saleDate, row.memo, SECTOR_LABEL[(row as any).sector as Sector]].join(" ").toLowerCase().includes(needle));
+  const results = (sales ?? []).filter(row => !needle || matchesSearch(term,[row.saleDate, row.memo, SECTOR_LABEL[(row as any).sector as Sector]]));
 
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-storesales">
+      <div className="admin-desk erp-page desk-page desk-storesales">
         <div className="eyebrow">Other Sales</div>
         <h1 className="desk-title">기타매출 입력</h1>
         <AdminFold id="AdminStoreSales.tsx-intro-0"><p className="mb-2 text-sm text-muted-foreground">
@@ -153,6 +154,7 @@ export default function AdminStoreSales() {
           <div className="desk-directory">
             <h2>매출 목록 {!isLoading && !isError && <small>{results.length}건</small>}</h2>
             <input type="search" placeholder="매출일·부문·메모 검색" aria-label="매출 목록 검색" value={term} onChange={e => setTerm(e.target.value)} />
+            <ResetFilters active={!!term} reset={()=>{setTerm("")}} />
           </div>
           {isError ? <p className="desk-empty" role="alert">목록을 불러오지 못했습니다. <button onClick={() => void refetch()}>다시 조회</button></p> : isLoading ? (
             <div className="space-y-2 p-5">
@@ -160,7 +162,7 @@ export default function AdminStoreSales() {
                 <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
-          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다. <button onClick={() => setTerm("")}>검색 해제</button></p> : !sales || sales.length === 0 ? (
+          ) : needle && !results.length ? <p className="desk-empty">검색 결과가 없습니다.</p> : !sales || sales.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Store className="h-10 w-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">등록된 매출이 없습니다.</p>

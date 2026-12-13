@@ -1,3 +1,5 @@
+import { FindRows } from "@/components/AdminDeskTools";
+import { matchesSearch } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useQuery } from "@tanstack/react-query";
@@ -26,6 +28,7 @@ type KakaoStatus = {
 type KakaoLog = { action: string; summary: string; createdAt: number };
 
 export default function AdminKakao() {
+  const [search,setSearch] = useState("");
   const [failOnly,setFailOnly] = useState(false);
   const { user } = useAuth();
   const { toast } = useToast();
@@ -77,10 +80,11 @@ export default function AdminKakao() {
     }
   }
 
-  const logRows = (logData?.logs ?? []).filter(log=>!failOnly || log.action !== "kakao.ok");
+  const logRows = (logData?.logs ?? []).filter(log=>(!failOnly || log.action !== "kakao.ok") &&
+    matchesSearch(search,[fmtDateTime(log.createdAt),log.summary,log.action==="kakao.ok"?"성공":"실패"]));
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-kakao">
+      <div className="admin-desk erp-page fin-page fin-kakao">
         <div className="eyebrow">Kakao</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">카카오톡 알림 연동</h1>
         <AdminFold id="AdminKakao.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -160,15 +164,18 @@ export default function AdminKakao() {
                 <label><input type="checkbox" checked={failOnly} onChange={e=>setFailOnly(e.target.checked)}/> 실패만 보기</label>
               </div>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
-                성공(초록)이면 카카오까지 정상 전달된 것입니다. 그런데도 못 받으셨다면 카카오톡의
+                성공은 카카오까지 전달된 상태입니다. 알림이 보이지 않으면 카카오톡의
                 <span className="font-semibold text-foreground"> '나와의 채팅' </span>
                 방을 확인해 주세요. 연동한 계정이 평소 쓰시는 계정이 맞는지도 함께 보시면 좋습니다.
               </p>
             </div>
+            {!logsError && !logsLoading && !!logData?.logs.length && <FindRows label="카카오 발송 검색"
+              placeholder="일시·성공·실패·내용" value={search} change={setSearch} count={logRows.length}
+              active={failOnly} reset={()=>{setSearch("");setFailOnly(false)}}/>}
             {logsError ? <p role="alert">발송 기록을 불러오지 못했습니다. <button onClick={()=>void refetchLogs()}>다시 조회</button></p>
             : logsLoading ? <p role="status">발송 기록 조회 중…</p> : logRows.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted-foreground">
-                {failOnly ? "최근 기록에 실패한 건이 없습니다." : "아직 발송 시도 기록이 없습니다."}
+                {search.trim() ? "검색 결과가 없습니다." : failOnly ? "최근 기록에 실패한 건이 없습니다." : "아직 발송 시도 기록이 없습니다."}
               </p>
             ) : (
               <div className="divide-y">

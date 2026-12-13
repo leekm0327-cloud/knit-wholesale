@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useState } from "react";
 import { Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -47,7 +48,7 @@ export default function StorePerformance({ staff = false }: { staff?: boolean })
   const days = data?.weekdays || [];
   const avg = (d: typeof days[number]) => d.days ? ((amount ? d.amount : d.qty) ?? 0) / d.days : 0;
   const max = Math.max(...days.map(avg), 1);
-  const products = data?.products?.filter(p => [p.product, p.category].join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+  const products = data?.products?.filter(p => staff ? [p.product, p.category].join(" ").toLowerCase().includes(term.trim().toLowerCase()) : matchesSearch(term,[p.product,p.category]));
   return <FeatureShell staff={staff} title="매장 성과 요약">
     <div className="store-view store-sales">
       <MonthPicker month={month} onChange={setMonth}/>
@@ -87,6 +88,7 @@ export default function StorePerformance({ staff = false }: { staff?: boolean })
               <span>{qty ? "판매 수량 순" : amount ? "판매금액 순" : "상품명 순"}</span>
             </div>
             <input aria-label="상품별 판매 검색" type="search" placeholder="상품·카테고리 검색" value={term} onChange={e => setTerm(e.target.value)}/>
+            {!staff && <ResetFilters active={!!term} reset={()=>setTerm("")}/>}
             {products.length ? <table className="ops-products" aria-label="상품별 판매">
               <thead><tr><th scope="col">상품</th>{qty && <th scope="col">수량</th>}{amount && <th scope="col">판매금액</th>}</tr></thead>
               <tbody>{products.map(p => <tr key={JSON.stringify([p.category, p.product])}>
@@ -95,7 +97,7 @@ export default function StorePerformance({ staff = false }: { staff?: boolean })
                 {amount && <td>{p.amount !== undefined ? won(p.amount) : "—"}</td>}
               </tr>)}</tbody>
             </table> : <p className="ops-empty-row" role="status">해당하는 상품이 없습니다.
-              {term && <button onClick={() => setTerm("")}>검색 초기화</button>}</p>}
+              {staff && term && <button onClick={() => setTerm("")}>검색 초기화</button>}</p>}
           </section>}
         </div>
         <p className="f-muted">POS에 등록한 상품 기준입니다. 수량은 판매한 상품의 개수입니다.</p>

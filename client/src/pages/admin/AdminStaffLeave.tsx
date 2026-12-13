@@ -1,3 +1,5 @@
+import { FindRows, SectionLinks } from "@/components/AdminDeskTools";
+import { matchesSearch } from "@/components/AdminListTools";
 import { useTodayTarget, useTodayScroll } from '@/lib/today-target';
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -58,6 +60,11 @@ export default function AdminStaffLeave() {
   const pending = (data?.requests ?? []).filter((r) => r.status === "pending");
   useTodayScroll(`leave-task-${todayTarget?.id}`, !!todayTarget?.id && !!data);
   const decided = (data?.requests ?? []).filter((r) => r.status !== "pending");
+  const [balanceTerm, setBalanceTerm] = useState("");
+  const [expiring, setExpiring] = useState(false);
+  const balances = (data?.balances ?? []).filter(b =>
+    (!expiring || b.expiringSoon > 0) && matchesSearch(balanceTerm, [b.name, b.hireDate]));
+  const expiringCount = (data?.balances ?? []).filter(b=>b.expiringSoon > 0).length;
   const nameOf = new Map((data?.staff ?? []).map((s) => [s.id, s.name]));
 
   async function decide(id: number, status: "approved" | "rejected") {
@@ -115,7 +122,7 @@ export default function AdminStaffLeave() {
 
   return (
     <AdminLayout>
-      <div className="erp-page people-page">
+      <div className="admin-desk erp-page people-page">
         <div className="eyebrow">Annual Leave</div>
         <h1>연차 관리</h1>
         <AdminFold id="AdminStaffLeave.tsx-intro-0"><p>
@@ -127,9 +134,13 @@ export default function AdminStaffLeave() {
           <Skeleton className="h-32 w-full" />
         ) : (
           <>
+            <SectionLinks label="연차 내역 바로가기" items={[
+              ["desk-leave-requests", "승인 대기 " + pending.length + "건"], ["desk-leave-balance", "직원별 연차"],
+              ["desk-leave-reviewed", "처리 내역"], ["desk-leave-grants", "부여 이력"]
+            ]}/>
             <section className="people-block">
               <div className="people-heading">
-                <h2>승인 대기</h2><strong data-alert={pending.length > 0}>{pending.length}건</strong>
+                <h2 id="desk-leave-requests" tabIndex={-1}>승인 대기</h2><strong data-alert={pending.length > 0}>{pending.length}건</strong>
               </div>
               {pending.length === 0 ? (
                 <p className="people-empty">대기 중인 신청이 없습니다.</p>
@@ -176,7 +187,7 @@ export default function AdminStaffLeave() {
 
             <section className="people-block">
               <div className="people-heading">
-                <h2>직원별 연차</h2>
+                <h2 id="desk-leave-balance" tabIndex={-1}>직원별 연차</h2>
                 {isOwner && (
                   <Button size="sm" variant="outline" aria-expanded={grantOpen}
                     onClick={() => setGrantOpen(v => !v)}>
@@ -207,8 +218,14 @@ export default function AdminStaffLeave() {
               {!data.balances.length && (
                 <p className="people-empty">연차 적용 중인 직원이 없습니다. 직원 계정에서 입사일과 연차 적용 여부를 확인해 주세요.</p>
               )}
+              {data.balances.length > 0 && <>
+                <FindRows label="직원별 연차 검색" placeholder="이름·입사일 검색" value={balanceTerm} change={setBalanceTerm}
+                  count={balances.length} active={expiring} reset={()=>{setBalanceTerm("");setExpiring(false)}}/>
+                <label className="desk-choice"><input type="checkbox" checked={expiring} onChange={e=>setExpiring(e.target.checked)}/>
+                  소멸 예정만 보기 {expiringCount}명</label>
+              </>}
               <ul>
-                {data.balances.map(b => (
+                {balances.map(b => (
                   <li className="people-row" key={b.staffId}>
                     <div>
                       <h3>{b.name}</h3>
@@ -227,7 +244,7 @@ export default function AdminStaffLeave() {
               </ul>
             </section>
 
-            <details className="people-fold">
+            <details className="people-fold" id="desk-leave-reviewed" tabIndex={-1}>
               <summary>처리 내역 <span>{decided.length}건</span></summary>
               {!decided.length && <p className="people-empty">처리된 신청이 없습니다.</p>}
               {decided.map(r => (
@@ -251,7 +268,7 @@ export default function AdminStaffLeave() {
                 </div>
               ))}
             </details>
-            <details className="people-fold">
+            <details className="people-fold" id="desk-leave-grants" tabIndex={-1}>
               <summary>부여 이력 <span>{data.grants.length}건</span></summary>
               {!data.grants.length && <p className="people-empty">부여 기록이 없습니다.</p>}
               {data.grants.map(g => (

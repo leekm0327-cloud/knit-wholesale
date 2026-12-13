@@ -1,3 +1,5 @@
+import { SectionLinks } from "@/components/AdminDeskTools";
+import { ListRetry } from "@/components/AdminListTools";
 import { ScheduleWeek } from "@/components/ScheduleWeek";
 import WorkNotes,{useWorkNotes} from '@/components/WorkNotes';
 import {useAuth} from '@/lib/auth';
@@ -74,7 +76,7 @@ export default function AdminStaffSchedule() {
   const notes=useWorkNotes(from,to);
 
   const key = `/api/admin/staff/shifts?from=${from}&to=${to}`;
-  const { data, isLoading } = useQuery<Res>({ queryKey: [key] });
+  const { data, isLoading, isError, refetch } = useQuery<Res>({ queryKey: [key] });
   const shiftConfig=useShiftTypes(true,data?.shifts??[]);
   const SHIFT_SLOTS=shiftConfig.visible.map(t=>t.id),slotLabel=shiftConfig.label;
   const invalidate = () => queryClient.invalidateQueries({ queryKey: [key] });
@@ -146,11 +148,11 @@ export default function AdminStaffSchedule() {
 
   return (
     <AdminLayout>
-      <div className="admin-schedule mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="admin-desk admin-schedule mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="eyebrow">Schedule</div>
         <div className="roster-title">
           <h1 className="font-display text-xl font-semibold">근무 스케줄</h1>
-          {data && activeStaff.length > 0 && weeks.some(w => w.some(d => ymd(d) === todayStr)) && (
+          {!isError && data && activeStaff.length > 0 && weeks.some(w => w.some(d => ymd(d) === todayStr)) && (
             <button type="button" onClick={() => {
               const target = document.getElementById("roster-current");
               target?.focus({ preventScroll: true });
@@ -185,7 +187,7 @@ export default function AdminStaffSchedule() {
           </Button>
         </div>
 
-        {isLoading ? (
+        {isError ? <ListRetry subject="근무 스케줄" retry={refetch}/> : isLoading ? (
           <div className="space-y-3">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-40 w-full" />
@@ -199,6 +201,10 @@ export default function AdminStaffSchedule() {
           </Card>
         ) : (
           <div className="space-y-4">
+            <SectionLinks label="주간 근무표 바로가기" items={weeks.map(week => [
+              week.some(d => ymd(d) === todayStr) ? "roster-current" : "roster-" + ymd(week[0]),
+              week[0].getMonth()+1 + "/" + week[0].getDate() + " – " + (week[6].getMonth()+1) + "/" + week[6].getDate()
+            ])}/>
             {weeks.map((week) => {
               // 이 주의 직원별 근무일 수 — 하루에 두 칸에 들어가도 1일로 센다
               const daysByStaff = new Map<number, Set<string>>();
@@ -229,7 +235,7 @@ export default function AdminStaffSchedule() {
 
               return (
                 <Card key={weekMonday} className="roster-card overflow-hidden"
-                  id={week.some(d => ymd(d) === todayStr) ? "roster-current" : undefined}
+                  id={week.some(d => ymd(d) === todayStr) ? "roster-current" : "roster-" + weekMonday}
                   tabIndex={-1}>
                   {/* 주 단위 복사·붙여넣기 */}
                   <div className="roster-copy flex flex-wrap items-center gap-2 border-b px-4 py-2">

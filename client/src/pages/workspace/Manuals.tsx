@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/components/AdminListTools";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -43,7 +44,8 @@ export default function Manuals({ staff = false }: { staff?: boolean }) {
   const matches = all.filter(m =>
     (category === "전체" || m.category === category) &&
     (staff || scope === "전체" || (scope === "공개" ? m.published : !m.published)) &&
-    normalize(m.title + " " + m.body).includes(term)
+    (normalize(m.title + " " + m.body).includes(term) ||
+      (!staff && matchesSearch(search,[m.title,m.category,m.body])))
   );
   function clear() {
     setSearch(""); setCategory("전체"); setScope("전체"); setSelected(null);
@@ -101,7 +103,7 @@ export default function Manuals({ staff = false }: { staff?: boolean }) {
         </fieldset>
       </section> : <section>
         <div className="ops-search-row">
-          <input type="search" aria-label="매뉴얼 검색" value={search} onChange={e => setSearch(e.target.value)} placeholder="제목·재료·작업명 검색"/>
+          <input type="search" aria-label="매뉴얼 검색" value={search} onChange={e => setSearch(e.target.value)} placeholder={staff ? "제목·재료·작업명 검색" : "분류·제목·재료·작업명 검색"}/>
           <select aria-label="매뉴얼 분류" value={category} onChange={e => setCategory(e.target.value)}>
             {["전체", ...categories].map(c => <option key={c} value={c}>{c === "전체" ? "전체 분류" : c}</option>)}
           </select>
@@ -121,7 +123,7 @@ export default function Manuals({ staff = false }: { staff?: boolean }) {
         {!q.isError && matches.map(m => {
           const open = selected === m.id;
           const hit = term && !normalize(m.title).includes(term) && !open
-            ? excerpt(m.body, term) : "";
+            ? excerpt(m.body, term) || (!staff && search.trim().split(/\s+/).map(word=>excerpt(m.body,normalize(word))).find(Boolean)) : "";
           return <article key={m.id} className="ops-manual">
             <button aria-expanded={open} onClick={() => setSelected(open ? null : m.id)}>
               <strong>{m.title}</strong>

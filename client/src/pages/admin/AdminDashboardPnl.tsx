@@ -1,3 +1,4 @@
+import { SectionLinks } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useMemo, useState } from "react";
@@ -203,7 +204,7 @@ export default function AdminDashboardPnl() {
 
   return (
     <AdminLayout>
-      <div className="erp-page management-pnl fin-page fin-pnl">
+      <div className="admin-desk erp-page management-pnl fin-page fin-pnl">
         <div className="eyebrow">Management</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">경영 대시보드</h1>
         <AdminFold id="AdminDashboardPnl.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">기간별 수입·지출·손익을 한눈에 봅니다.</p></AdminFold>
@@ -264,6 +265,9 @@ export default function AdminDashboardPnl() {
           </div>
         ) : (
           <>
+            <SectionLinks label="경영 지표 바로가기" items={[
+              ["desk-pnl-trend","기간별 추이"],["desk-pnl-share","수입·지출 비중"],["desk-pnl-sector","부문별 손익"]
+            ]}/>
             <dl className="pnl-totals" aria-label="기간 합계">
               <Kpi label="총 수입" value={data.totalIncome} />
               <Kpi label="총 지출" value={data.totalExpense} />
@@ -277,7 +281,7 @@ export default function AdminDashboardPnl() {
             </dl>
 
             <section className="pnl-report">
-              <div className="fin-bar"><h2>기간별 추이</h2>
+              <div className="fin-bar"><h2 id="desk-pnl-trend" tabIndex={-1}>기간별 추이</h2>
                 <div className="fin-tabs" role="group" aria-label="기간별 추이 표시">
                   <button aria-pressed={!asTable} onClick={()=>setAsTable(false)}>그래프</button>
                   <button aria-pressed={asTable} onClick={()=>setAsTable(true)}>금액표</button>
@@ -287,14 +291,14 @@ export default function AdminDashboardPnl() {
                 {asTable ? <AmountTable rows={periods} /> : <ComparisonChart rows={periods} />}
               </>}
             </section>
-            <div className="pnl-breakdowns">
+            <div className="pnl-breakdowns" id="desk-pnl-share" tabIndex={-1}>
               <Breakdown title="수입 비중" parts={incomeParts} />
               <Breakdown title="지출 비중" parts={expenseParts} />
               <p>비중은 각 목록에서 금액이 0원보다 큰 항목의 합계를 기준으로 계산합니다.</p>
             </div>
 
             <section className="pnl-report">
-              <h2>부문별 손익 비교</h2>
+              <h2 id="desk-pnl-sector" tabIndex={-1}>부문별 손익 비교</h2>
               <p>선택한 기간의 전체 부문을 비교합니다.</p>
               {!sectorChart.length ? <p className="erp-empty">데이터가 없습니다.</p> : <>
                 <ComparisonChart rows={sectorChart} bySector />

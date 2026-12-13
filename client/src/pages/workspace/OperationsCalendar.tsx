@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/components/AdminListTools";
 import { useState } from "react";
 import { Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ export default function OperationsCalendar({ staff = false }: { staff?: boolean 
   const { toast } = useToast();
   const client = useQueryClient();
   const [selected, setSelected] = useState(koreaToday);
+  const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("전체");
   const [form, setForm] = useState(false);
   const [title, setTitle] = useState("");
@@ -32,12 +34,15 @@ export default function OperationsCalendar({ staff = false }: { staff?: boolean 
     queryKey: [prefix + "/operations-calendar", month], staleTime: 0, refetchInterval: 60000,
     queryFn: async () => (await apiRequest("GET", `${prefix}/operations-calendar?from=${from}&to=${to}`)).json()
   });
-  const rows = (q.data || []).filter(e => filter === "전체" || e.kind === filter);
+  const rows = (q.data || []).filter(e =>
+    (filter === "전체" || e.kind === filter) &&
+    (staff || matchesSearch(search, [e.title, e.kind, e.kind === "근무" ? formatShiftText(e.detail) : e.detail])));
   const dates = Array.from({ length: Number(to.slice(-2)) }, (_, i) => month + "-" + String(i + 1).padStart(2, "0"));
   const onDate = (d: string) => rows.filter(e => e.date <= d && e.endDate >= d);
   const events = onDate(selected);
   const today = koreaToday();
   const ready = !q.isPending && !q.isError;
+  const matchingDates = !staff && search.trim() && ready ? dates.filter(d => onDate(d).length) : [];
   function closeEditor() {
     if (busy || (form && (title || memo || end !== selected) && !confirm("작성 중인 일정을 닫을까요?"))) return false;
     setForm(false);
@@ -80,6 +85,15 @@ export default function OperationsCalendar({ staff = false }: { staff?: boolean 
         <div className="ops-filters" role="group" aria-label="일정 종류">
           {filters.map(k => <button key={k} disabled={busy} aria-pressed={filter === k} onClick={() => setFilter(k)}>{k}</button>)}
         </div>
+        {!staff && <div className="desk-find">
+          <input type="search" aria-label="이번 달 일정 검색" placeholder="일정명·근무자·내용 검색" disabled={busy}
+            value={search} onChange={e=>setSearch(e.target.value)}/>
+          {ready && search.trim() && <span role="status">해당 날짜 {matchingDates.length}일</span>}
+          {matchingDates.length > 0 && <button type="button" disabled={busy} className="desk-inline"
+            onClick={()=>choose(matchingDates.find(d=>d>selected) ?? matchingDates[0])}>다음 일정일</button>}
+          {(search || filter !== "전체") && <button type="button" disabled={busy} className="desk-inline"
+            onClick={()=>{setSearch("");setFilter("전체")}}>조건 초기화</button>}
+        </div>}
         <LoadState query={q}/>
         <div className="ops-days">
           {weekdays.split("").map(d => <span key={d}>{d}</span>)}
@@ -118,7 +132,7 @@ export default function OperationsCalendar({ staff = false }: { staff?: boolean 
           </div>
         </fieldset>}
         {ready && !events.length && <p className="ops-empty-row">
-          {filter === "전체" ? "등록된 일정이 없습니다." : <>{filter} 일정이 없습니다. <button onClick={() => setFilter("전체")}>전체 보기</button></>}
+          {!staff && search.trim() ? "이 날짜에 일치하는 일정이 없습니다." : filter === "전체" ? "등록된 일정이 없습니다." : <>{filter} 일정이 없습니다. <button onClick={() => setFilter("전체")}>전체 보기</button></>}
         </p>}
         {ready && events.map(e => <article key={e.id}>
           <span>{e.kind}</span><div><h3>{e.title}</h3>

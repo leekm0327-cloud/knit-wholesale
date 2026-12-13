@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useTodayTarget, useTodayScroll } from '@/lib/today-target';
 import { SupplyOrderEdit } from '@/components/SupplyOrderEdit';
 import { supplyLabels, supplyStates, type SupplyRecord } from '@shared/supply-workflow';
@@ -113,14 +114,14 @@ export default function AdminStaffSupply() {
   const term = search.trim().toLowerCase();
   const matches = (board.data ?? []).filter(r =>
     (!status || r.status === status) &&
-    (!term || [r.vendor, r.body, r.staffName].some(value => value?.toLowerCase().includes(term)))
+    (!term || matchesSearch(term, [r.vendor, r.body, r.staffName]))
   );
 
   const visibleIds = new Set(matches.map(r => r.id));
 
   return (
     <AdminLayout>
-      <div className="erp-page store-ops">
+      <div className="admin-desk erp-page store-ops">
         <div className="ops-heading">
           <div><div className="eyebrow">Supply</div><h1>발주 기록</h1></div>
           <Button variant="outline" aria-expanded={manage} aria-controls="ops-vendors" onClick={() => setManage(v => !v)}>
@@ -219,13 +220,14 @@ export default function AdminStaffSupply() {
                 )}
               </select>
             </div>
+            <ResetFilters active={!!search || !!status} reset={()=>{setSearch("");setStatus("")}}/>
             {board.isLoading ? (
               <Skeleton className="h-32 w-full" />
             ) : board.isError ? (
               <p role="alert" className="ops-empty">발주 기록을 불러오지 못했습니다. <button onClick={() => board.refetch()}>다시 시도</button></p>
             ) : !matches.length ? (
               <p className="ops-empty" role="status">{search || status ? (
-                <>조건에 맞는 발주가 없습니다. <button onClick={() => { setSearch(""); setStatus(""); }}>검색 초기화</button></>
+                "조건에 맞는 발주가 없습니다."
               ) : pendingOnly ? "진행 중인 발주가 없습니다." : "이 기간에 남겨진 기록이 없습니다."}</p>
             ) : null}
             {!board.isError && board.data?.map(r => (

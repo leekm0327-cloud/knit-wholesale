@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -36,7 +37,7 @@ export default function AdminManagers() {
 
   const [term,setTerm] = useState("");
   const shown = (managers??[]).filter(m=>
-    [m.managerName,m.email,m.phone,m.adminRole==="owner"?"대표":"매니저"].join(" ").toLowerCase().includes(term.trim().toLowerCase()));
+    matchesSearch(term,[m.managerName,m.email,m.phone,m.adminRole==="owner"?"대표":"매니저"]));
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
       await apiRequest("DELETE", `/api/admin/managers/${id}`);
@@ -53,7 +54,7 @@ export default function AdminManagers() {
 
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-team">
+      <div className="admin-desk erp-page fin-page fin-team">
         <div className="mb-6 flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="eyebrow mb-1">Team management</p>
@@ -69,6 +70,7 @@ export default function AdminManagers() {
 
         <div className="fin-bar"><h2>관리 계정 · {shown.length}개</h2>
           <input type="search" aria-label="매니저 검색" placeholder="이름·연락처·이메일 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
+          <ResetFilters active={!!term} reset={()=>{setTerm("")}} />
         </div>
         <div>
           {/* 테이블 헤더 */}

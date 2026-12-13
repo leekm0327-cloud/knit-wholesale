@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -122,7 +123,7 @@ export default function AdminStaff() {
   ];
   const term = search.trim().toLowerCase();
   const visible = (tabs.find(tab => tab.label === view)?.rows ?? staff).filter(s =>
-    [s.name, s.loginId, s.position].some(value => value?.toLowerCase().includes(term))
+    matchesSearch(term, [s.name, s.loginId, s.position, s.phone])
   );
   function toggleAccount(id: number) {
     setExpanded(expanded === id ? null : id);
@@ -132,7 +133,7 @@ export default function AdminStaff() {
 
   return (
     <AdminLayout>
-      <div className="erp-page people-page">
+      <div className="admin-desk erp-page people-page">
         <div className="people-heading">
           <div>
             <div className="eyebrow">Staff Accounts</div>
@@ -215,7 +216,7 @@ export default function AdminStaff() {
           <>
             <div className="people-directory">
               <p>활성 계정 <strong>{active.length}명</strong> 중 알림톡 번호 등록 <strong>{active.length - missing.length}명</strong></p>
-              <Input type="search" placeholder="이름, 아이디, 직책 검색" aria-label="직원 검색"
+              <Input type="search" placeholder="이름·아이디·직책·연락처 검색" aria-label="직원 검색"
                 value={search} onChange={e => setSearch(e.target.value)} />
             </div>
             <div className="people-tabs" role="group" aria-label="계정 상태">
@@ -225,10 +226,14 @@ export default function AdminStaff() {
                 </button>
               ))}
             </div>
+            {(!!search || view !== "전체") && <div className="desk-result">
+              <span role="status">{visible.length}명 표시</span>
+              <ResetFilters active reset={()=>{ setSearch(""); setView("전체"); }}/>
+            </div>}
             {view === "번호 확인" && <p className="people-note">휴대전화번호가 없거나 형식을 확인해야 하는 활성 계정입니다.</p>}
             {!visible.length && (
               <p className="people-empty" role="status">
-                {!staff.length ? "등록된 직원이 없습니다." : <>조건에 맞는 직원이 없습니다. <button onClick={() => {setSearch(""); setView("전체");}}>전체 보기</button></>}
+                {!staff.length ? "등록된 직원이 없습니다." : "조건에 맞는 직원이 없습니다."}
               </p>
             )}
             <ul aria-label="직원 목록">

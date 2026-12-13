@@ -1,3 +1,4 @@
+import { SectionLinks } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { FinancialCashReferencePanel } from "./FinancialCashReference";
 import { AdminFold } from "@/components/AdminFold";
@@ -282,7 +283,7 @@ export default function AdminFinancials() {
 
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-statement">
+      <div className="admin-desk erp-page fin-page fin-statement">
         <div className="eyebrow">Financial statements</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">재무제표</h1>
         <AdminFold id="AdminFinancials.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -327,6 +328,11 @@ export default function AdminFinancials() {
           </div>
         ) : (
           <>
+            <SectionLinks label="재무제표 바로가기" items={[
+              ["desk-statement","손익계산서"],["desk-balance","채권·채무"],
+              ...(!monthError && monthly && monthly.length>1 ? [["desk-month","월별 추이"] as [string,string]] : []),
+              ...(analysis ? [["desk-analysis","재무 분석"] as [string,string]] : [])
+            ]}/>
             {t && lines.length>0 && <div className="fin-figures" aria-label="기간 손익 요약">
               {rows.filter(r => ["revenue","operatingProfit","nonOperating","netProfit"].includes(r.key)).map(r=>
                 <button key={r.key} onClick={()=>openMetric(r)} aria-label={r.label+" 합계 근거"}>
@@ -337,7 +343,7 @@ export default function AdminFinancials() {
             {/* 손익계산서 */}
             <Card className="mb-6 overflow-hidden">
               <div className="border-b p-5">
-                <h2 className="text-sm font-semibold text-foreground">손익계산서 (업종별)</h2>
+                <h2 className="text-sm font-semibold text-foreground" id="desk-statement" tabIndex={-1}>손익계산서 (업종별)</h2>
                 <p className="mt-0.5 text-xs text-muted-foreground">{from} ~ {to} · 항목명이나 금액을 누르면 집계 근거를 볼 수 있어요.</p>
               </div>
               {lines.length === 0 ? (
@@ -411,7 +417,7 @@ export default function AdminFinancials() {
             {!monthError && monthly && monthly.length > 1 && (
               <Card className="overflow-hidden">
                 <div className="border-b p-5">
-                  <h2 className="text-sm font-semibold text-foreground">월별 추이</h2>
+                  <h2 className="text-sm font-semibold text-foreground" id="desk-month" tabIndex={-1}>월별 추이</h2>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     선택한 기간을 달별로 나눠 본 손익입니다. 증감은 전월 대비 영업이익 기준입니다.
                   </p>
@@ -462,7 +468,7 @@ export default function AdminFinancials() {
 
             {/* 채권·채무 요약 */}
             <Card className="p-5">
-              <h2 className="mb-4 text-sm font-semibold text-foreground">채권 · 채무 현황 (현재 시점)</h2>
+              <h2 className="mb-4 text-sm font-semibold text-foreground" id="desk-balance" tabIndex={-1}>채권 · 채무 현황 (현재 시점)</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="rounded-md border p-4">
                   <p className="text-xs text-muted-foreground">거래처 미수금 (채권)</p>
@@ -498,7 +504,7 @@ export default function AdminFinancials() {
               <Card className="mt-6 overflow-hidden">
                 <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 p-5">
                   <Sparkles className="h-4 w-4 text-foreground" />
-                  <h2 className="text-sm font-semibold text-foreground">재무 분석</h2>
+                  <h2 className="text-sm font-semibold text-foreground" id="desk-analysis" tabIndex={-1}>재무 분석</h2>
                   <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">자동 진단</span>
                   <Button
                     variant="default"

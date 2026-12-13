@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
@@ -40,7 +41,7 @@ export default function AdminFixedCostItems() {
 
 
   const shown = (items ?? []).filter(item=>
-    (!kind || (item.costType ?? "sga")===kind) && item.name.toLowerCase().includes(term.trim().toLowerCase()));
+    (!kind || (item.costType ?? "sga")===kind) && matchesSearch(term,[item.name]));
   if (!isOwner) {
     return (
       <AdminLayout>
@@ -115,7 +116,7 @@ export default function AdminFixedCostItems() {
 
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-fixed">
+      <div className="admin-desk erp-page fin-page fin-fixed">
         <div className="eyebrow">Fixed cost items</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">고정비 항목 관리</h1>
         <AdminFold id="AdminFixedCostItems.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -182,6 +183,7 @@ export default function AdminFixedCostItems() {
           </div>
           <div className="fin-bar">
             <input type="search" aria-label="고정비 항목 검색" placeholder="항목명 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
+            <ResetFilters active={!!term || !!kind} reset={()=>{setTerm("");setKind("")}} />
             <select aria-label="비용 구분 필터" value={kind} onChange={e=>setKind(e.target.value)}>
               <option value="">비용 구분 전체</option>
               {COST_TYPES.map(k=><option key={k} value={k}>{COST_TYPE_LABEL[k]}</option>)}

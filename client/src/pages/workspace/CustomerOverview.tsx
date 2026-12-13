@@ -1,3 +1,5 @@
+import { FindRows } from "@/components/AdminDeskTools";
+import { matchesSearch } from "@/components/AdminListTools";
 import "../admin/admin-sales.css";
 import { CustomerPricesSection } from "@/pages/admin/AdminCustomers";
 import { useState } from 'react';
@@ -23,14 +25,29 @@ export default function CustomerOverview(){
    target?.focus({preventScroll:true});
    target?.scrollIntoView({block:"start"});
  };
+ const [orderTerm,setOrderTerm] = useState("");
+ const [pendingOnly,setPendingOnly] = useState(false);
+ const [limit,setLimit] = useState(10);
  const orders=[...(q.data?.orders||[])].sort((a,b)=>b.createdAt-a.createdAt);
+ const matching = orders.filter(o => (!pendingOnly || o.status === "pending") &&
+   matchesSearch(orderTerm,[o.orderNo,fmtDate(o.createdAt),o.note,won(o.totalAmount),o.totalAmount]));
  return <FeatureShell title={c?.businessName||'거래처 통합 화면'}><div className="sales-overview"><Link className="f-button mb-4" href="/admin/customers">거래처 목록</Link><LoadState query={q}/>{c&&<section className="f-card"><p>{c.managerName} · {c.phone}</p><p className="f-muted">사업자번호 {c.bizRegNo||"미등록"}<br/>{c.email}<br/>{c.defaultAddress||'배송지 미등록'}</p><div className="f-actions"><Link className="f-button" href={`/admin/chat/${id}`}>거래처 채팅</Link><Link className="f-button" href={`/admin/customers/${id}/ledger`}>입금 · 거래 원장</Link><Link className="f-button" href="/admin/quotes">견적서</Link></div></section>}
  {c && <nav aria-label="거래처 바로가기" className="sales-tabs">
   {[["orders","주문"],["chat","상담"],["notes","내부 메모"],["visits","방문"],["prices","약정가"]].map(([key,label])=>
    <button key={key} type="button" onClick={()=>jump(key)}>{label}</button>)}
  </nav>}
  <LoadState query={ledger}/>{ledger.data&&!ledger.isError&&<div className="f-grid"><section className="f-card"><h2>현재 미수금</h2><strong className="f-number">{won(ledger.data.balance.balance)}</strong><p className="f-muted">음수 잔액은 선수금입니다.</p></section><section className="f-card"><h2>누적 입금</h2><strong className="f-number">{won(ledger.data.balance.totalPaid)}</strong></section></div>}
- <div className="f-grid"><div><section className="f-card" tabIndex={-1} id="sales-orders"><h2>최근 주문</h2>{orders.slice(0,10).map(o=><div className="f-row" key={o.id}><Link href={`/admin/orders/${o.id}`}>{o.orderNo} · {won(o.totalAmount)}</Link><p className="f-muted">{fmtDate(o.createdAt)} · {o.status==='pending'?'미처리':o.status==='done'?'처리 완료':'취소'} · 희망 납품일 {o.desiredDate||'미지정'}</p>{o.note&&<p className="whitespace-pre-wrap">{o.note}</p>}</div>)}{!q.isError&&!q.isPending&&!orders.length&&<p className="f-muted">주문이 없습니다.</p>}</section>
+ <div className="f-grid"><div><section className="f-card" tabIndex={-1} id="sales-orders"><h2>주문 이력</h2>
+ {orders.length > 0 && <>
+   <FindRows label="거래처 주문 검색" placeholder="주문번호·날짜·메모·금액 검색" value={orderTerm}
+     change={text=>{setOrderTerm(text);setLimit(10)}} count={matching.length} active={pendingOnly}
+     reset={()=>{setOrderTerm("");setPendingOnly(false);setLimit(10)}}/>
+   <label className="desk-choice"><input type="checkbox" checked={pendingOnly}
+     onChange={e=>{setPendingOnly(e.target.checked);setLimit(10)}}/>확정 대기만 보기</label>
+ </>}
+ {matching.slice(0,limit).map(o=><div className="f-row" key={o.id}><Link href={`/admin/orders/${o.id}`}>{o.orderNo} · {won(o.totalAmount)}</Link><p className="f-muted">{fmtDate(o.createdAt)} · {o.status==='pending'?'미처리':o.status==='done'?'처리 완료':'취소'}{o.desiredDate && " · 희망 납품일 " + o.desiredDate}</p>{o.note&&<p className="whitespace-pre-wrap">{o.note}</p>}</div>)}{matching.length>limit && <button type="button" className="desk-inline" onClick={()=>setLimit(n=>n+10)}>
+   주문 {Math.min(10,matching.length-limit)}건 더 보기</button>}
+ {!q.isError&&!q.isPending&&!orders.length&&<p className="f-muted">주문이 없습니다.</p>}</section>
  <section className="f-card" tabIndex={-1} id="sales-chat"><h2>최근 상담</h2><LoadState query={context}/>{context.data?.messages.map(m=><div key={m.id} className="f-row"><p className="f-muted">{m.sender==='admin'?'니트커피':'거래처'} · {fmtDate(m.createdAt)}</p><p className="whitespace-pre-wrap">{m.body}</p></div>)}{context.data&&!context.data.messages.length&&<p className="f-muted">상담 기록이 없습니다.</p>}</section></div><div>
  <section className="f-card" tabIndex={-1} id="sales-notes"><h2>다음에 챙길 일 · 내부 메모</h2><p className="f-muted mb-3">관리자끼리 공유하는 메모입니다. 거래처로 전송되지 않습니다.</p><fieldset disabled={busy}><label>내용<textarea aria-label="내용" maxLength={2000} value={body} onChange={e=>setBody(e.target.value)} placeholder="예: 다음 납품 때 추출 상태 확인"/></label><label>확인할 날짜 (선택)<input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label><button className="f-primary" disabled={!body.trim()} onClick={save}>메모 저장</button></fieldset><LoadState query={context}/>{context.data && !context.isError && <div className="sales-tools">
  <button type="button" aria-pressed={onlyOpen} onClick={()=>setOnlyOpen(!onlyOpen)}>미완료만 보기</button>

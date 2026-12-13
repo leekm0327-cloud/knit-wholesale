@@ -16,6 +16,7 @@ import "./admin-erp.css";
 import "./admin-coverage.css";
 import "./admin-lists.css";
 import "./admin-workflow.css";
+import "./admin-desk.css";
 import "@/pages/admin/admin-operations.css";
 
 export const menuTerms: Record<string, string> = {

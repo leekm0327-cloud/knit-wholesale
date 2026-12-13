@@ -1,0 +1,132 @@
+/* Screen-only admin controls. Staff and print layouts keep their own rules. */
+@media screen {
+  .admin-desk {
+    min-width:0;
+    word-break:keep-all;
+    overflow-wrap:anywhere;
+    font-variant-numeric:tabular-nums;
+  }
+  .admin-desk .eyebrow {display:none}
+  .admin-desk :is(.desk-jumps,.desk-find,.desk-result,.desk-choice) {
+    display:flex;
+    flex-wrap:wrap;
+    gap:2px 18px;
+    align-items:center;
+    min-width:0;
+    color:var(--knit-muted);
+    font-size:14px;
+    line-height:1.55;
+  }
+  .admin-desk .desk-choice {min-height:44px; gap:8px; cursor:pointer}
+  .admin-desk .desk-jumps {margin-block:6px 14px; gap:0 20px}
+  .admin-desk .desk-find {margin:10px 0 16px}
+  .admin-desk .desk-result {justify-content:space-between}
+  .admin-desk .desk-find small {flex-basis:100%; font-size:13px; padding-block:6px}
+  .admin-desk .desk-find input[type=search] {width:100%; max-width:28rem; flex:1 1 220px}
+  .admin-desk .desk-find select {max-width:min(100%,28rem); min-width:0; min-height:44px; width:100%}
+  body[data-knit-surface=admin] .admin-desk :is(.desk-jumps button,.desk-inline,.work-reset) {
+    display:inline-flex;
+    align-items:center;
+    min-height:44px;
+    gap:5px;
+    padding:0 !important;
+    border:0 !important;
+    background:none !important;
+    box-shadow:none !important;
+    color:var(--knit-action) !important;
+    font-size:14px;
+    font-weight:600;
+    text-decoration:underline;
+    text-underline-offset:5px;
+    text-decoration-thickness:1px;
+  }
+  body[data-knit-surface=admin] .admin-desk .desk-jumps button[data-alert=true] {color:var(--knit-alert) !important}
+  body[data-knit-surface=admin] .admin-desk :is(input[type=search],.desk-find select,.people-filters select,.ops-search select,.fin-bar select,.ops-manual-tools select,.people-dates input[type=date],.fin-dates input[type=date],.fin-dates select) {
+    min-width:0;
+    border:0 !important;
+    border-bottom:1px solid #aaa !important;
+    border-radius:0 !important;
+    padding-inline:0 !important;
+    min-height:44px;
+    color:var(--knit-ink);
+    background:transparent !important;
+    box-shadow:none !important;
+  }
+  .admin-desk input[type=search]::placeholder {opacity:1; color:var(--knit-muted); font-size:14px}
+  .admin-desk :is([id^=desk-],.roster-card,.sales-overview [id^=sales-]) {scroll-margin-block:132px}
+  body[data-knit-surface=admin] .admin-desk :is([id^=desk-],.roster-card):focus-visible {
+    outline:2px solid var(--knit-action); outline-offset:-2px;
+  }
+  body[data-knit-surface=admin] .admin-desk :is(input,select,button,a,summary):focus-visible {
+    outline:2px solid var(--knit-action) !important; outline-offset:1px;
+  }
+  body[data-knit-surface=admin] .admin-desk :is(.people-tabs,.ops-tabs,.ops-filters,.desk-tabs,.management-tabs,.fin-tabs) button {
+    background:transparent !important;
+    color:var(--knit-muted) !important;
+    min-height:44px;
+    box-shadow:none !important;
+    border:0 !important;
+    border-bottom:2px solid transparent !important;
+    border-radius:0 !important;
+  }
+  body[data-knit-surface=admin] .admin-desk :is(.people-tabs,.ops-tabs,.ops-filters,.desk-tabs,.management-tabs,.fin-tabs) button[aria-pressed=true] {
+    color:var(--knit-action) !important;
+    font-weight:650;
+    border-bottom-color:var(--knit-action) !important;
+  }
+  body[data-knit-surface=admin] .admin-desk :is(.shadcn-card,.f-card,.people-block,.people-account,.ops-notice,.ops-record,.ops-manual,.fin-figures,.fin-import-line,.roster-card,.desk-kpis>div,.pnl-details>div,.pnl-totals>div,[data-testid^=card-dup-]) {
+    background:transparent !important;
+    border-radius:0 !important;
+    box-shadow:none !important;
+  }
+  body[data-knit-surface=admin] .admin-desk :is(.bg-muted,[class*="bg-muted/"],[class*="bg-amber-"],[class*="bg-emerald-"],[class*="bg-blue-"],[class*="bg-red-"],[class*="bg-orange-"],.bg-secondary,.bg-destructive,.bg-primary):not(button,a,[role=switch],[role=checkbox],.sticky-col,[role=progressbar],svg *) {
+    background:transparent !important;
+    box-shadow:none !important;
+  }
+  body[data-knit-surface=admin] .admin-desk :is(.bg-primary,.bg-secondary,[class*="bg-emerald-"],[class*="bg-blue-"]):not(button,a,[role]) {color:var(--knit-action)}
+  body[data-knit-surface=admin] .admin-desk :is(.bg-destructive,.fin-risk>summary,[data-alert=true],[role=alert]) {color:var(--knit-alert)}
+  .admin-desk .animate-pulse.bg-muted {height:48px; border-bottom:1px solid var(--knit-rule)}
+  .admin-desk :is(.fin-bar,.desk-directory,.ops-heading,.people-filters,.desk-dessert-head) {flex-wrap:wrap; min-width:0}
+  .admin-desk :is(.desk-directory,.fin-bar) .work-reset {white-space:nowrap}
+  .admin-desk .fin-import-line [title],
+  .admin-desk.fin-cleanup td[data-label=메모] {white-space:normal; overflow-wrap:anywhere}
+  .admin-desk .ops-manual small {font-size:14px; line-height:1.55}
+  .admin-desk :is(.fin-stack,.desk-table) th {font-weight:550}
+  .admin-desk .desk-jumps + .roster-card {margin-top:0}
+  .admin-desk .desk-choice input {width:17px; height:17px}
+  .admin-desk .people-heading:has(.desk-inline) {align-items:center}
+  .admin-desk .fin-risk>summary {font-weight:630}
+  .admin-desk :is(.fin-fold,.desk-fold,.people-fold,.ops-fold)>summary {min-height:44px; cursor:pointer}
+  .admin-desk .desk-find+table {margin-top:10px}
+}
+@media screen and (max-width:760px) {
+  body[data-knit-surface=admin] .admin-desk input[type=search] {font-size:16px; max-width:100%}
+  .admin-desk .desk-find {gap:2px 14px}
+  .admin-desk .desk-find input[type=search] {flex-basis:100%}
+  .admin-desk .desk-jumps {gap:0 16px}
+  .admin-desk .desk-jumps button {max-width:100%}
+  .admin-desk :is(.fin-bar,.desk-directory,.ops-directory) h2 {flex-basis:100%}
+  .admin-desk .ops-search {grid-template-columns:minmax(0,1fr) 100px}
+  .admin-desk .fin-import-line>* {max-width:100%}
+  .admin-desk .desk-result {gap:4px 12px}
+  .admin-desk .people-filters {gap:2px 14px}
+  .admin-desk .people-filters select {flex:1 1 120px}
+  .admin-desk .roster-copy {padding-inline:0}
+}
+@media screen and (max-width:420px) {
+  .admin-desk .ops-search {grid-template-columns:minmax(0,1fr)}
+  .admin-desk .ops-search select {max-width:100%}
+  .admin-desk.admin-schedule .desk-jumps {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 6px}
+  body[data-knit-surface=admin] .admin-desk.admin-schedule .desk-jumps button {font-size:13px}
+}
+@media screen {
+  .admin-desk:is(.fin-duplicates,.fin-import) :is(input,select,button,[role=checkbox]) {
+    scroll-margin-block:132px 152px;
+  }
+}
+@media screen and (max-height:540px) {
+  .admin-desk:is(.fin-duplicates,.fin-import) .fin-save.sticky {position:static}
+  .admin-desk:is(.fin-duplicates,.fin-import) :is(input,select,button,[role=checkbox]) {
+    scroll-margin-block:110px 8px;
+  }
+}

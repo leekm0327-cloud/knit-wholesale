@@ -1,3 +1,4 @@
+import { ListRetry } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ function IconPicker({ value, onChange, testid }: { value: string; onChange: (v: 
 
 export default function AdminEspresso() {
   const { toast } = useToast();
-  const { data: items, isLoading } = useQuery<EspressoSetupItem[]>({
+  const { data: items, isLoading, isError, refetch } = useQuery<EspressoSetupItem[]>({
     queryKey: ["/api/espresso-setup"],
   });
 
@@ -119,7 +120,7 @@ export default function AdminEspresso() {
 
   return (
     <AdminLayout>
-      <div className="erp-page desk-page desk-espresso">
+      <div className="admin-desk erp-page desk-page desk-espresso">
         <div className="eyebrow">Espresso log</div>
         <h1 className="desk-title">에스프레소 추출 로그</h1>
         <AdminFold id="AdminEspresso.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -128,13 +129,14 @@ export default function AdminEspresso() {
 
         <a className="desk-link" href="#/admin/staff/logs">직원별 추출 기록 보기</a>
 
+        {isError && <ListRetry subject="추출 환경" retry={refetch}/>}
         <details className="desk-fold">
-          <summary>추출 환경 편집</summary>
+          <summary>추출 환경 편집 {items && !isError && <small>{items.length}개 항목</small>}</summary>
           <Card className="mb-6 overflow-hidden">
           <div className="border-b p-5">
             <p className="mt-0.5 text-xs text-muted-foreground">이모지 · 카테고리 · 내용을 수정하고, 화살표로 순서를 바꿉니다.</p>
           </div>
-          {isLoading ? (
+          {isError ? null : isLoading ? (
             <div className="space-y-2 p-5">
               {Array.from({ length: 4 }).map((_, i) => (
                 <Skeleton key={i} className="h-12 w-full" />

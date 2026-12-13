@@ -1,3 +1,5 @@
+import { FindRows } from "@/components/AdminDeskTools";
+import { matchesSearch } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -197,17 +199,21 @@ export default function AdminStaffHandover() {
     { label: "일정", query: events },
   ];
   const current = tabs.find(tab => tab.label === section)!.query;
-  const noteRows = notes.data?.rows ?? [];
-  const taskRows = tasks.data?.rows ?? [];
+  const [search,setSearch] = useState("");
+  const noteRows = (notes.data?.rows ?? []).filter(h=>matchesSearch(search,[h.staffName,h.body]));
+  const taskRows = (tasks.data?.rows ?? []).filter(t=>matchesSearch(search,[t.title,t.memo,t.createdByName,t.doneByName]));
+  const eventRows = (events.data?.rows ?? []).filter(e=>matchesSearch(search,[e.title,e.memo,e.startDate,e.endDate,STAFF_EVENT_KIND_LABEL[e.kind]]));
   const important = noteRows.filter(h => h.important === 1);
   const unfinished = taskRows.filter(t => t.done !== 1);
+  const resultCount = section === "인수인계" ? (importantOnly ? important : noteRows).length
+    : section === "준비 작업" ? (openOnly ? unfinished : taskRows).length : eventRows.length;
   const noteGroups = groupByDate(importantOnly ? important : noteRows).reverse();
   const taskGroups = groupByDate(openOnly ? unfinished : taskRows);
   const activePresets = (presets ?? []).filter(p => p.active === 1);
 
   return (
     <AdminLayout>
-      <div className="erp-page store-ops">
+      <div className="admin-desk erp-page store-ops">
         <div className="eyebrow">Handover</div>
         <h1>인수인계 · 일정</h1>
         <AdminFold id="AdminStaffHandover.tsx-intro-0">
@@ -227,7 +233,7 @@ export default function AdminStaffHandover() {
         </div>
         <div className="ops-tabs" role="group" aria-label="기록 구분">
           {tabs.map(({ label, query }) => (
-            <button key={label} aria-pressed={section === label} onClick={() => setSection(label)}>
+            <button key={label} aria-pressed={section === label} onClick={() => { if (section !== label) setSearch(""); setSection(label); }}>
               {label} {valid && query.isSuccess && <span>{query.data.rows.length}</span>}
             </button>
           ))}
@@ -302,6 +308,11 @@ export default function AdminStaffHandover() {
           </details>
         )}
 
+        {valid && current.isSuccess && <FindRows label={section+" 검색"}
+          placeholder={section==="인수인계" ? "작성자·인수인계 내용" : section==="일정" ? "제목·일자·일정 내용" : "작업명·메모·담당자"}
+          value={search} change={setSearch} count={resultCount}
+          active={(section === "인수인계" && importantOnly) || (section === "준비 작업" && openOnly)}
+          reset={()=>{setSearch(""); if (section === "인수인계") setImportantOnly(false); if(section==="준비 작업") setOpenOnly(false)}}/>}
         {!valid ? (
           <p className="ops-empty" role="alert">시작일과 종료일을 순서대로 선택해 주세요.</p>
         ) : current.isError ? (
@@ -315,7 +326,7 @@ export default function AdminStaffHandover() {
                 중요만 보기 <strong data-alert={important.length > 0}>{important.length}건</strong>
               </label>
             </div>
-            {!noteGroups.length && <p className="ops-empty">이 기간에 {importantOnly && "중요한 "}인수인계가 없습니다.</p>}
+            {!search && !noteGroups.length && <p className="ops-empty">이 기간에 {importantOnly && "중요한 "}인수인계가 없습니다.</p>}
             {noteGroups.map(([date, rows]) => (
               <div key={date} className="ops-group">
                 <h2>{fmtDay(date)}</h2>
@@ -345,7 +356,7 @@ export default function AdminStaffHandover() {
                 미완료만 보기 <strong data-alert={unfinished.length > 0}>{unfinished.length}건</strong>
               </label>
             </div>
-            {!taskGroups.length && <p className="ops-empty">이 기간에 {openOnly && "미완료 "}준비 작업이 없습니다.</p>}
+            {!search && !taskGroups.length && <p className="ops-empty">이 기간에 {openOnly && "미완료 "}준비 작업이 없습니다.</p>}
             {taskGroups.map(([date, rows]) => (
               <div key={date} className="ops-group">
                 <h2>{fmtDay(date)}</h2>
@@ -367,8 +378,8 @@ export default function AdminStaffHandover() {
           </section>
         ) : (
           <section aria-label="일정">
-            {!events.data?.rows.length && <p className="ops-empty">이 기간에 등록된 일정이 없습니다.</p>}
-            {events.data?.rows.map(e => (
+            {!search && !eventRows.length && <p className="ops-empty">이 기간에 등록된 일정이 없습니다.</p>}
+            {eventRows.map(e => (
               <article key={e.id} className="ops-record" data-testid={`admin-event-${e.id}`}>
                 <div>
                   <div className="ops-line"><strong data-accent="true">{STAFF_EVENT_KIND_LABEL[e.kind] ?? "기타"}</strong></div>

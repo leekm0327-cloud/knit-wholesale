@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -138,7 +139,7 @@ export default function AdminMoneyEntry() {
   const catMap = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
   const searchText = term.trim().toLowerCase().replace(/,/g,"");
   const matches = useMemo(() => (...fields: unknown[]) =>
-    fields.join(" ").toLowerCase().replace(/,/g,"").includes(searchText), [searchText]);
+    matchesSearch(searchText,fields.map(value=>String(value ?? "").replace(/,/g,""))), [searchText]);
   const business = useMemo(() => !searchText ? expenses ?? [] : (expenses ?? []).filter(x =>
     matches(x.expenseDate, x.category, SECTOR_LABEL[x.sector as Sector], x.memo, x.amount+"원")
   ), [expenses, searchText, matches]);
@@ -327,7 +328,7 @@ export default function AdminMoneyEntry() {
 
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-money">
+      <div className="admin-desk erp-page fin-page fin-money">
         <div className="eyebrow">Money</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">지출 · 가계부</h1>
         <AdminFold id="AdminMoneyEntry.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
@@ -543,7 +544,10 @@ export default function AdminMoneyEntry() {
         <Card className="mb-6 overflow-hidden">
           <div className="fin-bar">
             <h2>{mode==="expense" ? "지출 목록" : "가계부 내역"}</h2>
+            {(mode==="expense" ? !expenseFailed && !expLoading : valid && !ledgerFailed && !pLoading) &&
+              <span role="status">{mode==="expense" ? business.length : personal.length}건 표시</span>}
             <input type="search" aria-label="내역 검색" placeholder="날짜·항목·금액·메모 검색" value={term} onChange={e=>setTerm(e.target.value)}/>
+            <ResetFilters active={!!term} reset={()=>{setTerm("")}} />
           </div>
           {mode === "expense" ? (
             expenseFailed ? <p role="alert">지출 목록을 불러오지 못했습니다. <button onClick={()=>void retryExpenses()}>다시 조회</button></p> : expLoading ? (

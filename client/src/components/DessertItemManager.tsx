@@ -1,3 +1,4 @@
+import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -25,7 +26,7 @@ export function DessertItemManager() {
   const [busy, setBusy] = useState(false);
   const active = (query.data ?? []).filter(item => item.active === 1);
   const inactive = (query.data ?? []).filter(item => item.active === 0);
-  const visible = (filter ? active : inactive).filter(item => item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const visible = (filter ? active : inactive).filter(item => matchesSearch(search,[item.name]));
   const invalidate = () => queryClient.invalidateQueries({ predicate: query => {
     const key = String(query.queryKey[0]);
     return key === path || key.startsWith("/api/staff/dessert-");
@@ -83,7 +84,11 @@ export function DessertItemManager() {
           <Button variant={filter === 1 ? "default" : "outline"} aria-pressed={filter === 1} onClick={() => { setFilter(1); setEditing(null); }} disabled={busy || !!editing} data-testid="dessert-filter-active">사용 중 {active.length}</Button>
           <Button variant={filter === 0 ? "default" : "outline"} aria-pressed={filter === 0} onClick={() => { setFilter(0); setEditing(null); }} disabled={busy || !!editing} data-testid="dessert-filter-inactive">사용 중지 {inactive.length}</Button>
         </div>
-        <Input aria-label="디저트 검색" placeholder="품목명으로 검색" value={search} onChange={event => setSearch(event.target.value)} disabled={busy || !!editing} />
+        <Input type="search" aria-label="디저트 검색" placeholder="품목명으로 검색" value={search} onChange={event => setSearch(event.target.value)} disabled={busy || !!editing} />
+        {!!search && <div className="desk-result">
+          <span role="status">{visible.length}개 표시</span>
+          <ResetFilters active={!busy && !editing} reset={()=>setSearch("")}/>
+        </div>}
         <p className="text-xs leading-relaxed text-muted-foreground">{search.trim() ? "검색 중에는 순서를 변경할 수 없습니다." : "사용을 중지하거나 이름을 바꿔도 지난 기록은 남습니다."}</p>
       </div>
       {query.isError ? <div role="alert" className="space-y-3 p-5"><p>디저트 목록을 불러오지 못했습니다.</p><Button variant="outline" onClick={() => query.refetch()}>다시 불러오기</Button></div>

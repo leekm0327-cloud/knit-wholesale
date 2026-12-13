@@ -1,3 +1,4 @@
+import { LocateRow } from "@/components/AdminDeskTools";
 import "./admin-finance.css";
 import { AdminFold } from "@/components/AdminFold";
 // 카드·은행 내역 불러오기 — 파일을 올리면 자동 분류하고, 애매한 것만 골라 확인한 뒤 저장한다.
@@ -250,7 +251,7 @@ export default function AdminExpenseImport() {
 
   function RowEditor({ r, i }: { r: ClassifiedRow; i: number }) {
     return (
-      <div className="fin-import-line flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-testid={`import-row-${i}`}>
+      <div tabIndex={-1} id={"desk-import-"+i} className="fin-import-line flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-testid={`import-row-${i}`}>
         <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <input type="checkbox" checked={!skip.has(i)} onChange={() => toggleSkip(i)} className="h-4 w-4 accent-[#6b6a45]" />
           저장
@@ -318,7 +319,7 @@ export default function AdminExpenseImport() {
 
   return (
     <AdminLayout>
-      <div className="erp-page fin-page fin-import">
+      <div className="admin-desk erp-page fin-page fin-import">
         <div className="eyebrow">Import</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">카드·은행 내역 불러오기</h1>
         <AdminFold id="AdminExpenseImport.tsx-intro-0"><p className="mb-6 text-sm leading-relaxed text-muted-foreground">
@@ -391,6 +392,10 @@ export default function AdminExpenseImport() {
           </div>
         )}
 
+        <LocateRow label="불러온 내역에서 찾기" placeholder="일자·가맹점·금액으로 위치 찾기"
+          items={[...lowRows,...dupRows,...highRows].map(({r,i})=>({
+            id:"desk-import-"+i,text:[r.date,r.merchant,won(r.amount),r.duplicate?"기존 내역":r.confidence==="low"?"확인 필요":"자동 분류",i+1+"번"].join(" · ")
+          }))}/>
         {lowRows.length > 0 && (
           <Card className="mb-5 overflow-hidden border-amber-300">
             <div className="border-b bg-amber-50 p-5">
