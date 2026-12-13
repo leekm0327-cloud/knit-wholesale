@@ -641,8 +641,8 @@ export default function AdminFinancials() {
         )}
       </div>
       <Dialog open={detail !== null} onOpenChange={(open) => { if (!open) setDetail(null); }}>
-        {detail && <DialogContent className="max-h-[85dvh] w-[calc(100%_-_2rem)] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
+        {detail && <DialogContent className="admin-panel max-h-[85dvh] w-[calc(100%_-_2rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader className="panel-head">
             <DialogTitle>{detail.title}</DialogTitle>
             <DialogDescription>{detail.subtitle}</DialogDescription>
           </DialogHeader>

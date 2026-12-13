@@ -40,16 +40,16 @@ export function SupplyOrderEdit({ row, onSaved }: { row: SupplyRecord; onSaved: 
     {!form && (editable ?
       <Button size="sm" variant="outline" onClick={() => { setForm({ ...row }); setError(""); }} disabled={busy}>발주 수정</Button>
       : <span className="text-sm text-muted-foreground">수정 불가 · {row.receivedAt ? "입고 완료된 기록" : "종료된 기록"}</span>)}
-    {form && <fieldset disabled={busy}>
-      <p>입고 전 발주 수정 · {row.staffName} 작성</p>
+    {form && <fieldset disabled={busy} className="supply-editor">
+      <legend>입고 전 발주 수정 · {row.staffName} 작성</legend>
       <div>
         {fields.map(([key, label, type]) => <label key={key}>{label}
           <Input type={type} value={form[key]} min={type === "number" ? 0 : undefined} step={type === "number" ? 1 : undefined}
             onChange={e => setForm({ ...form, [key]: key === "amount" ? Number(e.target.value) : e.target.value })}/>
         </label>)}
       </div>
-      <label>품목·수량<textarea rows={3} maxLength={2000} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })}/></label>
-      <label>전달사항<textarea rows={2} maxLength={1000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })}/></label>
+      <label>품목·수량 <small>{(form.body || "").length.toLocaleString()} / 2,000</small><textarea rows={3} maxLength={2000} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })}/></label>
+      <label>전달사항 <small>{(form.note || "").length.toLocaleString()} / 1,000</small><textarea rows={2} maxLength={1000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })}/></label>
       {(stale || error) && <p role="alert">{stale ? "발주 기록이 변경됐습니다. 창을 닫고 최신 기록을 확인해 주세요." : error}</p>}
       <div className="flex gap-2"><Button disabled={!!stale} onClick={save}>{busy ? "저장 중…" : "수정 저장"}</Button>
         <Button variant="outline" onClick={() => setForm(null)}>닫기</Button></div>

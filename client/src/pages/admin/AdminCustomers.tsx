@@ -1,3 +1,4 @@
+import { LocateRow, SectionLinks } from "@/components/AdminDeskTools";
 import { matchesSearch, ListRetry, ResetFilters } from "@/components/AdminListTools";
 import "./customer-prices.css";
 import "./admin-management.css";
@@ -402,15 +403,15 @@ export default function AdminCustomers() {
 
       {/* 삭제 확인 다이얼로그 */}
       <Dialog open={deleteId != null} onOpenChange={(o) => !o && setDeleteId(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
+        <DialogContent className="admin-panel max-w-sm">
+          <DialogHeader className="panel-head">
             <DialogTitle>거래처 삭제</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
             {filtered.find((c) => c.id === deleteId)?.businessName} 거래처를 삭제하시겠습니까?<br />
             이 작업은 되돌릴 수 없습니다.
           </p>
-          <DialogFooter>
+          <DialogFooter className="panel-actions">
             <Button variant="outline" onClick={() => setDeleteId(null)}>취소</Button>
             <Button variant="destructive" onClick={() => deleteId && handleDelete(deleteId)}>삭제</Button>
           </DialogFooter>
@@ -477,14 +478,14 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="account-editor max-w-lg max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="admin-panel account-editor max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogHeader className="panel-head">
           <DialogTitle>거래처 등록</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="사업자등록번호">
-              <Input value={form.bizRegNo} onChange={set("bizRegNo")} placeholder="000-00-00000" data-testid="input-new-biz-reg-no" />
+              <Input value={form.bizRegNo} onChange={set("bizRegNo")} placeholder="000-00-00000" inputMode="numeric" data-testid="input-new-biz-reg-no" />
             </Field>
             <Field label="상호" required>
               <Input value={form.businessName} onChange={set("businessName")} placeholder="예: 니트커피" data-testid="input-new-business-name" />
@@ -493,7 +494,7 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
               <Input value={form.managerName} onChange={set("managerName")} placeholder="예: 홍길동" data-testid="input-new-manager-name" />
             </Field>
             <Field label="연락처" required>
-              <Input value={form.phone} onChange={set("phone")} placeholder="010-0000-0000" data-testid="input-new-phone" />
+              <Input value={form.phone} onChange={set("phone")} placeholder="010-0000-0000" inputMode="tel" data-testid="input-new-phone" />
             </Field>
             <Field label="이메일" required>
               <Input type="email" value={form.email} onChange={set("email")} placeholder="login@example.com" data-testid="input-new-email" />
@@ -521,7 +522,7 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
             </span>
           </label>
         </div>
-        <DialogFooter>
+        <DialogFooter className="panel-actions">
           <Button variant="outline" onClick={onClose} disabled={createMut.isPending} data-testid="button-create-customer-cancel">
             취소
           </Button>
@@ -599,30 +600,33 @@ function EditCustomerDialog({ customer, onClose }: { customer: PublicCustomer | 
 
   return (
     <Dialog open={customer != null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="account-editor max-w-lg max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="admin-panel account-editor max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogHeader className="panel-head">
           <DialogTitle>거래처 정보 수정</DialogTitle>
         </DialogHeader>
+        <SectionLinks label="거래처 수정 항목" items={[
+          ["account-name","기본 정보"],["account-location","배송지"],["account-password","비밀번호"]
+        ]}/>
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="상호 (로그인 ID)" required>
-              <Input value={form.businessName} onChange={set("businessName")} placeholder="예: 니트커피" data-testid="input-edit-business-name" />
+              <Input value={form.businessName} onChange={set("businessName")} placeholder="예: 니트커피" id="account-name" data-testid="input-edit-business-name" />
             </Field>
             <Field label="담당자명" required>
               <Input value={form.managerName} onChange={set("managerName")} placeholder="예: 홍길동" data-testid="input-edit-manager-name" />
             </Field>
             <Field label="연락처" required>
-              <Input value={form.phone} onChange={set("phone")} placeholder="010-0000-0000" data-testid="input-edit-phone" />
+              <Input value={form.phone} onChange={set("phone")} placeholder="010-0000-0000" inputMode="tel" data-testid="input-edit-phone" />
             </Field>
             <Field label="사업자등록번호">
-              <Input value={form.bizRegNo} onChange={set("bizRegNo")} placeholder="000-00-00000" data-testid="input-edit-biz-reg-no" />
+              <Input value={form.bizRegNo} onChange={set("bizRegNo")} placeholder="000-00-00000" inputMode="numeric" data-testid="input-edit-biz-reg-no" />
             </Field>
             <Field label="이메일">
               <Input type="email" value={form.email} onChange={set("email")} placeholder="login@example.com" data-testid="input-edit-email" />
             </Field>
           </div>
           <Field label="기본 배송지">
-            <Input value={form.defaultAddress} onChange={set("defaultAddress")} placeholder="배송지 주소" data-testid="input-edit-default-address" />
+            <Input value={form.defaultAddress} onChange={set("defaultAddress")} placeholder="배송지 주소" id="account-location" data-testid="input-edit-default-address" />
           </Field>
           <label className="flex cursor-pointer items-start gap-2.5 border-t py-3">
             <input
@@ -640,11 +644,11 @@ function EditCustomerDialog({ customer, onClose }: { customer: PublicCustomer | 
             </span>
           </label>
           <div className="space-y-1.5 border-t py-3">
-            <p className="text-[11px] text-muted-foreground">비밀번호</p>
+            <p id="account-password" tabIndex={-1} className="text-sm font-semibold">비밀번호</p>
             <ResetPasswordButton customer={customer} />
           </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className="panel-actions">
           <Button variant="outline" onClick={onClose} disabled={editMut.isPending} data-testid="button-edit-customer-cancel">
             취소
           </Button>
@@ -844,7 +848,7 @@ function ResetPasswordButton({ customer }: { customer: PublicCustomer | null }) 
               onFocus={(e) => e.currentTarget.select()}
               placeholder="6자 이상"
               className="flex-1 rounded border bg-background px-2 py-1 text-[12px]"
-              data-testid="input-new-customer-password"
+              aria-label="새 비밀번호" data-testid="input-new-customer-password"
             />
             <button
               type="button"
@@ -908,13 +912,10 @@ function ApprovalBadge({ verified }: { verified: boolean }) {
 
 function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      <Label className="text-xs">
-        {label}
-        {required && <span className="ml-0.5 text-destructive">*</span>}
-      </Label>
+    <label className="panel-field">
+      <span>{label}{required && <span className="ml-0.5 text-destructive">*</span>}</span>
       {children}
-    </div>
+    </label>
   );
 }
 
@@ -926,8 +927,8 @@ function CustomerDetail({ id, onClose, onOpenOrder }: { id: number | null; onClo
 
   return (
     <Dialog open={id != null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="account-editor max-w-lg max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="admin-panel account-editor max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogHeader className="panel-head">
           <DialogTitle>{data?.customer.businessName ?? "거래처 상세"}</DialogTitle>
         </DialogHeader>
         {isError ? <ListRetry subject="거래처 상세" retry={refetch} /> : isLoading || !data ? (
@@ -1055,7 +1056,7 @@ export function CustomerPricesSection({ customerId }: { customerId: number }) {
       </button>
       {open && (
         <div className="border-t p-3">
-          <div className="customer-price-toolbar sticky top-0 z-10 -mx-3 -mt-3 mb-3 flex items-center justify-between gap-2 border-b bg-background/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+          <div className="customer-price-toolbar mb-3 flex items-center justify-between gap-2 border-b py-2" id={`price-tools-${customerId}`} tabIndex={-1}>
             <p className="text-[11px] text-muted-foreground">
               이 거래처에만 적용됩니다. 빈칸으로 저장하면 기본가를 적용합니다. 모든 가격은 공급가액(부가세 제외)입니다.
             </p>
@@ -1077,11 +1078,13 @@ export function CustomerPricesSection({ customerId }: { customerId: number }) {
             <div className="py-4 text-center text-xs text-muted-foreground">등록된 상품이 없습니다.</div>
           ) : (
             <div className="customer-price-list">
+              <LocateRow label="전용 공급가 목록에서 상품 찾기" placeholder="상품명·기본 공급가로 찾기"
+                items={products.map(p => ({id: `price-line-${customerId}-${p.id}`, text: p.name + " · " + won(p.price)}))}/>
               <div className="customer-price-head" aria-hidden="true">
                 <span>상품명 · 규격</span><span>기본 공급가</span><span>전용 공급가</span>
               </div>
               {products.map((p) => (
-                <div key={p.id} className="customer-price-row">
+                <div key={p.id} id={`price-line-${customerId}-${p.id}`} tabIndex={-1} className="customer-price-row">
                   <div className="customer-price-name" id={`customer-price-name-${customerId}-${p.id}`}>{p.name}</div>
                   <div className="customer-price-base">
                     <span className="customer-price-mobile-label">기본 공급가</span>
@@ -1106,6 +1109,9 @@ export function CustomerPricesSection({ customerId }: { customerId: number }) {
                   </div>
                 </div>
               ))}
+              {products.length > 5 && <SectionLinks label="가격 입력 마치기" items={[
+                [`price-tools-${customerId}`,"가격 저장 영역으로 이동"]
+              ]}/>}
             </div>
           )}
         </div>

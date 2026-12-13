@@ -184,10 +184,10 @@ export default function AdminOrderDetail() {
               </nav>
             )}
             <AlertDialog open={!!confirmStatus} onOpenChange={open => { if (!open && !savingLock.current && !checkStatusLock.current) setConfirmStatus(null); }}>
-              {confirmStatus&&<AlertDialogContent className="admin-order-confirm" onCloseAutoFocus={e=>{e.preventDefault();document.querySelector<HTMLButtonElement>('[data-testid="button-toggle-status"]')?.focus();}}>
-                <AlertDialogHeader><AlertDialogTitle>{confirmStatus.status === "pending" ? "이 주문의 접수를 확정할까요?" : "접수 확정을 되돌릴까요?"}</AlertDialogTitle><AlertDialogDescription>{orderConfirmDescription(confirmStatus,autoPurchase)}</AlertDialogDescription></AlertDialogHeader>
+              {confirmStatus&&<AlertDialogContent className="admin-panel admin-order-confirm" onCloseAutoFocus={e=>{e.preventDefault();document.querySelector<HTMLButtonElement>('[data-testid="button-toggle-status"]')?.focus();}}>
+                <AlertDialogHeader className="panel-head"><AlertDialogTitle>{confirmStatus.status === "pending" ? "이 주문의 접수를 확정할까요?" : "접수 확정을 되돌릴까요?"}</AlertDialogTitle><AlertDialogDescription>{orderConfirmDescription(confirmStatus,autoPurchase)}</AlertDialogDescription></AlertDialogHeader>
                 <div className="admin-order-receipt"><strong>{orderShop(confirmStatus) || "거래처 정보 없음"}</strong><span>{confirmStatus.orderNo}</span><ul>{orderItems(confirmStatus).map((item,index)=><li key={index}>{item.name} <b>× {item.qty}</b></li>)}</ul>{confirmStatus.note && <p>거래처 요청: {confirmStatus.note}</p>}{confirmStatus.quickRequest===1&&<p>퀵 배송 요청</p>}{confirmStatus.desiredDate&&<p>희망 납품일 {confirmStatus.desiredDate}</p>}</div>
-                <AlertDialogFooter><AlertDialogCancel disabled={saving||checkingStatus}>닫기</AlertDialogCancel><Button disabled={saving||checkingStatus} onClick={async () => {
+                <AlertDialogFooter className="panel-actions"><AlertDialogCancel disabled={saving||checkingStatus}>닫기</AlertDialogCancel><Button disabled={saving||checkingStatus} onClick={async () => {
                   if(checkStatusLock.current||savingLock.current)return;
                   checkStatusLock.current=true;setCheckingStatus(true);
                   try {
@@ -378,14 +378,14 @@ export default function AdminOrderDetail() {
       </div>
 
       <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+        <AlertDialogContent className="admin-panel">
+          <AlertDialogHeader className="panel-head">
             <AlertDialogTitle>주문을 취소하시겠습니까?</AlertDialogTitle>
             <AlertDialogDescription>
               이 주문을 취소하면 되돌릴 수 없습니다. 확정된 공장 발주, 등록된 송장, 발송된 안내는 별도로 확인해 주세요.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="panel-actions">
             <AlertDialogCancel data-testid="button-cancel-dialog-close">닫기</AlertDialogCancel>
             <AlertDialogAction
               onClick={(e) => {
@@ -405,8 +405,8 @@ export default function AdminOrderDetail() {
 
       {/* #4 클립보드 자동 복사 실패 시 수동 복사용 다이얼로그 */}
       <AlertDialog open={kakaoFallback !== null} onOpenChange={(o) => !o && setKakaoFallback(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+        <AlertDialogContent className="admin-panel">
+          <AlertDialogHeader className="panel-head">
             <AlertDialogTitle>카톡 발주 형식</AlertDialogTitle>
             <AlertDialogDescription>
               자동 복사가 차단되었습니다. 아래 내용을 선택해 직접 복사해 주세요.
@@ -420,7 +420,7 @@ export default function AdminOrderDetail() {
             onFocus={(e) => e.currentTarget.select()}
             data-testid="textarea-kakao-fallback"
           />
-          <AlertDialogFooter>
+          <AlertDialogFooter className="panel-actions">
             <AlertDialogCancel data-testid="button-kakao-fallback-close">닫기</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>

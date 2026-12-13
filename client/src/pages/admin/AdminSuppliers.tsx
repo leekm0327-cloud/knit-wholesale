@@ -168,30 +168,30 @@ export default function AdminSuppliers() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="desk-dialog max-w-md">
-          <DialogHeader>
+        <DialogContent className="admin-panel desk-dialog max-w-md">
+          <DialogHeader className="panel-head">
             <DialogTitle>{editTarget ? "공급처 수정" : "공급처 추가"}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label className="text-xs">상호 *</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 클라리멘토" data-testid="input-supplier-name" />
+              <Label htmlFor="supplier-form-name" className="text-xs">상호 *</Label>
+              <Input id="supplier-form-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 클라리멘토" data-testid="input-supplier-name" />
             </div>
             <div>
-              <Label className="text-xs">담당자</Label>
-              <Input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="담당자명" data-testid="input-supplier-contact" />
+              <Label htmlFor="supplier-form-contact" className="text-xs">담당자</Label>
+              <Input id="supplier-form-contact" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="담당자명" data-testid="input-supplier-contact" />
             </div>
             <div>
-              <Label className="text-xs">연락처</Label>
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="010-0000-0000" data-testid="input-supplier-phone" />
+              <Label htmlFor="supplier-form-phone" className="text-xs">연락처</Label>
+              <Input id="supplier-form-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="010-0000-0000" data-testid="input-supplier-phone" />
             </div>
 
             <div>
-              <Label className="text-xs">메모</Label>
-              <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="비고" data-testid="input-supplier-memo" />
+              <Label htmlFor="supplier-form-memo" className="text-xs">메모</Label>
+              <Textarea id="supplier-form-memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} placeholder="비고" data-testid="input-supplier-memo" />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="panel-actions">
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={busy}>취소</Button>
             <Button onClick={submit} disabled={busy} data-testid="button-submit-supplier">
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

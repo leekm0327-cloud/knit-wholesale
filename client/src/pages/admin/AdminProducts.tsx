@@ -1,3 +1,4 @@
+import { SectionLinks } from "@/components/AdminDeskTools";
 import { matchesSearch, ListRetry } from "@/components/AdminListTools";
 import { productDetailKind, storedDetailObject, productThumbnail } from "@shared/product-detail-kind";
 import { AdminFold } from "@/components/AdminFold";
@@ -397,14 +398,17 @@ export default function AdminProducts() {
 
       {/* 추가/수정 다이얼로그 */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="product-editor flex max-h-[90dvh] max-w-3xl flex-col overflow-hidden">
-          <DialogHeader>
+        <DialogContent className="admin-panel product-editor max-w-3xl">
+          <DialogHeader className="panel-head">
             <DialogTitle>{editing ? "상품 수정" : "상품 추가"}</DialogTitle>
           </DialogHeader>
-          <div className="min-h-0 space-y-4 overflow-y-auto px-1">
+          <SectionLinks label="상품 입력 항목" items={[
+            ["item-form-name","상품명"],["item-form-price","단가"],["product-origin","설명"],["detail-content","상세 페이지"],["product-photos","사진"]
+          ]}/>
+          <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs">상품명 (중량·규격 포함)</Label>
-              <Input
+              <Label htmlFor="item-form-name" className="text-xs">상품명 (중량·규격 포함)</Label>
+              <Input id="item-form-name"
                 value={form.name}
                 onChange={(e) => set("name", e.target.value)}
                 placeholder="예: 실크 블렌드 1kg"
@@ -416,9 +420,9 @@ export default function AdminProducts() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">카테고리</Label>
+                <Label htmlFor="item-form-category" className="text-xs">카테고리</Label>
                 <Select value={form.category} onValueChange={(v) => set("category", v)}>
-                  <SelectTrigger data-testid="select-product-category"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="item-form-category" data-testid="select-product-category"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {categoryOptions.length === 0 ? (
                       <>
@@ -435,13 +439,13 @@ export default function AdminProducts() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">정렬 순서</Label>
-                <Input type="number" value={form.sortOrder} onChange={(e) => set("sortOrder", e.target.value)} data-testid="input-product-sort" />
+                <Label htmlFor="item-form-sort" className="text-xs">정렬 순서</Label>
+                <Input id="item-form-sort" type="number" value={form.sortOrder} onChange={(e) => set("sortOrder", e.target.value)} data-testid="input-product-sort" />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">최소 주문 수량 (0이면 제한 없음)</Label>
-              <Input
+              <Label htmlFor="item-form-minimum" className="text-xs">최소 주문 수량 (0이면 제한 없음)</Label>
+              <Input id="item-form-minimum"
                 type="number"
                 min="0"
                 value={form.minOrderQty}
@@ -452,8 +456,8 @@ export default function AdminProducts() {
               <p className="text-[11px] text-muted-foreground">이 상품을 주문할 때 요구되는 최소 개수입니다. (원두 5kg 규칙과 별개)</p>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">단가 (원)</Label>
-              <Input
+              <Label htmlFor="item-form-price" className="text-xs">단가 (원)</Label>
+              <Input id="item-form-price"
                 type="number"
                 value={form.price}
                 onChange={(e) => set("price", e.target.value)}
@@ -462,8 +466,8 @@ export default function AdminProducts() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">매입금 (원) · 관리자 전용</Label>
-              <Input
+              <Label htmlFor="item-form-cost" className="text-xs">매입금 (원) · 관리자 전용</Label>
+              <Input id="item-form-cost"
                 type="number"
                 value={form.costPrice}
                 onChange={(e) => set("costPrice", e.target.value)}
@@ -473,16 +477,16 @@ export default function AdminProducts() {
               <p className="text-[11px] text-muted-foreground">발주 관리에서 이 상품의 기본 매입 단가로 적용됩니다. 거래처에는 표시되지 않습니다.</p>
             </div>
 
-            <div className="flex items-center justify-between rounded-md border p-3">
-              <Label className="text-sm">판매중</Label>
-              <Switch checked={form.available} onCheckedChange={(v) => set("available", v)} data-testid="switch-form-available" />
+            <div className="product-sale flex items-center justify-between">
+              <Label htmlFor="item-form-active" className="text-sm">판매중</Label>
+              <Switch id="item-form-active" checked={form.available} onCheckedChange={(v) => set("available", v)} data-testid="switch-form-available" />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5"><Label htmlFor="product-origin">원산지·상품 설명</Label><Input id="product-origin" value={form.origin} onChange={e => set("origin", e.target.value)} /></div>
               <div className="space-y-1.5"><Label htmlFor="product-code">이카운트 품목코드</Label><Input id="product-code" value={form.ecountCode} onChange={e => set("ecountCode", e.target.value)} /></div>
             </div>
-            <details className="rounded-md border p-4"><summary className="cursor-pointer text-sm font-semibold">상세 콘텐츠·이미지 편집</summary>
+            <details id="detail-content" tabIndex={-1} className="border-t pt-4"><summary className="cursor-pointer text-sm font-semibold">상세 콘텐츠·이미지 편집</summary>
             <p className="my-3 text-xs text-muted-foreground">선택한 상품 분류에 맞는 정보를 입력하세요. 상세 정보와 이미지는 고객 상품 상세에 표시됩니다.</p>
             {/* 상세페이지 양식 + 이미지 */}
             <ProductDetailEditor
@@ -498,7 +502,7 @@ export default function AdminProducts() {
             />
           </details>
           </div>
-          <DialogFooter className="shrink-0 border-t pt-4">
+          <DialogFooter className="panel-actions shrink-0 border-t pt-4">
             <Button variant="ghost" onClick={() => setOpen(false)}>취소</Button>
             <Button onClick={save} disabled={saving || !form.name} data-testid="button-save-product">
               {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -510,14 +514,14 @@ export default function AdminProducts() {
 
       {/* 삭제 확인 */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+        <AlertDialogContent className="admin-panel">
+          <AlertDialogHeader className="panel-head">
             <AlertDialogTitle>상품을 삭제할까요?</AlertDialogTitle>
             <AlertDialogDescription>
               '{deleteTarget?.name}'을(를) 삭제합니다. 이미 접수된 주문 내역에는 영향을 주지 않습니다.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="panel-actions">
             <AlertDialogCancel>취소</AlertDialogCancel>
             <AlertDialogAction onClick={doDelete} data-testid="button-confirm-delete">삭제</AlertDialogAction>
           </AlertDialogFooter>

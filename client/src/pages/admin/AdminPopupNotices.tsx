@@ -1,3 +1,4 @@
+import { SectionLinks } from "@/components/AdminDeskTools";
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { AdminFold } from "@/components/AdminFold";
 import { useRef, useState, type ChangeEvent } from "react";
@@ -183,14 +184,17 @@ export default function AdminPopupNotices() {
         </p></AdminFold>
 
         {/* 등록 */}
-        <details className="desk-fold" ref={panel}>
+        <details className="desk-fold admin-desk notice-entry" ref={panel}>
           <summary>{editingId === null ? "새 팝업 만들기" : "팝업 수정"}</summary>
           <Card className="mb-6 scroll-mt-4 p-5" ref={formCard}>
 
+          <SectionLinks label="팝업 작성 항목" items={[
+            ["notice-form-title","제목"],["notice-form-until","주문 일정"],["notice-form-body","내용"],["notice-form-start","노출 기간"]
+          ]}/>
           <fieldset className="space-y-4" disabled={busy}>
             <div>
-              <Label className="text-xs text-muted-foreground">제목</Label>
-              <Input
+              <Label htmlFor="notice-form-title" className="text-xs text-muted-foreground">제목</Label>
+              <Input id="notice-form-title"
                 value={d.title}
                 maxLength={80}
                 onChange={(e) => set({ title: e.target.value })}
@@ -218,8 +222,8 @@ export default function AdminPopupNotices() {
 
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <Label className="text-xs text-muted-foreground">주문 마감</Label>
-                <Input
+                <Label htmlFor="notice-form-until" className="text-xs text-muted-foreground">주문 마감</Label>
+                <Input id="notice-form-until"
                   value={d.orderUntil}
                   onChange={(e) => set({ orderUntil: e.target.value })}
                   placeholder="8월 13일 (목)까지"
@@ -227,8 +231,8 @@ export default function AdminPopupNotices() {
                 />
               </div>
               <div>
-                <Label className="text-xs text-muted-foreground">주문 재개</Label>
-                <Input
+                <Label htmlFor="notice-form-resume" className="text-xs text-muted-foreground">주문 재개</Label>
+                <Input id="notice-form-resume"
                   value={d.orderResume}
                   onChange={(e) => set({ orderResume: e.target.value })}
                   placeholder="8월 18일 (화)부터"
@@ -236,8 +240,8 @@ export default function AdminPopupNotices() {
                 />
               </div>
               <div>
-                <Label className="text-xs text-muted-foreground">배송 안내</Label>
-                <Input
+                <Label htmlFor="notice-form-shipping" className="text-xs text-muted-foreground">배송 안내</Label>
+                <Input id="notice-form-shipping"
                   value={d.deliveryNote}
                   onChange={(e) => set({ deliveryNote: e.target.value })}
                   placeholder="17~18일 도착 예정"
@@ -249,8 +253,8 @@ export default function AdminPopupNotices() {
             </p>
 
             <div>
-              <Label className="text-xs text-muted-foreground">내용</Label>
-              <Textarea
+              <Label htmlFor="notice-form-body" className="text-xs text-muted-foreground">내용</Label>
+              <Textarea id="notice-form-body"
                 value={d.body}
                 onChange={(e) => set({ body: e.target.value })}
                 rows={5}
@@ -261,8 +265,8 @@ export default function AdminPopupNotices() {
 
             <div className="flex flex-wrap items-end gap-3">
               <div>
-                <Label className="text-xs text-muted-foreground">노출 시작</Label>
-                <Input
+                <Label htmlFor="notice-form-start" className="text-xs text-muted-foreground">노출 시작</Label>
+                <Input id="notice-form-start"
                   type="date"
                   value={d.startDate}
                   onChange={(e) => set({ startDate: e.target.value })}
@@ -270,8 +274,8 @@ export default function AdminPopupNotices() {
                 />
               </div>
               <div>
-                <Label className="text-xs text-muted-foreground">노출 종료</Label>
-                <Input
+                <Label htmlFor="notice-form-end" className="text-xs text-muted-foreground">노출 종료</Label>
+                <Input id="notice-form-end"
                   type="date"
                   value={d.endDate}
                   onChange={(e) => set({ endDate: e.target.value })}

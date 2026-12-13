@@ -75,14 +75,15 @@ export function PaymentDialog({ open, customerId, businessName, defaultAmount, o
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>입금 등록 — {businessName}</DialogTitle>
+      <DialogContent className="admin-panel max-w-md">
+        <DialogHeader className="panel-head">
+          <DialogTitle>입금 등록</DialogTitle>
+          <p className="text-sm">{businessName}</p>
         </DialogHeader>
 
         {savedPayment ? (
           <div className="space-y-4">
-            <div className="rounded-md border border-emerald-300/50 bg-emerald-50/40 p-3 text-sm dark:bg-emerald-950/20">
+            <div className="border-b pb-3 text-sm">
               <div className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" />
                 입금 등록 완료
@@ -92,7 +93,7 @@ export function PaymentDialog({ open, customerId, businessName, defaultAmount, o
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="panel-actions flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={onClose}>
                 닫기
               </Button>
@@ -135,7 +136,7 @@ export function PaymentDialog({ open, customerId, businessName, defaultAmount, o
                 data-testid="input-payment-memo"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="panel-actions flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={onClose} disabled={busy}>
                 취소
               </Button>

@@ -4,7 +4,10 @@ import { matchesSearch, ResetFilters } from "./AdminListTools";
 export function jumpToSection(id: string) {
   const target = document.getElementById(id);
   if (!target) return;
-  if (target instanceof HTMLDetailsElement) target.open = true;
+  // A shortcut may point inside a collapsed editor.
+  for (let node: HTMLElement | null = target; node; node = node.parentElement) {
+    if (node instanceof HTMLDetailsElement) node.open = true;
+  }
   target.focus({ preventScroll: true });
   target.scrollIntoView({ block: "start" });
 }

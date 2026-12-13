@@ -176,15 +176,15 @@ export default function AdminManagers() {
       {/* 삭제 확인 다이얼로그 */}
       {deleteTarget && (
         <Dialog open onOpenChange={(v) => { if (!v) setDeleteTarget(null); }}>
-          <DialogContent>
-            <DialogHeader>
+          <DialogContent className="admin-panel">
+            <DialogHeader className="panel-head">
               <DialogTitle>매니저 삭제</DialogTitle>
               <DialogDescription>
                 <span className="font-semibold text-foreground">{deleteTarget.managerName}</span>({deleteTarget.email})을
                 삭제합니다. 이 작업은 되돌릴 수 없습니다.
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter>
+            <DialogFooter className="panel-actions">
               <Button variant="outline" onClick={() => setDeleteTarget(null)}>
                 취소
               </Button>
@@ -256,8 +256,8 @@ function ManagerFormDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className="admin-panel">
+        <DialogHeader className="panel-head">
           <DialogTitle>{mode === "create" ? "매니저 추가" : "매니저 수정"}</DialogTitle>
           <DialogDescription className="text-xs">
             {mode === "create"
@@ -269,8 +269,8 @@ function ManagerFormDialog({
         <div className="space-y-4 py-2">
           {mode === "create" && (
             <div className="space-y-1.5">
-              <Label className="text-xs">이메일</Label>
-              <Input
+              <Label htmlFor="manager-form-email" className="text-xs">이메일</Label>
+              <Input id="manager-form-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -280,8 +280,8 @@ function ManagerFormDialog({
             </div>
           )}
           <div className="space-y-1.5">
-            <Label className="text-xs">이름</Label>
-            <Input
+            <Label htmlFor="manager-form-name" className="text-xs">이름</Label>
+            <Input id="manager-form-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="담당자 이름"
@@ -289,8 +289,8 @@ function ManagerFormDialog({
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">연락처</Label>
-            <Input
+            <Label htmlFor="manager-form-phone" className="text-xs">연락처</Label>
+            <Input id="manager-form-phone" inputMode="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="010-0000-0000"
@@ -298,10 +298,10 @@ function ManagerFormDialog({
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">
+            <Label htmlFor="manager-form-password" className="text-xs">
               {mode === "create" ? "비밀번호" : "새 비밀번호 (변경 시만 입력)"}
             </Label>
-            <Input
+            <Input id="manager-form-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -311,7 +311,7 @@ function ManagerFormDialog({
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="panel-actions">
           <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
             취소
           </Button>

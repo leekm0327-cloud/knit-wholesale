@@ -194,8 +194,8 @@ export default function AdminBackup() {
 
         {/* 확인 다이얼로그 */}
         <Dialog open={confirmOpen} onOpenChange={(v) => { if (!v) { setConfirmOpen(false); setPendingFile(null); } }}>
-          <DialogContent>
-            <DialogHeader>
+          <DialogContent className="admin-panel">
+            <DialogHeader className="panel-head">
               <DialogTitle className="text-destructive flex items-center gap-2">
                 <AlertTriangle className="h-5 w-5" />
                 복원 확인
@@ -207,7 +207,7 @@ export default function AdminBackup() {
                 정말로 복원하시겠습니까?
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter>
+            <DialogFooter className="panel-actions">
               <Button
                 variant="outline"
                 onClick={() => { setConfirmOpen(false); setPendingFile(null); }}

@@ -127,14 +127,14 @@ function BlendComposition({ value, onChange }: { value: string; onChange: (v: st
               value={r.name}
               onChange={(e) => update(i, "name", e.target.value)}
               placeholder="예: Brazil Cerrado Fin Cup Natural"
-              data-testid={`input-blend-name-${i}`}
+              aria-label={`원두 ${i+1} 이름`} data-testid={`input-blend-name-${i}`}
             />
             <div className="flex w-24 shrink-0 items-center gap-1">
               <Input
                 value={r.ratio}
                 onChange={(e) => update(i, "ratio", e.target.value)}
                 placeholder="40"
-                data-testid={`input-blend-ratio-${i}`}
+                aria-label={`원두 ${i+1} 비율`} data-testid={`input-blend-ratio-${i}`}
               />
               <span className="text-xs text-muted-foreground">%</span>
             </div>
@@ -142,7 +142,7 @@ function BlendComposition({ value, onChange }: { value: string; onChange: (v: st
               type="button"
               onClick={() => remove(i)}
               className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-              aria-label="구성 삭제"
+              aria-label={`원두 ${i+1} 구성 삭제`}
               data-testid={`button-remove-blend-${i}`}
             >
               <X className="h-4 w-4" />
@@ -199,11 +199,11 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
     <div className="space-y-4 border-t py-4">
       <div className="flex items-center justify-between">
         <h3 className="font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground">
-          상세페이지 양식
+          상세 페이지 양식
         </h3>
         {!productInfoTitle && <div className="w-32">
           <Select value={template} onValueChange={(v) => setTemplate(v as "blend" | "single")}>
-            <SelectTrigger className="h-8 text-xs" data-testid="select-detail-template">
+            <SelectTrigger className="h-8 text-xs" aria-label="상세 페이지 양식" data-testid="select-detail-template">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -215,8 +215,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
       </div>
 
       <div className="space-y-1.5">
-        <Label className="text-xs">한 줄 소개 (tagline)</Label>
-        <Input
+        <Label htmlFor="product-detail-tagline" className="text-xs">한 줄 소개 (tagline)</Label>
+        <Input id="product-detail-tagline"
           value={detail.tagline}
           onChange={(e) => setDetail("tagline", e.target.value)}
           placeholder={productInfoTitle ? "상품의 주요 특징을 입력하세요" : "예: 매일 마셔도 질리지 않는 균형감"}
@@ -237,8 +237,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
         <>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">국가</Label>
-              <Input
+              <Label htmlFor="product-detail-country" className="text-xs">국가</Label>
+              <Input id="product-detail-country"
                 value={detail.country}
                 onChange={(e) => setDetail("country", e.target.value)}
                 placeholder="예: 에티오피아"
@@ -246,8 +246,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">지역</Label>
-              <Input
+              <Label htmlFor="product-detail-region" className="text-xs">지역</Label>
+              <Input id="product-detail-region"
                 value={detail.region}
                 onChange={(e) => setDetail("region", e.target.value)}
                 placeholder="예: 예가체프"
@@ -257,8 +257,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">농장</Label>
-              <Input
+              <Label htmlFor="product-detail-farm" className="text-xs">농장</Label>
+              <Input id="product-detail-farm"
                 value={detail.farm}
                 onChange={(e) => setDetail("farm", e.target.value)}
                 placeholder="예: 코케 워시드 스테이션"
@@ -266,8 +266,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">농부</Label>
-              <Input
+              <Label htmlFor="product-detail-farmer" className="text-xs">농부</Label>
+              <Input id="product-detail-farmer"
                 value={detail.farmer}
                 onChange={(e) => setDetail("farmer", e.target.value)}
                 placeholder="예: Thiago Family"
@@ -275,8 +275,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">품종</Label>
-              <Input
+              <Label htmlFor="product-detail-variety" className="text-xs">품종</Label>
+              <Input id="product-detail-variety"
                 value={detail.variety}
                 onChange={(e) => setDetail("variety", e.target.value)}
                 placeholder="예: Heirloom"
@@ -286,8 +286,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">가공 방식</Label>
-              <Input
+              <Label htmlFor="product-detail-process" className="text-xs">가공 방식</Label>
+              <Input id="product-detail-process"
                 value={detail.process}
                 onChange={(e) => setDetail("process", e.target.value)}
                 placeholder="예: 워시드 / 내추럴"
@@ -295,8 +295,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">고도</Label>
-              <Input
+              <Label htmlFor="product-detail-altitude" className="text-xs">고도</Label>
+              <Input id="product-detail-altitude"
                 value={detail.altitude}
                 onChange={(e) => setDetail("altitude", e.target.value)}
                 placeholder="예: 1,800 ~ 2,100m"
@@ -308,8 +308,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
       )}
 
       <div className="space-y-1.5">
-        <Label className="text-xs">향미 노트</Label>
-        <Input
+        <Label htmlFor="product-detail-flavorNotes" className="text-xs">향미 노트</Label>
+        <Input id="product-detail-flavorNotes"
           value={detail.flavorNotes}
           onChange={(e) => setDetail("flavorNotes", e.target.value)}
           placeholder="예: 블루베리, 자스민, 다크 초콜릿"
@@ -318,8 +318,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
       </div>
 
       <div className="space-y-1.5">
-        <Label className="text-xs">로스팅 레벨</Label>
-        <Input
+        <Label htmlFor="product-detail-roastLevel" className="text-xs">로스팅 레벨</Label>
+        <Input id="product-detail-roastLevel"
           value={detail.roastLevel}
           onChange={(e) => setDetail("roastLevel", e.target.value)}
           placeholder="예: 미디엄 라이트"
@@ -328,8 +328,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
       </div>
 
       <div className="space-y-1.5">
-        <Label className="text-xs">원산지 · 가공</Label>
-        <Input
+        <Label htmlFor="product-detail-originProcess" className="text-xs">원산지 · 가공</Label>
+        <Input id="product-detail-originProcess"
           value={detail.originProcess}
           onChange={(e) => setDetail("originProcess", e.target.value)}
           placeholder="예: 콜롬비아 우일라 / 워시드"
@@ -340,10 +340,10 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
       {/* 권장 레시피 — 에스프레소 / 필터 중 택1 (없음이면 표시 안 함) */}
       <div className="space-y-3 border-t py-4">
         <div className="flex items-center justify-between">
-          <Label className="text-xs font-semibold">권장 레시피</Label>
+          <span className="text-xs font-semibold">권장 레시피</span>
           <div className="w-32">
             <Select value={detail.recipeType || "none"} onValueChange={(v) => setDetail("recipeType", v === "none" ? "" : v)}>
-              <SelectTrigger className="h-8 text-xs" data-testid="select-recipe-type">
+              <SelectTrigger className="h-8 text-xs" aria-label="권장 레시피 종류" data-testid="select-recipe-type">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -358,24 +358,24 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
         {detail.recipeType === "espresso" && (
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <Label className="text-[11px]">포터필터 바스켓</Label>
-              <Input value={detail.espBasket} onChange={(e) => setDetail("espBasket", e.target.value)} placeholder="예: VST 18g" data-testid="input-esp-basket" />
+              <Label htmlFor="product-detail-espBasket" className="text-[11px]">포터필터 바스켓</Label>
+              <Input id="product-detail-espBasket" value={detail.espBasket} onChange={(e) => setDetail("espBasket", e.target.value)} placeholder="예: VST 18g" data-testid="input-esp-basket" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Temperature</Label>
-              <Input value={detail.espTemp} onChange={(e) => setDetail("espTemp", e.target.value)} placeholder="예: 93℃" data-testid="input-esp-temp" />
+              <Label htmlFor="product-detail-espTemp" className="text-[11px]">Temperature</Label>
+              <Input id="product-detail-espTemp" value={detail.espTemp} onChange={(e) => setDetail("espTemp", e.target.value)} placeholder="예: 93℃" data-testid="input-esp-temp" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Dose</Label>
-              <Input value={detail.espDose} onChange={(e) => setDetail("espDose", e.target.value)} placeholder="예: 18g" data-testid="input-esp-dose" />
+              <Label htmlFor="product-detail-espDose" className="text-[11px]">Dose</Label>
+              <Input id="product-detail-espDose" value={detail.espDose} onChange={(e) => setDetail("espDose", e.target.value)} placeholder="예: 18g" data-testid="input-esp-dose" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Yield</Label>
-              <Input value={detail.espYield} onChange={(e) => setDetail("espYield", e.target.value)} placeholder="예: 36g" data-testid="input-esp-yield" />
+              <Label htmlFor="product-detail-espYield" className="text-[11px]">Yield</Label>
+              <Input id="product-detail-espYield" value={detail.espYield} onChange={(e) => setDetail("espYield", e.target.value)} placeholder="예: 36g" data-testid="input-esp-yield" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Time</Label>
-              <Input value={detail.espTime} onChange={(e) => setDetail("espTime", e.target.value)} placeholder="예: 28초" data-testid="input-esp-time" />
+              <Label htmlFor="product-detail-espTime" className="text-[11px]">Time</Label>
+              <Input id="product-detail-espTime" value={detail.espTime} onChange={(e) => setDetail("espTime", e.target.value)} placeholder="예: 28초" data-testid="input-esp-time" />
             </div>
           </div>
         )}
@@ -383,32 +383,32 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
         {detail.recipeType === "filter" && (
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <Label className="text-[11px]">Dripper</Label>
-              <Input value={detail.filDripper} onChange={(e) => setDetail("filDripper", e.target.value)} placeholder="예: 하리오 V60" data-testid="input-fil-dripper" />
+              <Label htmlFor="product-detail-filDripper" className="text-[11px]">Dripper</Label>
+              <Input id="product-detail-filDripper" value={detail.filDripper} onChange={(e) => setDetail("filDripper", e.target.value)} placeholder="예: 하리오 V60" data-testid="input-fil-dripper" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">필터 (종이필터)</Label>
-              <Input value={detail.filPaper} onChange={(e) => setDetail("filPaper", e.target.value)} placeholder="예: V60 전용지" data-testid="input-fil-paper" />
+              <Label htmlFor="product-detail-filPaper" className="text-[11px]">필터 (종이필터)</Label>
+              <Input id="product-detail-filPaper" value={detail.filPaper} onChange={(e) => setDetail("filPaper", e.target.value)} placeholder="예: V60 전용지" data-testid="input-fil-paper" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Dose</Label>
-              <Input value={detail.filDose} onChange={(e) => setDetail("filDose", e.target.value)} placeholder="예: 20g" data-testid="input-fil-dose" />
+              <Label htmlFor="product-detail-filDose" className="text-[11px]">Dose</Label>
+              <Input id="product-detail-filDose" value={detail.filDose} onChange={(e) => setDetail("filDose", e.target.value)} placeholder="예: 20g" data-testid="input-fil-dose" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Ground Size (EK43 기준)</Label>
-              <Input value={detail.filGrind} onChange={(e) => setDetail("filGrind", e.target.value)} placeholder="예: 9.0" data-testid="input-fil-grind" />
+              <Label htmlFor="product-detail-filGrind" className="text-[11px]">Ground Size (EK43 기준)</Label>
+              <Input id="product-detail-filGrind" value={detail.filGrind} onChange={(e) => setDetail("filGrind", e.target.value)} placeholder="예: 9.0" data-testid="input-fil-grind" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Water</Label>
-              <Input value={detail.filWater} onChange={(e) => setDetail("filWater", e.target.value)} placeholder="예: 320g" data-testid="input-fil-water" />
+              <Label htmlFor="product-detail-filWater" className="text-[11px]">Water</Label>
+              <Input id="product-detail-filWater" value={detail.filWater} onChange={(e) => setDetail("filWater", e.target.value)} placeholder="예: 320g" data-testid="input-fil-water" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Temperature</Label>
-              <Input value={detail.filTemp} onChange={(e) => setDetail("filTemp", e.target.value)} placeholder="예: 92℃" data-testid="input-fil-temp" />
+              <Label htmlFor="product-detail-filTemp" className="text-[11px]">Temperature</Label>
+              <Input id="product-detail-filTemp" value={detail.filTemp} onChange={(e) => setDetail("filTemp", e.target.value)} placeholder="예: 92℃" data-testid="input-fil-temp" />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px]">Time</Label>
-              <Input value={detail.filTime} onChange={(e) => setDetail("filTime", e.target.value)} placeholder="예: 2:30" data-testid="input-fil-time" />
+              <Label htmlFor="product-detail-filTime" className="text-[11px]">Time</Label>
+              <Input id="product-detail-filTime" value={detail.filTime} onChange={(e) => setDetail("filTime", e.target.value)} placeholder="예: 2:30" data-testid="input-fil-time" />
             </div>
           </div>
         )}
@@ -420,8 +420,8 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
 
       </>}
       {/* 대표 사진은 상세 이미지와 별도로 저장합니다. */}
-      <div className="space-y-2 border-t border-border pt-4">
-        <Label className="text-xs">대표 썸네일</Label>
+      <div id="product-photos" tabIndex={-1} className="space-y-2 border-t border-border pt-4">
+        <h3 className="text-sm font-semibold">대표 썸네일</h3>
         <p className="text-[11px] text-muted-foreground">상품 이름 아래 대표 사진으로 표시됩니다. 등록하지 않으면 첫 번째 상세 이미지가 사용됩니다.</p>
         {thumbnail && <div className="h-32 w-40 border border-border bg-background"><img src={thumbnail} alt="대표 썸네일 미리보기" className="h-full w-full object-contain" /></div>}
         <div className="flex gap-2"><Button type="button" variant="outline" size="sm" onClick={() => thumbnailRef.current?.click()} data-testid="button-add-product-thumbnail">{thumbnail ? '썸네일 변경' : '썸네일 추가'}</Button>
@@ -440,7 +440,7 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
       {/* 상세 이미지 업로더 */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <Label className="text-xs">상세 이미지</Label>
+          <h3 className="text-sm font-semibold">상세 이미지</h3>
           <span className="text-[11px] text-muted-foreground">{images.length} / 10장 (각 5MB 이하)</span>
         </div>
         <Button
@@ -473,7 +473,7 @@ export function ProductDetailEditor({ template, setTemplate, detail, setDetail, 
                   type="button"
                   onClick={() => setImages(images.filter((_, idx) => idx !== i))}
                   className="absolute right-1 top-1 rounded-full bg-background/90 p-0.5 text-foreground shadow"
-                  aria-label="이미지 제거"
+                  aria-label={`상세 이미지 ${i+1} 제거`}
                 >
                   <X className="h-3 w-3" />
                 </button>

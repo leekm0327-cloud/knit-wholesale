@@ -1,0 +1,203 @@
+/* Shared admin dialogs are rendered in a portal outside the page. */
+@media screen {
+  body[data-knit-surface=admin] .admin-panel {
+    --panel-gutter:clamp(16px,3vw,28px);
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    grid-auto-rows:max-content;
+    gap:20px;
+    padding:0 var(--panel-gutter) 20px;
+    width:calc(100% - 24px);
+    max-height:calc(100vh - 32px);
+    max-height:calc(100dvh - 32px);
+    overflow:auto;
+    overscroll-behavior:contain;
+    overflow-wrap:anywhere;
+    word-break:keep-all;
+    background:white;
+    border:0;
+    box-shadow:none;
+    font-variant-numeric:tabular-nums;
+    scroll-padding-block:12px;
+  }
+  .admin-panel :where(div,fieldset,form,li,section,p,label,input,textarea) {min-width:0}
+  .admin-panel .panel-head {
+    grid-area:1 / 1;
+    text-align:left;
+    padding:18px 0 16px;
+    border-bottom:1px solid var(--knit-ink);
+    background:white;
+  }
+  .admin-panel[role=dialog] .panel-head {padding-right:44px}
+  .admin-panel .panel-head h2 {
+    font-family:var(--font-content);
+    font-size:20px;
+    line-height:1.4;
+    font-weight:680;
+    letter-spacing:-.035em;
+    padding:0;
+    word-break:keep-all;
+    overflow-wrap:anywhere;
+  }
+  .admin-panel .panel-head p {font-size:14px; line-height:1.6}
+  body[data-knit-surface=admin] .admin-panel [data-knit-close] {
+    position:relative;
+    grid-area:1 / 1;
+    align-self:start;
+    justify-self:end;
+    top:auto;
+    right:auto;
+    display:grid;
+    place-items:center;
+    width:44px;
+    height:44px;
+    margin:10px -8px 0 0;
+    background:none;
+    color:var(--knit-ink);
+    opacity:1;
+    z-index:4;
+  }
+  .admin-panel [data-knit-close] svg {width:20px; height:20px}
+  body[data-knit-surface=admin] .admin-panel:not(:has(.panel-head)) {padding-top:52px}
+  body[data-knit-surface=admin] .admin-panel:not(:has(.panel-head)) [data-knit-close] {
+    position:absolute; right:12px; top:0;
+  }
+  .admin-panel .panel-field {display:grid; gap:4px; align-content:start}
+  .admin-panel :is(label,.panel-field>span) {
+    font-size:14px;
+    line-height:1.55;
+    font-weight:550;
+    letter-spacing:normal;
+  }
+  .admin-panel :is(.text-xs,[class*="text-[11px]"],[class*="text-[10px]"]) {font-size:13px;line-height:1.6}
+  body[data-knit-surface=admin] :is(.admin-panel,.admin-desk .customer-prices,.admin-desk .payroll-sheet,
+    .admin-desk .roster-settings,.admin-desk .roster-notes,.admin-desk .people-form,.admin-desk [id^=account-settings-],
+    .admin-desk .supply-editor,.order-revision,.notice-entry)
+    :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),select,[role=combobox],textarea) {
+    min-width:0;
+    max-width:100%;
+    min-height:44px;
+    border:0;
+    border-bottom:1px solid #a9a9a9;
+    box-shadow:none;
+    background-color:transparent;
+    padding-inline:1px;
+    border-radius:0;
+    color:var(--knit-ink);
+    font-size:15px;
+    scroll-margin-block:14px;
+  }
+  body[data-knit-surface=admin] :is(.admin-panel,.admin-desk .roster-notes,.admin-desk .supply-editor,.notice-entry) textarea {
+    padding:12px;
+    border:1px solid var(--knit-rule);
+    resize:vertical;
+    line-height:1.65;
+  }
+  body[data-knit-surface=admin] .admin-panel :is(input,textarea,select,button,a,summary,[tabindex]):focus-visible,
+  body[data-knit-surface=admin] .admin-desk .customer-price-row:focus-visible {
+    outline:2px solid var(--knit-action);
+    outline-offset:2px;
+  }
+  body[data-knit-surface=admin] .admin-panel .panel-actions {
+    flex-direction:row;
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:flex-end;
+    gap:10px;
+    padding-top:16px;
+    border-top:1px solid var(--knit-rule);
+  }
+  body[data-knit-surface=admin] .admin-panel .panel-actions>button {
+    min-width:min(88px,100%);
+    max-width:100%;
+    margin:0;
+    padding:10px 16px;
+    line-height:1.45;
+    height:auto;
+    min-height:44px;
+    white-space:normal;
+  }
+  body[data-knit-surface=admin] .admin-panel :is([data-knit-button],[role=combobox]) {min-height:44px}
+  .admin-panel .panel-head+.desk-jumps {margin:-10px 0}
+  .admin-panel .desk-jumps {display:flex; flex-wrap:wrap; column-gap:16px}
+  .admin-panel .desk-jumps button {
+    min-height:44px;
+    text-decoration:underline;
+    text-underline-offset:5px;
+    font-weight:600;
+    font-size:14px;
+    color:var(--knit-action);
+  }
+  .admin-panel .desk-jumps button:hover {text-decoration-thickness:2px}
+  .admin-panel .panel-head+.panel-actions {border:0; padding-top:0}
+  .admin-panel :is([class*="bg-emerald-"],[class*="bg-orange-"],[class*="bg-amber-"],[class*="bg-muted"],[class*="bg-red-"],[class*="bg-blue-"]):not(button,[role=switch],a) {
+    background:none !important;
+    box-shadow:none;
+  }
+  .admin-panel .panel-field input {width:100%}
+  .admin-panel label > input[type=checkbox] {flex:0 0 18px; width:18px; height:18px; accent-color:var(--knit-action)}
+  .admin-panel [role=switch] {border-radius:100px !important}
+  body[data-knit-surface=admin] .admin-panel :is(input:not([type=checkbox],[type=radio]),select,[role=combobox]):focus-visible {
+    outline:none;
+    border-bottom:2px solid var(--knit-action);
+  }
+  body[data-knit-surface=admin] .admin-panel .desk-jumps button:focus-visible {
+    outline:none;
+    text-decoration-thickness:3px;
+  }
+  .admin-panel #detail-content>summary {min-height:44px; cursor:pointer}
+  .admin-panel .panel-actions button:disabled {cursor:default}
+  .admin-panel.channel-review .panel-actions button {padding-inline:10px; min-width:0}
+  .admin-panel.channel-review .panel-actions button:last-child {color:var(--knit-action)}
+  .order-revision .border:is(.hover-elevate,.active-elevate)::after {inset:0}
+  .order-revision [data-testid^=input-edit-qty] {max-width:5rem}
+  .order-revision [data-testid^=button-edit-] {min-width:42px;min-height:44px}
+  .admin-desk .customer-price-toolbar {scroll-margin-block:145px}
+  .admin-desk .supply-editor label:has(small) {display:block}
+  .admin-desk .supply-editor label small {float:right}
+  .admin-panel [data-testid=input-new-customer-password] {flex-basis:10rem}
+  .admin-panel .product-sale {padding:10px 0; border-block:1px solid var(--knit-rule)}
+  .admin-panel .panel-counter {display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .admin-panel .panel-counter small,.supply-editor small {color:var(--knit-muted);font-weight:450;font-size:13px}
+  .admin-desk :is(.customer-price-row,[id^=revision-],[id^=pay-],#edit-note) {scroll-margin-block:145px}
+  .admin-desk .customer-prices {border:0; border-top:1px solid var(--knit-rule)}
+  .admin-desk .customer-prices>button,.admin-desk .customer-prices>div {padding-inline:0}
+  .admin-desk .customer-prices .customer-price-row {padding-block:14px}
+  .admin-desk .customer-prices :is(.customer-price-name,.customer-price-base) {font-size:14px}
+  .admin-desk .customer-prices .customer-price-toolbar p {font-size:13px;line-height:1.6}
+  .order-revision,.order-revision [id^=revision-line-] {min-width:0}
+  .admin-desk .payroll-sheet {padding:0;box-shadow:none; border:0}
+  .admin-desk .payroll-sheet fieldset {min-width:0}
+  .admin-desk .payroll-sheet details {border-top:1px solid var(--knit-rule)}
+  .admin-desk .payroll-sheet summary {min-height:44px;line-height:1.6;padding:10px 0;cursor:pointer;font-size:14px}
+  .admin-desk .payroll-totals {border-block:1px solid var(--knit-ink);padding-block:16px}
+  .admin-desk .payroll-totals p {line-height:1.5}
+  .admin-desk .payroll-sheet .text-xs {font-size:13px; line-height:1.6}
+  .admin-desk .supply-editor legend {font-size:16px;font-weight:650}
+  .admin-desk .supply-editor textarea {display:block;width:100%; margin-top:6px}
+}
+@media screen and (min-height:600px) {
+  body[data-knit-surface=admin] .admin-panel:is(.account-editor,.product-editor) .panel-head {
+    position:sticky;top:0;z-index:3;
+  }
+  body[data-knit-surface=admin] .admin-panel:is(.account-editor,.product-editor) [data-knit-close] {position:sticky;top:10px}
+  body[data-knit-surface=admin] .admin-panel:is(.account-editor,.product-editor) {scroll-padding-top:78px}
+}
+@media screen and (max-width:700px) {
+  body[data-knit-surface=admin] :is(.admin-panel,.admin-desk .payroll-sheet,.admin-desk .roster-settings,
+    .admin-desk .roster-notes,.admin-desk .people-form,.admin-desk [id^=account-settings-],.admin-desk .supply-editor,
+    .order-revision,.notice-entry) :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea) {font-size:16px}
+  .admin-panel .panel-actions button {flex:1 1 auto}
+  .admin-panel .panel-head h2 {font-size:19px}
+  .admin-panel :is(input[type=date],input[type=month]) {width:100%}
+  .admin-panel .panel-head h2 svg {flex-shrink:0}
+  .admin-panel [data-testid=textarea-body] {max-height:36dvh;min-height:110px}
+  .admin-desk .payroll-contract .grid {grid-template-columns:minmax(0,1fr)}
+  .order-revision [id^=revision-line-] input {min-height:44px}
+}
+@media screen and (max-height:540px) {
+  body[data-knit-surface=admin] .admin-panel {max-height:calc(100dvh - 12px);gap:14px}
+  .admin-panel .panel-head {padding-block:12px}
+  body[data-knit-surface=admin] .admin-panel [data-knit-close] {margin-top:4px}
+  .admin-desk :is(.customer-price-row,[id^=revision-],[id^=pay-],#edit-note) {scroll-margin-block:110px 10px}
+}

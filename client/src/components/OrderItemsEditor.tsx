@@ -1,3 +1,4 @@
+import { LocateRow, SectionLinks } from "@/components/AdminDeskTools";
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -239,7 +240,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
   }
 
   return (
-    <section className="space-y-5 border-t border-border pt-5" data-testid="order-items-editor">
+    <section className={isAdmin ? "admin-desk order-revision space-y-5 border-t border-border pt-5" : "space-y-5 border-t border-border pt-5"} data-testid="order-items-editor">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-base font-semibold text-foreground">주문 수정</h2>
         <button
@@ -252,6 +253,14 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
         </button>
       </div>
 
+      {isAdmin && <>
+        <SectionLinks label="주문 수정 항목" items={[
+          ["revision-add","품목 추가"],["edit-note","요청사항"],["revision-discount","할인"],["revision-total","합계"]
+        ]}/>
+        <LocateRow label="수정할 품목 찾기" placeholder="품목명으로 위치 찾기"
+          items={items.map((item,i) => ({id: "revision-line-"+i, text: (i+1)+" · "+(item.name || "직접 입력 품목")}))}/>
+      </>}
+
       {/* 품목 리스트 */}
       <div className="space-y-2.5">
         {items.map((i, idx) => {
@@ -260,6 +269,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
           <div
             key={idx}
             className="flex flex-col gap-2 border-t border-border py-3 sm:flex-row sm:items-center"
+            id={isAdmin ? "revision-line-"+idx : undefined} tabIndex={isAdmin ? -1 : undefined}
             data-testid={`row-edit-${idx}`}
           >
             <div className="min-w-0 flex-1">
@@ -270,7 +280,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
                     value={i.name}
                     onChange={(e) => updateCustomLine(idx, { name: e.target.value })}
                     placeholder="품목명 (예: 드립백 세트)"
-                    data-testid={`input-edit-custom-name-${idx}`}
+                    aria-label={`직접 입력 품목 ${idx+1} 이름`} data-testid={`input-edit-custom-name-${idx}`}
                   />
                   <Input
                     inputMode="numeric"
@@ -279,7 +289,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
                       updateCustomLine(idx, { unitPrice: Number(e.target.value.replace(/[^0-9]/g, "")) || 0 })
                     }
                     placeholder="단가"
-                    data-testid={`input-edit-custom-price-${idx}`}
+                    aria-label={`직접 입력 품목 ${idx+1} 단가`} data-testid={`input-edit-custom-price-${idx}`}
                   />
                 </div>
               ) : (
@@ -299,7 +309,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
                 <button
                   onClick={() => stepQty(idx, -1)}
                   className="grid min-h-11 min-w-11 place-items-center text-muted-foreground hover:underline"
-                  aria-label="수량 감소"
+                  aria-label={isAdmin ? (i.name || (idx+1)+"번 품목")+" 수량 감소" : "수량 감소"}
                   data-testid={`button-edit-minus-${idx}`}
                 >
                   <Minus className="h-3.5 w-3.5" />
@@ -318,7 +328,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
                     }}
                     onBlur={() => clearDraft(idx)}
                     className={`w-14 border-x border-border bg-transparent py-1.5 text-center text-sm font-semibold tabular outline-none ${i.qty < 0 ? "text-destructive" : "text-foreground"}`}
-                    aria-label="수량"
+                    aria-label={isAdmin ? (i.name || (idx+1)+"번 품목")+" 수량" : "수량"}
                     data-testid={`input-edit-qty-${idx}`}
                   />
                 ) : (
@@ -327,7 +337,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
                 <button
                   onClick={() => stepQty(idx, +1)}
                   className="grid min-h-11 min-w-11 place-items-center text-muted-foreground hover:underline"
-                  aria-label="수량 증가"
+                  aria-label={isAdmin ? (i.name || (idx+1)+"번 품목")+" 수량 증가" : "수량 증가"}
                   data-testid={`button-edit-plus-${idx}`}
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -339,7 +349,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
               <button
                 onClick={() => removeItem(idx)}
                 className="p-1.5 text-muted-foreground hover-elevate"
-                aria-label="삭제"
+                aria-label={isAdmin ? (i.name || (idx+1)+"번 품목")+" 삭제" : "삭제"}
                 data-testid={`button-edit-remove-${idx}`}
               >
                 <Trash2 className="h-4 w-4" />
@@ -356,11 +366,11 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
       </div>
 
       {/* 품목 추가 */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <div id="revision-add" tabIndex={-1} className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="flex-1 space-y-1.5">
-          <Label className="text-xs">품목 추가</Label>
+          <Label htmlFor="revision-add-product" className="text-xs">품목 추가</Label>
           <Select value={addProductId} onValueChange={setAddProductId}>
-            <SelectTrigger data-testid="select-add-product">
+            <SelectTrigger id="revision-add-product" data-testid="select-add-product">
               <SelectValue placeholder="상품 선택" />
             </SelectTrigger>
             <SelectContent>
@@ -432,23 +442,23 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
         <div className="space-y-2 border-t border-border pt-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
             <div className="space-y-1.5">
-              <Label className="text-xs">할인 금액 (공급가액에서 차감)</Label>
+              <Label htmlFor="revision-discount" className="text-xs">할인 금액 (공급가액에서 차감)</Label>
               <Input
                 inputMode="numeric"
                 value={discountInput}
                 onChange={(e) => setDiscountInput(e.target.value.replace(/[^0-9]/g, ""))}
                 placeholder="예: 200000"
-                data-testid="input-edit-discount"
+                id="revision-discount" data-testid="input-edit-discount"
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">할인 사유 (선택)</Label>
+              <Label htmlFor="revision-reason" className="text-xs">할인 사유 (선택)</Label>
               <Input
                 value={discountLabel}
                 onChange={(e) => setDiscountLabel(e.target.value)}
                 placeholder="예: 8월 프로모션"
                 maxLength={60}
-                data-testid="input-edit-discount-label"
+                id="revision-reason" data-testid="input-edit-discount-label"
               />
             </div>
           </div>
@@ -464,7 +474,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
       )}
 
       {/* 합계 */}
-      <div className="space-y-2 border-t border-border pt-4 text-sm">
+      <div id="revision-total" tabIndex={-1} className="space-y-2 border-t border-border pt-4 text-sm">
         {discount > 0 && (
           <div className="flex justify-between text-muted-foreground">
             <span>품목 합계</span>

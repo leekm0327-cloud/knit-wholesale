@@ -288,18 +288,18 @@ export default function AdminOrders() {
         </Card>
         <details className="admin-order-rollup"><summary>기간별 품목 집계</summary><ItemPeriodSummary endpoint="/api/admin/orders/item-summary" qtyLabel="주문 수량" amountLabel="주문 금액" /></details>
         <AlertDialog open={!!confirmation} onOpenChange={(open) => { if (!open && !toggleLock.current) setConfirmation(null); }}>
-          {confirmation && <AlertDialogContent className="admin-order-confirm" onCloseAutoFocus={e=>{
+          {confirmation && <AlertDialogContent className="admin-panel admin-order-confirm" onCloseAutoFocus={e=>{
             e.preventDefault();
             if (dialogReturnFocus.current?.isConnected) dialogReturnFocus.current.focus();
             else document.getElementById("admin-order-list-title")?.focus();
           }}>
-            <AlertDialogHeader><AlertDialogTitle>{confirmation.status === "pending" ? "이 주문의 접수를 확정할까요?" : "접수 확정을 되돌릴까요?"}</AlertDialogTitle>
+            <AlertDialogHeader className="panel-head"><AlertDialogTitle>{confirmation.status === "pending" ? "이 주문의 접수를 확정할까요?" : "접수 확정을 되돌릴까요?"}</AlertDialogTitle>
               <AlertDialogDescription>{orderConfirmDescription(confirmation)}</AlertDialogDescription></AlertDialogHeader>
             <div className="admin-order-receipt"><strong>{orderShop(confirmation) || "거래처 정보 없음"}</strong><span>{confirmation.orderNo} · {won(confirmation.totalAmount)}</span>
               <ul>{orderItems(confirmation).map((item,index)=><li key={index}>{item.name} <b>× {item.qty}</b></li>)}</ul>
               {confirmation.note && <p>거래처 요청: {confirmation.note}</p>}{confirmation.quickRequest===1&&<p>퀵 배송 요청</p>}{confirmation.desiredDate&&<p>희망 납품일 {confirmation.desiredDate}</p>}
             </div>
-            <AlertDialogFooter><AlertDialogCancel disabled={togglingId !== null}>닫기</AlertDialogCancel><Button disabled={togglingId !== null} onClick={() => toggleStatus(confirmation)}>{togglingId !== null ? "확인 중…" : confirmation.status === "pending" ? "주문 접수 확정" : "확정 되돌리기"}</Button></AlertDialogFooter>
+            <AlertDialogFooter className="panel-actions"><AlertDialogCancel disabled={togglingId !== null}>닫기</AlertDialogCancel><Button disabled={togglingId !== null} onClick={() => toggleStatus(confirmation)}>{togglingId !== null ? "확인 중…" : confirmation.status === "pending" ? "주문 접수 확정" : "확정 되돌리기"}</Button></AlertDialogFooter>
           </AlertDialogContent>}
         </AlertDialog>
       </div>

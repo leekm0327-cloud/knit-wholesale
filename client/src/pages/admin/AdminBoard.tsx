@@ -300,8 +300,8 @@ function WriteDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="work-dialog max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="admin-panel work-dialog max-w-2xl">
+        <DialogHeader className="panel-head">
           <DialogTitle>{TABS.find((t) => t.key === category)?.label} 글쓰기</DialogTitle>
           <DialogDescription className="text-xs">
             제목과 내용을 입력해 주세요. 사진은 최대 10장까지 첨부할 수 있습니다.
@@ -310,10 +310,11 @@ function WriteDialog({
 
         <div className="space-y-4 py-2">
           <div>
-            <label className="font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              제목
-            </label>
-            <Input
+            <div className="panel-counter">
+              <label htmlFor="board-title">제목</label>
+              <small id="board-title-length">{title.length} / 200자</small>
+            </div>
+            <Input id="board-title" aria-describedby="board-title-length"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="제목 (200자 이내)"
@@ -324,14 +325,12 @@ function WriteDialog({
           </div>
 
           <div>
-            <label className="font-ui text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              내용
-            </label>
-            <Textarea
+            <label htmlFor="board-body">내용</label>
+            <Textarea id="board-body"
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder="내용을 입력해 주세요"
-              rows={10}
+              rows={7}
               className="mt-1.5"
               data-testid="textarea-body"
             />
@@ -352,7 +351,7 @@ function WriteDialog({
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="panel-actions">
           <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
             취소
           </Button>
@@ -442,7 +441,7 @@ function PostDetailDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="work-dialog max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogContent className="admin-panel work-dialog max-h-[90vh] max-w-3xl overflow-y-auto">
         {isError ? (
           <><DialogTitle>게시글 상세</DialogTitle><ListRetry subject="게시글" retry={refetch} /></>
         ) : isLoading || !data ? (
@@ -452,7 +451,7 @@ function PostDetailDialog({
           </div>
         ) : (
           <>
-            <DialogHeader>
+            <DialogHeader className="panel-head">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1">
                   <div className="mb-1 flex items-center gap-2">
@@ -559,7 +558,7 @@ function PostDetailDialog({
                     onChange={(e) => setCommentBody(e.target.value)}
                     placeholder="댓글을 입력해 주세요 (5,000자 이내)"
                     rows={3}
-                    data-testid="textarea-comment"
+                    aria-label="댓글 내용" data-testid="textarea-comment"
                   />
                   <div className="flex justify-end">
                     <Button
