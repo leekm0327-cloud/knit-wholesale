@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { PublicStaff } from "@shared/schema";
+import { canRegisterStaffProduct } from "@shared/staff-product";
 import StaffQueryError from "@/components/StaffQueryError";
 import { API_BASE } from "@/lib/queryClient";
 import {
@@ -21,6 +22,7 @@ import {
   ShoppingCart,
   Package,
   ShoppingBag,
+  PackagePlus,
   MoreHorizontal,
   ListChecks,
   LogOut,
@@ -49,7 +51,7 @@ const TABS = [
   { href: "/staff/dessert", label: "생산", icon: CakeSlice },
 ];
 
-type MenuItem = { href: string; label: string; desc: string; icon: typeof CalendarDays; flag?: string };
+type MenuItem = { href: string; label: string; desc: string; icon: typeof CalendarDays; flag?: string; canView?: typeof canRegisterStaffProduct };
 const WORK: MenuItem[] = [
   { href: "/staff/operations-calendar", label: "운영 캘린더", desc: "행사 · 단체주문", icon: CalendarDays },
   { href: "/staff/manuals", label: "레시피 · 매뉴얼", desc: "업무 방법 검색", icon: ListChecks },
@@ -58,6 +60,7 @@ const WORK: MenuItem[] = [
   { href: "/staff/supply", label: "발주 · 입고", desc: "구매 기록 · 입고 확인", icon: ShoppingCart },
   { href: "/staff/supply/stock", label: "원두 재고", desc: "남은 원두 기록", icon: Package },
   { href: "/staff/supply/bean-orders", label: "원두 주문", desc: "요청 · 진행 확인", icon: ShoppingBag },
+  { href: "/staff/products/new", label: "상품 등록", desc: "도매 상품 · 상세 이미지", icon: PackagePlus, canView: canRegisterStaffProduct },
 ];
 const PERSONAL: MenuItem[] = [
   { href: "/staff/schedule", label: "스케줄", desc: "근무표 · 내 근무", icon: CalendarDays },
@@ -89,7 +92,7 @@ export function StaffLayout({
   const [term, setTerm] = useState("");
   useEffect(() => { if (!moreOpen) setTerm(""); }, [moreOpen]);
   const groups = GROUPS.map(group => ({
-    ...group, items: group.items.filter(item => menuMatches(term, item)),
+    ...group, items: group.items.filter(item => (!item.canView || item.canView(staff)) && menuMatches(term, item)),
   })).filter(group => group.items.length);
   const menuTitle = useRef<HTMLHeadingElement>(null);
   const prepRequested = useRef(false);

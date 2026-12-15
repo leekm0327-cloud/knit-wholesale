@@ -104,6 +104,7 @@ const StaffProfile = lazy(() => import("@/pages/staff/StaffProfile"));
 const StaffLeave = lazy(() => import("@/pages/staff/StaffLeave"));
 const StaffHandover = lazy(() => import("@/pages/staff/StaffHandover"));
 const StaffSupply = lazy(() => import("@/pages/staff/StaffSupply"));
+const StaffProductNew = lazy(() => import("@/pages/staff/StaffProductNew"));
 const AdminStaffHandover = lazy(() => import("@/pages/admin/AdminStaffHandover"));
 const AdminPopupNotices = lazy(() => import("@/pages/admin/AdminPopupNotices"));
 const AdminStaffSupply = lazy(() => import("@/pages/admin/AdminStaffSupply"));
@@ -303,6 +304,7 @@ function AppRouter() {
       <Route path="/staff/leave" component={StaffLeave} />
       <Route path="/staff/handover" component={StaffHandover} />
       <Route path="/staff/supply" component={StaffSupply} />
+      <Route path="/staff/products/new" component={StaffProductNew} />
       <Route path="/staff/supply/:section" component={StaffSupply} />
       <Route path="/admin/web-analytics" component={AdminWebAnalytics} />
 

@@ -1,4 +1,5 @@
 import { registerStaffBeanOrders } from './staff-bean-orders';
+import { registerStaffProducts } from './staff-products';
 import { withCustomerShipping } from './customer-shipping';
 import {registerShiftTypes} from './shift-types';
 import { registerPayroll } from './payroll';
@@ -129,6 +130,7 @@ export function registerStaffRoutes(app: Express, storage: IStorage) {
     send: sendAlimtalk,
     notify: (p) => (storage as any).createNotification(p),
   });
+  registerStaffProducts(app, sqlite, requireStaff);
   registerStaffBeanOrders(app, sqlite, requireStaff, order => {
     if (order.status === 'cancelled') return 'cancelled';
     if (order.status !== 'done') return 'awaiting_approval';
