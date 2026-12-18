@@ -1,5 +1,6 @@
 import { entryDay } from "@/components/StaffReview";
 import { Choices } from "@/components/StaffTools";
+import { RosterOverview } from "@/components/RosterOverview";
 import { ScheduleWeek } from "@/components/ScheduleWeek";
 import {visibleShiftTypes} from '@shared/shift-types';
 import {useShiftTypes} from '@/components/ShiftTypesEditor';
@@ -116,7 +117,6 @@ export default function StaffSchedule() {
 
   return (
     <StaffLayout title="스케줄" subtitle="근무표">
-<ScheduleRequests shifts={data?.shifts ?? []} staff={data?.staff ?? []}/><ScheduleLeaveNotice from={from} to={to} staff={data?.staff ?? []}/>
       {/* 월 이동 — 선 없이 카드 하나로 */}
       <div className="s-card flex items-center justify-between" style={{ padding: "9px 10px" }}>
         <button
@@ -251,7 +251,10 @@ export default function StaffSchedule() {
               {isOpen && (
                 <ScheduleWeek dates={week.map(ymd)} today={todayStr} month={cursor.m}
                   shifts={data?.shifts ?? []} myId={me?.id}>
-                  {selected => (
+                  {(selected, fullWeek) => fullWeek ? (
+                    <RosterOverview dates={week.map(ymd)} today={todayStr} slots={slots} label={shiftConfig.label}
+                      cells={cellMap} names={nameOf} myId={me?.id} />
+                  ) : (
                     <div className="roster-scroll table-scroll" role="region" aria-label="주간 근무자" tabIndex={0}>
                       <table className="roster-staff">
                         <thead>
@@ -300,7 +303,10 @@ export default function StaffSchedule() {
         })
       )}
 
-      {view === "team" && <p className="roster-legend">날짜 아래 초록색 점은 내가 근무하는 날입니다.</p>}
+      {view === "team" && <p className="roster-legend">테두리와 ‘나’ 표시가 있는 칸이 내 근무입니다.</p>}
+
+      <ScheduleRequests shifts={data?.shifts ?? []} staff={data?.staff ?? []} />
+      <ScheduleLeaveNotice from={from} to={to} staff={data?.staff ?? []} />
 
       {/* 앞으로 2주 일정(단체 주문·행사·준비 작업) — 홈에 있던 것을 여기로 옮겼다. 홈은 오늘 것만 보여준다 */}
       <StaffCalendarCard shiftLabel={shiftConfig.label} />

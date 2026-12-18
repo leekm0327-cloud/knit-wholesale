@@ -9,12 +9,14 @@ type Props = {
   month: number;
   shifts: Shift[];
   myId?: number;
-  children: (selected: string) => ReactNode;
+  mobile?: { day: string; showWeek: boolean; pick: (date: string) => void };
+  children: (selected: string, fullWeek: boolean) => ReactNode;
 };
 
-export function ScheduleWeek({ dates, today, month, shifts, myId, children }: Props) {
+export function ScheduleWeek({ dates, today, month, shifts, myId, mobile, children }: Props) {
   const [picked, setPicked] = useState<string>();
-  const [fullWeek, setFullWeek] = useState(false);
+  const [weekView, setWeekView] = useState(true);
+  const fullWeek = mobile?.showWeek ?? weekView;
   const people = new Map(dates.map(date => [date, new Set<number>()]));
   for (const shift of shifts) people.get(shift.workDate)?.add(shift.staffId);
 
@@ -26,7 +28,7 @@ export function ScheduleWeek({ dates, today, month, shifts, myId, children }: Pr
     return { date, day, mine, total: ids.size, inMonth: m === month + 1,
       label: `${m}월 ${day}일 ${weekday[i]}요일` };
   });
-  const selected = days.find(d => d.date === picked)
+  const selected = days.find(d => d.date === (mobile?.day ?? picked))
     ?? days.find(d => d.date === today && d.inMonth)
     ?? days.find(d => d.inMonth && d.mine)
     ?? days.find(d => d.inMonth && d.total > 0)
@@ -36,19 +38,19 @@ export function ScheduleWeek({ dates, today, month, shifts, myId, children }: Pr
     <div className="roster-container">
       <div className="roster-week" data-view={fullWeek ? "week" : "day"}>
         <div className="roster-picker">
-          <div className="roster-picker-head">
+          {(!mobile || !fullWeek) && <div className="roster-picker-head">
             <span aria-live="polite" aria-atomic="true">
               {fullWeek ? "주간 근무표" : selected.label}
               {!fullWeek && <small>{selected.mine ? "나 포함 " : ""}{selected.total}명</small>}
             </span>
-            <button type="button" onClick={() => setFullWeek(v => !v)}>
+            {!mobile && <button type="button" onClick={() => setWeekView(v => !v)}>
               {fullWeek ? "하루씩 보기" : "주간표 보기"}
-            </button>
-          </div>
+            </button>}
+          </div>}
           {!fullWeek && (
             <div className="roster-days" role="group" aria-label="근무 날짜 선택">
               {days.map((d, i) => (
-                <button key={d.date} type="button" onClick={() => setPicked(d.date)}
+                <button key={d.date} type="button" onClick={() => (mobile?.pick ?? setPicked)(d.date)}
                   aria-label={`${d.label}, ${d.total}명${d.mine ? ", 내 근무" : ""}`}
                   aria-current={d.date === today ? "date" : undefined}
                   aria-pressed={selected.date === d.date}
@@ -60,7 +62,7 @@ export function ScheduleWeek({ dates, today, month, shifts, myId, children }: Pr
             </div>
           )}
         </div>
-        {children(selected.date)}
+        {children(selected.date, fullWeek)}
       </div>
     </div>
   );

@@ -1,5 +1,8 @@
 import { SectionLinks } from "@/components/AdminDeskTools";
 import { ListRetry } from "@/components/AdminListTools";
+import { RosterOverview } from "@/components/RosterOverview";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import "./admin-roster.css";
 import { ScheduleWeek } from "@/components/ScheduleWeek";
 import WorkNotes,{useWorkNotes} from '@/components/WorkNotes';
 import {useAuth} from '@/lib/auth';
@@ -7,7 +10,7 @@ import ShiftTypesEditor,{useShiftTypes} from '@/components/ShiftTypesEditor';
 import ShiftHoursEditor from "@/components/ShiftHoursEditor";
 import {ScheduleRequests,ScheduleLeaveNotice} from "@/components/ScheduleRequests";
 import { AdminFold } from "@/components/AdminFold";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
 import { Card } from "@/components/ui/card";
@@ -18,7 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errMsg } from "@/lib/format";
 import { staffColor } from "@/lib/staffColors";
 import { WEEKLY_TARGET_DAYS, type Shift, type PublicStaff } from "@shared/schema";
-import { ChevronLeft, ChevronRight, AlertTriangle, Copy, ClipboardPaste, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, AlertTriangle, Copy, ClipboardPaste, X } from "lucide-react";
 
 const DOW = ["월", "화", "수", "목", "금", "토", "일"];
 
@@ -56,6 +59,17 @@ function weeksOfMonth(year: number, month: number): Date[][] {
   return weeks;
 }
 
+function weekLabel(week: Date[], today: Date) {
+  const start = week[0];
+  const end = week[6];
+  if (start.getFullYear() !== end.getFullYear()) {
+    return [start, end].map(d => ymd(d).replaceAll("-", ".")).join(" – ");
+  }
+  const year = start.getFullYear() === today.getFullYear() ? "" : start.getFullYear() + "년 ";
+  const nextMonth = start.getMonth() === end.getMonth() ? "" : (end.getMonth() + 1) + "월 ";
+  return year + (start.getMonth() + 1) + "월 " + start.getDate() + "일 – " + nextMonth + end.getDate() + "일";
+}
+
 type Res = { shifts: Shift[]; staff: PublicStaff[]; from: string; to: string };
 
 export default function AdminStaffSchedule() {
@@ -63,6 +77,18 @@ export default function AdminStaffSchedule() {
   const {user}=useAuth();
   const [noteTarget,setNoteTarget]=useState<{staffId:number;date:string}|null>(null);
   const today = new Date();
+  // Match the width available inside the admin sidebar, including split-screen.
+  const [desk, setDesk] = useState<HTMLDivElement | null>(null);
+  const [mobile, setMobile] = useState(() => typeof window !== "undefined" && window.innerWidth <= 883);
+  useLayoutEffect(() => {
+    if (!desk) return;
+    const observer = new ResizeObserver(([entry]) => setMobile(entry.contentRect.width <= 883));
+    observer.observe(desk);
+    return () => observer.disconnect();
+  }, [desk]);
+  const [showWeek, setShowWeek] = useState(true);
+  const [focusDay, setFocusDay] = useState(ymd(today));
+  const [pickedCell, setPickedCell] = useState<{date:string; slot:string; trigger:HTMLButtonElement} | null>(null);
   const [cursor, setCursor] = useState({ y: today.getFullYear(), m: today.getMonth() });
   const [editing, setEditing] = useState<{ date: string; slot: string } | null>(null);
   // 복사해 둔 주의 월요일 날짜. 다른 주에 붙여넣을 때까지 들고 있는다.
@@ -79,7 +105,10 @@ export default function AdminStaffSchedule() {
   const { data, isLoading, isError, refetch } = useQuery<Res>({ queryKey: [key] });
   const shiftConfig=useShiftTypes(true,data?.shifts??[]);
   const SHIFT_SLOTS=shiftConfig.visible.map(t=>t.id),slotLabel=shiftConfig.label;
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: [key] });
+  // A week that straddles two months belongs to both cached schedules.
+  const invalidate = () => queryClient.invalidateQueries({
+    predicate: q => String(q.queryKey[0]).startsWith("/api/admin/staff/shifts?"),
+  });
 
   const activeStaff = (data?.staff ?? []).filter((s) => s.active === 1);
   const nameOf = new Map((data?.staff ?? []).map((s) => [s.id, s.name]));
@@ -139,6 +168,26 @@ export default function AdminStaffSchedule() {
     }
   }
 
+  function goToDate(date: string) {
+    if (!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(date)) return;
+    const next = new Date(date + "T00:00:00");
+    setCursor({y: next.getFullYear(), m: next.getMonth()});
+    setFocusDay(date);
+    setEditing(null);
+  }
+
+  const shownWeek = weeks.find(week => week.some(d => ymd(d) === focusDay))
+    ?? weeks.find(week => week.some(d => ymd(d) === todayStr)) ?? weeks[0];
+  const currentDay = shownWeek.find(d => ymd(d) === focusDay) ?? shownWeek.find(d => d.getMonth() === cursor.m) ?? shownWeek[0];
+  function shiftWeek(delta: number) {
+    const d = new Date(currentDay);
+    d.setDate(d.getDate() + delta * 7);
+    goToDate(ymd(d));
+  }
+  const pickedShift = pickedCell && cellMap.get(pickedCell.date + "|" + pickedCell.slot);
+  const hasNote = (entry: Shift) => user?.adminRole === "owner" &&
+    !!notes.data?.some(n => n.staffId === entry.staffId && n.date === entry.workDate && n.text);
+
   function moveMonth(delta: number) {
     setCursor((c) => {
       const d = new Date(c.y, c.m + delta, 1);
@@ -148,11 +197,15 @@ export default function AdminStaffSchedule() {
 
   return (
     <AdminLayout>
-      <div className="admin-desk admin-schedule mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div ref={setDesk} data-compact={mobile} className="admin-desk admin-schedule mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="eyebrow">Schedule</div>
         <div className="roster-title">
           <h1 className="font-display text-xl font-semibold">근무 스케줄</h1>
-          {!isError && data && activeStaff.length > 0 && weeks.some(w => w.some(d => ymd(d) === todayStr)) && (
+          {mobile && <div className="week-mode" role="group" aria-label="근무표 보기">
+            <button type="button" aria-pressed={showWeek} onClick={() => setShowWeek(true)}>주간</button>
+            <button type="button" aria-pressed={!showWeek} onClick={() => setShowWeek(false)}>하루</button>
+          </div>}
+          {!mobile && !isError && data && activeStaff.length > 0 && weeks.some(w => w.some(d => ymd(d) === todayStr)) && (
             <button type="button" onClick={() => {
               const target = document.getElementById("roster-current");
               target?.focus({ preventScroll: true });
@@ -160,13 +213,30 @@ export default function AdminStaffSchedule() {
             }}>이번 주로 이동</button>
           )}
         </div>
-        <WorkNotes staff={data?.staff??[]} notes={notes.data??[]} target={noteTarget} select={setNoteTarget} isError={notes.isError}/><ShiftTypesEditor/><ShiftHoursEditor shifts={data?.shifts??[]} staff={data?.staff??[]} />
-        <ScheduleRequests admin /><ScheduleLeaveNotice admin from={from} to={to} staff={data?.staff ?? []}/>
-        <AdminFold id="AdminStaffSchedule.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
-          근무 칸을 누르면 직원을 배정할 수 있습니다. 근무일은 하루에 여러 조를 맡아도 1일로 계산합니다. 주 {WEEKLY_TARGET_DAYS}일 미만인 직원은 주간 집계에 표시됩니다.
-        </p></AdminFold>
+        <div className="roster-tools">
+          <WorkNotes staff={data?.staff ?? []} notes={notes.data ?? []} target={noteTarget} select={setNoteTarget} isError={notes.isError} />
+          <ShiftTypesEditor />
+          <ShiftHoursEditor shifts={data?.shifts ?? []} staff={data?.staff ?? []} />
+          <ScheduleRequests admin />
+          <ScheduleLeaveNotice admin from={from} to={to} staff={data?.staff ?? []} />
+          <AdminFold id="AdminStaffSchedule.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
+            근무 칸을 누르면 직원을 배정할 수 있습니다. 근무일은 하루에 여러 조를 맡아도 1일로 계산합니다. 주 {WEEKLY_TARGET_DAYS}일 미만인 직원은 주간 집계에 표시됩니다.
+          </p></AdminFold>
+        </div>
 
-        <div className="roster-month mb-4 flex flex-wrap items-center gap-1 sm:gap-2">
+        {mobile ? (
+          <nav className="week-nav" aria-label="주간 근무표 이동">
+            <button type="button" aria-label="이전 주" onClick={() => shiftWeek(-1)}><ChevronLeft size={19} /></button>
+            <label>
+              <span aria-live="polite">{weekLabel(shownWeek, today)}</span>
+              <CalendarDays size={15} aria-hidden />
+              <input type="date" aria-label="근무 날짜로 이동" min="2000-01-01" max="2099-12-31" value={ymd(currentDay)}
+                onChange={e => goToDate(e.target.value)} />
+            </label>
+            <button type="button" aria-label="다음 주" onClick={() => shiftWeek(1)}><ChevronRight size={19} /></button>
+            <button type="button" className="week-jump" onClick={() => goToDate(todayStr)}>이번 주</button>
+          </nav>
+        ) : <div className="roster-month mb-4 flex flex-wrap items-center gap-1 sm:gap-2">
           <Button variant="outline" size="sm" onClick={() => moveMonth(-1)} data-testid="button-prev-month" aria-label="이전 달">
             <ChevronLeft className="h-4 w-4" />
             <span className="hidden sm:inline">이전 달</span>
@@ -185,7 +255,7 @@ export default function AdminStaffSchedule() {
           >
             이번 달
           </Button>
-        </div>
+        </div>}
 
         {isError ? <ListRetry subject="근무 스케줄" retry={refetch}/> : isLoading ? (
           <div className="space-y-3">
@@ -201,11 +271,11 @@ export default function AdminStaffSchedule() {
           </Card>
         ) : (
           <div className="space-y-4">
-            <SectionLinks label="주간 근무표 바로가기" items={weeks.map(week => [
+            {!mobile && <SectionLinks label="주간 근무표 바로가기" items={weeks.map(week => [
               week.some(d => ymd(d) === todayStr) ? "roster-current" : "roster-" + ymd(week[0]),
               week[0].getMonth()+1 + "/" + week[0].getDate() + " – " + (week[6].getMonth()+1) + "/" + week[6].getDate()
-            ])}/>
-            {weeks.map((week) => {
+            ])}/>}
+            {(mobile ? [shownWeek] : weeks).map((week) => {
               // 이 주의 직원별 근무일 수 — 하루에 두 칸에 들어가도 1일로 센다
               const daysByStaff = new Map<number, Set<string>>();
               for (const d of week) {
@@ -239,13 +309,13 @@ export default function AdminStaffSchedule() {
                   tabIndex={-1}>
                   {/* 주 단위 복사·붙여넣기 */}
                   <div className="roster-copy flex flex-wrap items-center gap-2 border-b px-4 py-2">
-                    <span className="font-display text-xs text-muted-foreground">
+                    {!mobile && <span className="font-display text-xs text-muted-foreground">
                       {week[0].getMonth() + 1}/{week[0].getDate()} ~ {week[6].getMonth() + 1}/{week[6].getDate()}
-                    </span>
-                    {isCopied ? (
+                    </span>}
+                    {isCopied || (mobile && copied) ? (
                       <>
                         <span className="admin-copy-status">
-                          복사됨
+                          {mobile && copied && copied.slice(5).replace("-", "/") + " 주간표 "}복사됨
                         </span>
                         <Button variant="ghost" size="sm" onClick={() => setCopied(null)} data-testid="button-copy-cancel">
                           <X className="h-3.5 w-3.5" />
@@ -291,11 +361,15 @@ export default function AdminStaffSchedule() {
                     )}
                   </div>
 
-                  <ScheduleWeek dates={week.map(ymd)} today={todayStr} month={cursor.m} shifts={data?.shifts ?? []}>
+                  <ScheduleWeek mobile={mobile ? { day: ymd(currentDay), showWeek, pick: goToDate } : undefined}
+                    dates={week.map(ymd)} today={todayStr} month={cursor.m} shifts={data?.shifts ?? []}>
                     {selected => (
                       <div className="roster-layout">
-                        {/* 달력 */}
-                        <div className="roster-scroll table-scroll" role="region" aria-label="근무 배정표" tabIndex={0}>
+                        {mobile && showWeek ? (
+                          <RosterOverview dates={week.map(ymd)} today={todayStr} slots={SHIFT_SLOTS}
+                            label={slotLabel} cells={cellMap} names={nameOf} hasNote={hasNote}
+                            edit={(date, slot, trigger) => setPickedCell({ date, slot, trigger })} />
+                        ) : <div className="roster-scroll table-scroll" role="region" aria-label="근무 배정표" tabIndex={0}>
                           <table className="w-full table-fixed border-collapse text-sm">
                             <thead>
                               <tr>
@@ -371,7 +445,12 @@ export default function AdminStaffSchedule() {
                                             {cell ? nameOf.get(cell.staffId) ?? "직원" : <span className="roster-empty">미배정</span>}
                                           </button>
                                         )}
-                                        {cell&&user?.adminRole==='owner'&&<button aria-label={`${ds} ${nameOf.get(cell.staffId)} 근무 메모`} className="roster-memo" onClick={()=>setNoteTarget({staffId:cell.staffId,date:ds})}>{notes.data?.some(n=>n.staffId===cell.staffId&&n.date===ds&&n.text)?'메모 있음':'+ 메모'}</button>}
+                                        {cell && user?.adminRole === "owner" && (
+                                          <button aria-label={`${ds} ${nameOf.get(cell.staffId)} 근무 메모`} className="roster-memo"
+                                            onClick={() => setNoteTarget({staffId: cell.staffId, date: ds})}>
+                                            {hasNote(cell) ? "메모 있음" : "+ 메모"}
+                                          </button>
+                                        )}
                                         </div>
                                       </td>
                                     );
@@ -380,19 +459,28 @@ export default function AdminStaffSchedule() {
                               ))}
                             </tbody>
                           </table>
-                        </div>
+                        </div>}
 
                         {/* 주간 근무일 집계 */}
-                        <div className="roster-totals">
+                        {mobile && showWeek && <div className="week-key">
+                          <span>칸을 눌러 배정{user?.adminRole === "owner" && " · 메모"}</span>
+                          <span>– 미배정</span>
+                          {user?.adminRole === "owner" && week.some(d => SHIFT_SLOTS.some(slot => {
+                            const entry = cellMap.get(ymd(d) + "|" + slot);
+                            return entry && hasNote(entry);
+                          })) && <span>• 메모 있음</span>}
+                        </div>}
+                        <div className="roster-totals" style={mobile ? {
+                          gridTemplateColumns: `repeat(${Math.min(6, activeStaff.length)}, minmax(0, 1fr))`,
+                        } : undefined}>
                           <div className="flex border-b bg-muted/40 px-2 py-2 font-ui text-[11px] font-medium text-muted-foreground">
                             <span className="flex-1">주간 근무일</span>
-
                           </div>
                           {activeStaff.map((s) => {
                             const n = counts.get(s.id) ?? 0;
                             const color = staffColor(s.id);
                             return (
-                              <div key={s.id} className="flex items-center border-b px-2 py-1.5 text-xs">
+                              <div key={s.id} className="week-total-person flex items-center border-b px-2 py-1.5 text-xs">
                                 <span
                                   className="mr-1.5 inline-block h-3 w-3 shrink-0 rounded-sm"
                                   style={{ backgroundColor: color.fg }}
@@ -429,6 +517,36 @@ export default function AdminStaffSchedule() {
             })}
           </div>
         )}
+        <Dialog open={!!pickedCell} onOpenChange={open => { if (!open) setPickedCell(null); }}>
+          {pickedCell && <DialogContent className="week-dialog" onCloseAutoFocus={event => {
+            event.preventDefault();
+            pickedCell.trigger.focus({preventScroll:true});
+          }}>
+            <DialogTitle>{Number(pickedCell.date.slice(5,7))}월 {Number(pickedCell.date.slice(8))}일 · {slotLabel(pickedCell.slot)}</DialogTitle>
+            <DialogDescription>근무자를 선택하면 바로 저장됩니다.</DialogDescription>
+            <div className="week-options">
+              {activeStaff.map(person => (
+                <button type="button" key={person.id} aria-pressed={person.id === pickedShift?.staffId}
+                  onClick={() => {
+                    if (person.id !== pickedShift?.staffId) void assign(pickedCell.date, pickedCell.slot, person.id);
+                    setPickedCell(null);
+                  }}>
+                  <i style={{background:staffColor(person.id).fg}}/>{person.name}
+                </button>
+              ))}
+            </div>
+            {pickedShift && <div className="week-extras">
+              {user?.adminRole === "owner" && <button type="button" onClick={() => {
+                setNoteTarget({date:pickedCell.date, staffId:pickedShift.staffId});
+                setPickedCell(null);
+              }}>{nameOf.get(pickedShift.staffId)} 메모 {hasNote(pickedShift) ? "보기" : "남기기"}</button>}
+              <button type="button" onClick={() => {
+                void assign(pickedCell.date, pickedCell.slot, 0);
+                setPickedCell(null);
+              }}>배정 해제</button>
+            </div>}
+          </DialogContent>}
+        </Dialog>
       </div>
     </AdminLayout>
   );
