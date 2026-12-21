@@ -101,7 +101,7 @@ export function useSupplyItemReview(admin:boolean) {
     pending.current?.(choice);
     pending.current=undefined;
   }
-  async function review(lines:SupplyLine[]) {
+  async function review(lines:SupplyLine[], keptNew?:Map<string,string>) {
     // Check again at save time, including purchases entered by other staff since the sheet opened.
     const items=await queryClient.fetchQuery<SupplyItem[]>({queryKey:[itemUrl(admin)],staleTime:0});
     if (!mounted.current) return null;
@@ -114,11 +114,15 @@ export function useSupplyItemReview(admin:boolean) {
       if (!choice) {
         const candidates=similarItems(line,items,result);
         if (candidates.length) {
-          const selected=await new Promise<ItemLabel|null>(resolve=>{
+          // Retry only the same draft's explicit "keep mine" answer, never an implicit rename.
+          const suggestions=JSON.stringify(candidates.map(itemKey).sort());
+          const selected=keptNew?.get(key)===suggestions ? line : await new Promise<ItemLabel|null>(resolve=>{
             pending.current=resolve;
             setCurrent({line,index,candidates});
           });
           if (!selected || !mounted.current) return null;
+          if (selected===line) keptNew?.set(key,suggestions);
+          else keptNew?.delete(key);
           choice=selected;
           decisions.set(key,choice);
         }

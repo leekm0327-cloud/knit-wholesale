@@ -50,3 +50,15 @@ export type SupplyEvent = {
 export function canEditSupply(r: {status: string; receivedAt?: number | null}) {
     return r.receivedAt == null && ['needed', 'ordered', 'partial', 'recorded'].includes(r.status);
 }
+
+export function supplyLinkIssue(value: string) {
+    const link = value.trim();
+    if (!link) return '';
+    if (link.length > 2000) return '구매 링크는 2,000자 이내로 입력해 주세요.';
+    if (/^https?:\/\/[^\s/\\?#]/i.test(link)) {
+        try {
+            if (new URL(link).hostname) return '';
+        } catch { /* Show the same guidance for a malformed address. */ }
+    }
+    return '구매 링크에는 http 또는 https로 시작하는 주소를 입력해 주세요. 구매처 이름은 메모에 적어 주세요.';
+}

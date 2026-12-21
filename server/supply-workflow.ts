@@ -4,15 +4,19 @@ import { itemLabel, type SupplyLine } from '../shared/supply-lines';
 import type { Express, RequestHandler } from 'express';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
-import { canEditSupply, supplyStates, type SupplyState } from '../shared/supply-workflow';
+import { canEditSupply, supplyLinkIssue, supplyStates, type SupplyState } from '../shared/supply-workflow';
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => { const d = new Date(v + 'T00:00:00Z'); return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, '날짜를 확인해 주세요.');
-const url = z.string().max(2000).refine(v => !v || /^https?:\/\//i.test(v), '구매 링크는 http 또는 https 주소로 입력해 주세요.');
+const url = z.string().trim().superRefine((value, ctx) => {
+    const message = supplyLinkIssue(value);
+    if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+});
 const fields = z.object({ orderDate: date, vendor: z.string().trim().max(40), body: z.string().trim().min(1, '품목과 수량을 적어주세요.').max(2000), amount: z.number().int().min(0).max(100000000), destination: z.string().trim().max(100), expectedDate: z.union([date, z.literal('')]), link: url, note: z.string().trim().max(1000) });
 const version = z.number().int().nonnegative();
-const itemized = fields.omit({ vendor:true, body:true, amount:true }).extend({ lines:supplyLines })
-    .transform(p => ({ ...p, ...lineFields(p.lines) }));
+const itemized = fields.omit({ vendor:true, body:true, amount:true }).extend({ lines:supplyLines });
 const legacy = fields.extend({ lines: z.never().optional() });
-const orderInput = z.union([itemized, legacy]);
+// Transform after the union so a field error survives validation of the itemized branch.
+const orderInput = z.union([itemized, legacy])
+    .transform(p => p.lines ? { ...p, ...lineFields(p.lines) } : p);
 const create = z.intersection(orderInput, z.object({ status: z.enum(['needed', 'ordered', 'received']) }))
     .refine(p => !p.lines || p.status !== 'needed', '발주 기록으로 저장해 주세요.');
 const describeLines = (lines:SupplyLine[]) => lines.map(l => itemLabel(l)+' '+l.quantity+' × '+l.unitPrice+'원'+(l.remark ? ' ('+l.remark+')' : '')).join('\n');

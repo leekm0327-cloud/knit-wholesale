@@ -22,6 +22,8 @@ export function compatiblePacks(a:ItemLabel,b:ItemLabel) {
 function similarName(a:string,b:string) {
   if (!a || !b) return 0;
   if (a===b) return 100;
+  // Egg whites and yolks differ by a single syllable even at the same pack size.
+  if ((a.includes('난백') && b.includes('난황')) || (a.includes('난황') && b.includes('난백'))) return 0;
   const [short,long] = a.length<=b.length ? [a,b] : [b,a];
   if (short.length<2) return 0;
   if (long.includes(short)) return 70+Math.round(20*short.length/long.length);

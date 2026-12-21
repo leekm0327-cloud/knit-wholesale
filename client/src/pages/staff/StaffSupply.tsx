@@ -1,5 +1,5 @@
 import { itemUrl, useSupplyItemReview } from '@/components/SupplyItemInput';
-import { maxSupplyLines } from '@shared/supply-lines';
+import { itemKey, maxSupplyLines } from '@shared/supply-lines';
 import { addSupplyRow, draftLine, readLines, SupplyLineEditor, SupplyLineList, SupplyTotal, type DraftLine } from '@/components/SupplyLines';
 import { Plus, X } from 'lucide-react';
 import { Choices, matchesSearch } from "@/components/StaffTools";
@@ -7,7 +7,7 @@ import { staffFeedback } from "@/lib/staff-feedback";
 import StaffBeanOrders from '@/components/StaffBeanOrders';
 import StaffSupplyPicker from "@/components/StaffSupplyPicker";
 import { appendSupplyText, type SupplySelection } from "@/lib/supply-catalog";
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { StaffLayout, useStaff } from '@/components/StaffLayout';
@@ -16,7 +16,7 @@ import StaffBeanStock from '@/components/StaffBeanStock';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { errMsg } from '@/lib/format';
-import { canEditSupply, supplyLabels, type SupplyState, type SupplyRecord, type SupplyTemplate, type SupplyEvent } from '@shared/supply-workflow';
+import { canEditSupply, supplyLabels, supplyLinkIssue, type SupplyState, type SupplyRecord, type SupplyTemplate, type SupplyEvent } from '@shared/supply-workflow';
 import type { SupplyVendor } from '@shared/schema';
 const today = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 import { arrival } from "@/lib/storeActivity";
@@ -58,7 +58,9 @@ function SupplyBoard({ me }: {
     });
     const [supplyTab, setSupplyTab] = useState(() => window.history.state?.staffTask === 'needed' ? 'needed' : 'ordered');
     const tab = area === 'ordered' ? supplyTab : area;
-    const [month, setMonth] = useState(today().slice(0, 7)), [filter, setFilter] = useState(''), [search, setSearch] = useState(''), [busy, setBusy] = useState(false);
+    const [month, setMonth] = useState(today().slice(0, 7)), [filter, setFilter] = useState(''), [search, setSearch] = useState('');
+    const [saveStep, setSaveStep] = useState<'review' | 'save' | null>(null);
+    const busy = saveStep !== null;
     const draftKey = `knit.supplyDraft:${me.id}`;
     const [form, setForm] = useState<Form | null>(() => { try {
         const v = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
@@ -78,6 +80,7 @@ function SupplyBoard({ me }: {
         return; const guard = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard); }, [!!form]);
     const q = useQuery<SupplyRecord[]>({ queryKey: ['supply-board', month], staleTime: 30000, refetchOnWindowFocus: true, enabled: area === 'ordered', queryFn: async () => { const res = await apiRequest('GET', `/api/staff/supply-board?month=${month}`); return res.json(); } });
     const {review,dialog}=useSupplyItemReview(false);
+    const keptNew = useRef(new Map<string,string>());
     const v = useQuery<SupplyVendor[]>({ queryKey: ['/api/staff/supply-vendors'], enabled: area === 'ordered' && !!form && !form.rows });
     const t = useQuery<SupplyTemplate[]>({ queryKey: ['/api/staff/supply-templates'], enabled: area === 'ordered' && !!form && !form.rows });
     const invalidate = () => {
@@ -86,7 +89,7 @@ function SupplyBoard({ me }: {
     function close() { if (!busy && confirm('작성 중인 내용을 닫을까요? 저장하지 않은 입력은 지워집니다.'))
         setForm(null); }
     function start(next: Form) { if (form && !confirm('작성 중인 내용을 새 입력으로 바꿀까요?'))
-        return; setValidation(''); setForm(next); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+        return; keptNew.current.clear(); setValidation(''); setForm(next); window.scrollTo({ top: 0, behavior: 'smooth' }); }
     function from(r: SupplyRecord, mode: 'edit' | 'convert' | 'copy') {
         const useRows = !!r.lines || mode !== 'edit';
         start({
@@ -103,6 +106,15 @@ function SupplyBoard({ me }: {
     }
     async function save() { if (!form || busy)
         return;
+        setValidation('');
+        if (supplyLinkIssue(form.link)) {
+            const input = document.getElementById('supply-link');
+            const details = input?.closest('details');
+            if (details) details.open = true;
+            input?.focus({preventScroll:true});
+            input?.scrollIntoView({block:'center'});
+            return;
+        }
         const {selection, rows, reference, previousAmount, ...fields}=form;
         let payload;
         if (rows) {
@@ -124,13 +136,26 @@ function SupplyBoard({ me }: {
             }
             payload = { ...fields, body, amount: form.status === 'needed' ? 0 : Number(form.amount) || 0 };
         }
-        setBusy(true);
+        let reviewing = 'lines' in payload;
         try {
         if ('lines' in payload) {
-            const checked=await review(payload.lines);
+            setSaveStep('review');
+            const entered=payload.lines;
+            const checked=await review(entered,keptNew.current);
             if (!checked) return;
+            // Keep explicit replacements visible on a failed write. Empty rows have no payload index.
+            const replacements=new Map(entered.map((line,i)=>[itemKey(line),checked[i]] as const)
+                .filter(([key,line])=>key!==itemKey(line)));
+            if (rows && replacements.size) {
+                update({rows:rows.map(row=>{
+                    const choice=replacements.get(itemKey(row));
+                    return choice ? {...row,name:choice.name,spec:choice.spec || '',autoPrice:false} : row;
+                })});
+            }
             payload.lines=checked;
+            reviewing=false;
         }
+        setSaveStep('save');
         if (form.convert)
             await apiRequest('POST', `/api/staff/supply-board/${form.id}/status`, { version: form.version, status: form.status, note: form.note, order: payload });
         else
@@ -146,10 +171,16 @@ function SupplyBoard({ me }: {
         toast({ title: '기록을 저장했어요.',duration:2000 });
     }
     catch (e) {
-        toast({ variant: 'destructive', title: '발주 기록 저장을 확인하지 못했습니다.', description: staffFeedback(e) });
+        if (reviewing) {
+            setValidation('품목 목록을 불러오지 못해 아직 저장하지 않았어요. ' + staffFeedback(e, true));
+        } else if (rows) {
+            setValidation('발주 기록 저장을 확인하지 못했습니다. ' + staffFeedback(e));
+        } else {
+            toast({ variant: 'destructive', title: '발주 기록 저장을 확인하지 못했습니다.', description: staffFeedback(e) });
+        }
     }
     finally {
-        setBusy(false);
+        setSaveStep(null);
     } }
     async function template(r: SupplyRecord) { const name = prompt('자주 사는 품목 이름', r.vendor || r.body.split('\n')[0].slice(0, 60)); if (!name?.trim())
         return; try {
@@ -196,7 +227,7 @@ function SupplyBoard({ me }: {
               <SupplyTotal rows={form.rows}/>
               <button type="button" className="sl-more" disabled={form.rows.length>=maxSupplyLines}
                 onClick={()=>addSupplyRow(form.rows!,rows=>update({rows}))}><Plus size={16}/>품목 추가</button>
-              <button type="button" onClick={save}>{busy?'저장 중…':form.id && !form.convert?'수정 저장':'기록 저장'}</button>
+              <button type="button" onClick={save}>{saveStep==='review'?'품목 확인 중…':busy?'저장 중…':form.id && !form.convert?'수정 저장':'기록 저장'}</button>
             </div>
           </fieldset>
           {dialog}
@@ -239,6 +270,9 @@ function SupplyBoard({ me }: {
  </>;
 }
 function SupplyExtras({form,update}:{form:Form;update:(patch:Partial<Form>)=>void}) {
+    const issue = supplyLinkIssue(form.link);
+    const canMove = issue && !/[:/\\?#\r\n]/.test(form.link);
+    const mergedNote = [form.note, form.link.trim()].filter(Boolean).join('\n');
     return <details open={!!form.destination || !!form.expectedDate || !!form.link || !!form.note}>
       <summary className="text-sm cursor-pointer min-h-9">배송 정보 및 메모</summary>
       <div className="space-y-3 mt-2">
@@ -248,9 +282,19 @@ function SupplyExtras({form,update}:{form:Form;update:(patch:Partial<Form>)=>voi
         <div><label className="s-label" htmlFor="supply-expected">도착 예정일</label>
           <input id="supply-expected" className="s-input" type="date" value={form.expectedDate}
             onChange={e=>update({expectedDate:e.target.value})}/></div>
-        <div><label className="s-label" htmlFor="supply-link">구매 링크</label>
+        <div><label className="s-label" htmlFor="supply-link">구매 링크 (선택)</label>
           <input id="supply-link" className="s-input" type="url" value={form.link}
-            onChange={e=>update({link:e.target.value})} placeholder="https://"/></div>
+            aria-invalid={!!issue} aria-describedby={issue ? 'supply-link-issue' : undefined}
+            onChange={e=>update({link:e.target.value})} placeholder="https://"/>
+          {issue && <div className="mt-2 text-sm leading-relaxed">
+            <p id="supply-link-issue" role="status" className="text-red-700">{issue}</p>
+            {canMove && (mergedNote.length <= 1000
+              ? <button type="button" className="s-pill line mt-2" onClick={()=>update({link:'',note:mergedNote})}>
+                  {form.rows ? '전체 메모로 옮기기' : '전달사항으로 옮기기'}
+                </button>
+              : <p>옮길 내용까지 합쳐 메모가 1,000자를 넘어요. 내용을 줄여 주세요.</p>)}
+          </div>}
+        </div>
         <div><label className="s-label" htmlFor="supply-note">{form.rows ? '전체 메모' : '규격 · 전달사항'}</label>
           <textarea id="supply-note" className="s-input" rows={2} maxLength={1000} value={form.note}
             onChange={e=>update({note:e.target.value})}/></div>

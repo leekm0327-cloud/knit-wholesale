@@ -15,6 +15,16 @@ assert.equal(similarItems({name:'매일우유',spec:'1L'},history,[])[0],carton)
 assert.equal(similarItems({name:'매일우유',spec:'900ml'},history,[]).length,0);
 assert.equal(similarItems(box.aliases[0],history,[]).length,0);
 assert.equal(similarItems({name:'매일우유',spec:'1L'},[],[carton])[0],carton);
+const yolk={...carton,name:'난황액',spec:'1kg'};
+const white={...carton,name:'난백액',spec:'1kg'};
+assert.deepEqual(similarItems(white,[],[yolk]),[]);
+assert.deepEqual(similarItems(yolk,[white],[]),[]);
+assert.deepEqual(similarItems({name:'난백',spec:'1kg'},[],[yolk]),[]);
+assert.deepEqual(similarItems({name:'난황',spec:'1kg'},[white],[]),[]);
+assert.deepEqual(suggestItems([yolk],white),[]);
+assert.deepEqual(similarItems({name:'살균 난백액 1kg'},[],[{name:'살균 난황액',spec:'1kg'}]),[]);
+assert.deepEqual(similarItems({name:'생크림',spec:'1L'},[],[{name:'생크림류',spec:'1L'}]),[{name:'생크림류',spec:'1L'}]);
+assert.deepEqual(similarItems({name:'생크렘',spec:'1L'},[],[{name:'생크림',spec:'1L'}]),[{name:'생크림',spec:'1L'}]);
 assert(!compatiblePacks(box,carton));
 assert(!compatiblePacks({name:'무염버터 450g'},{name:'무염버터 200g'}));
 assert(compatiblePacks({name:'무염버터 450g'},{name:'버터 무염',spec:'450 g'}));

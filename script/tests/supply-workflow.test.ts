@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import express from 'express';
 import { initSupplyWorkflow, registerSupplyWorkflow } from '../../server/supply-workflow';
+import { supplyLinkIssue } from '../../shared/supply-workflow';
+import { staffFeedback } from '../../client/src/lib/staff-feedback';
 const sql = new DatabaseSync(':memory:');
 const db: any = { exec: (s: string) => sql.exec(s), prepare: (s: string) => sql.prepare(s), transaction: (fn: any) => (...args: any[]) => { sql.exec('BEGIN IMMEDIATE'); try {
         const v = fn(...args);
@@ -123,6 +125,15 @@ try {
         {name:'버터 450g', quantity:1, unitPrice:8000, remark:'추가'},
     ];
     const entry = {orderDate:'2027-01-31',status:'ordered',lines,expectedDate:'',destination:'',note:'',link:''};
+    const countOrders = () => (sql.prepare('SELECT count(*) AS n FROM supply_orders').get() as any).n;
+    const countBefore = countOrders();
+    for (const link of ['가상상점', 'https://', 'javascript:alert(1)', 'https://example.com/' + 'x'.repeat(2000)]) {
+        const invalid = await call('POST','/supply-board',{...entry,link});
+        assert.equal(invalid.status,400);
+        assert.match(invalid.data.message,/구매 링크/);
+        assert.equal(staffFeedback(new Error('400: '+JSON.stringify(invalid.data))),supplyLinkIssue(link));
+    }
+    assert.equal(countOrders(),countBefore);
     const created=await call('POST','/supply-board',{...entry,amount:1,vendor:'legacy',body:'ignored'});
     assert.equal(created.status,200);
     const structured=created.data;
@@ -134,6 +145,9 @@ try {
     assert.equal(structured.body,'버터 450g × 2.5\n우유 1L × 6\n버터 450g × 1');
     const path='/supply-board/'+structured.id;
     const before={version:structured.updatedAt};
+    const badEdit=await call('PATCH',path,{...before,link:'가상상점'});
+    assert.equal(badEdit.status,400);
+    assert.match(badEdit.data.message,/구매 링크/);
     const view=await admin('GET','/supply-board?from=2027-01-01&to=2027-01-31');
     assert.deepEqual(view.data[0].lines,structured.lines);
     assert.equal((await call('PATCH',path,{...before,amount:10})).status,409);
@@ -157,6 +171,9 @@ try {
     assert.deepEqual(after.lines,[lines[1]]);
     assert.equal((await call('PATCH',path,{version:after.updatedAt,lines})).status,409);
     const needed=(await call('POST','/supply-board',{...order,status:'needed'})).data;
+    const badConversion=await call('POST','/supply-board/'+needed.id+'/status',{version:needed.updatedAt,status:'ordered',order:{...entry,link:'가상상점'},note:''});
+    assert.equal(badConversion.status,400);
+    assert.match(badConversion.data.message,/구매 링크/);
     const converted=(await call('POST','/supply-board/'+needed.id+'/status',{version:needed.updatedAt,status:'ordered',order:entry,note:''})).data;
     assert.equal(converted.id,needed.id);
     assert.equal(converted.lines.length,3);
@@ -219,6 +236,15 @@ try {
     assert.equal((await change({...merge,action:'separate',targetId:thirdId})).status,200);
     assert.deepEqual((await read()).find((o:any)=>o.id===multi.id).lines[1],alternate);
     assert.equal((sql.prepare('SELECT COUNT(*) AS n FROM supply_item_changes WHERE admin_id=10').get() as any).n,4);
+    const moved=await call('POST','/supply-board',{...entry,link:'  ',note:'냉장 보관\n가상상점'});
+    assert.equal(moved.status,200);
+    assert.equal(moved.data.link,'');
+    assert.equal(moved.data.note,'냉장 보관\n가상상점');
+    assert.deepEqual(moved.data.lines,structured.lines);
+    assert.equal(moved.data.amount,structured.amount);
+    const linked=await call('POST','/supply-board',{...entry,link:' https://example.org/item?id=2 '});
+    assert.equal(linked.status,200);
+    assert.equal(linked.data.link,'https://example.org/item?id=2');
     console.log('PASS: migration, roles, last price, grouping, aliases, pack separation, conflicts and restoration');
     console.log('PASS: item rows, server totals, rounding, staff/admin edits, duplicate names, conversion, history and cascade');
     console.log('PASS: additive migration, auth, bean-category privacy, decimals/history/conflicts, duplicate request guard, cross-month pending, validation, purchase/partial receipt/refund lifecycle and receipt attribution');
