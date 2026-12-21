@@ -16,6 +16,8 @@ import {issueOrderDocument} from './tax-invoices';
 import {digest, signature, proposeReceipt, invoiceState, lookupReceipt, type SourceOrder} from './bean-invoicing';
 
 type DB = Database.Database;
+type SmsLookup=(to:string,text:string,ref:string,at:number,total:number)=>
+  Promise<CompletionReceipt & {initial?:string;sameNumber?:boolean}>;
 export interface BeanCheckout {
   eligible(mergedId?:number): boolean;
   enqueue(orderId:number, now:number): void;
@@ -243,23 +245,27 @@ export function createBeanFlow(db:DB, services:Services) {
         review('발행 완료 · 대표 문자 수신번호 한 개와 발송 설정을 확인해 주세요.');return;
       }
       const text=completionText(job,o,tax);
-      db.prepare("UPDATE bean_flow_jobs SET sms='sending',sms_at=?,problem='' WHERE order_id=?").run(Date.now(),id);
-      return {to,text,ref:o.order_no};
+      const at=Date.now();
+      db.prepare("UPDATE bean_flow_jobs SET sms='sending',sms_at=?,problem='' WHERE order_id=?").run(at,id);
+      return {to,text,ref:o.order_no,at};
     }).immediate();
-    if(!sms)return;
+    if(sms)await sendReservedSummary(id,sms);
+  }
+
+  async function sendReservedSummary(id:number,sms:{to:string;text:string;ref:string;at:number}){
     let result:SummaryState='unknown';
     try { result=await services.notifyOwner(sms.to,sms.text,sms.ref); } catch { /* held for review */ }
     db.transaction(()=>{
       const {stage,problem}=resultState(result);
-      const changed=db.prepare(`UPDATE bean_flow_jobs SET sms=?,stage=?,problem=? WHERE order_id=? AND stage='shared' AND sms='sending'`)
-        .run(result,stage,problem,id);
+      const changed=db.prepare(`UPDATE bean_flow_jobs SET sms=?,stage=?,problem=?
+        WHERE order_id=? AND stage='shared' AND sms='sending' AND sms_at=?`)
+        .run(result,stage,problem,id,sms.at);
       if(changed.changes && problem)alert(id,problem);
     })();
   }
 
   // No checkout, invoice or send call is reachable from this path.
-  async function refreshSms(id:number,actor:number,lookup:(to:string,text:string,ref:string,at:number,total:number)=>
-    Promise<CompletionReceipt & {initial?:string;sameNumber?:boolean}>){
+  async function refreshSms(id:number,actor:number,lookup:SmsLookup){
     const read=()=>{
       const job=getJob(id),o=getOrder(id),to=services.smsTarget();
       if(!liveOwner(db,actor)||!job?.sms_at||!job.shared_at||!o||o.status!=='done'||
@@ -278,17 +284,45 @@ export function createBeanFlow(db:DB, services:Services) {
       if(current.at!==start.at||current.text!==start.text||current.sms!==start.sms||current.to!==start.to)throw stale();
       const message=[receipt.initial&&'접수 문자 · '+receipt.initial,'완료 문자 · '+receipt.detail,
         receipt.sameNumber&&'발신번호와 수신번호가 같아요.'].filter(Boolean).join('\n');
-      if(receipt.kind==='unknown')return message+'\n재발송 없이 기존 상태를 유지해요.';
-      if(start.sms==='delivered'||start.sms==='rejected')return message;
+      if(receipt.kind==='unknown')return {result:message+'\n재발송 없이 기존 상태를 유지해요.',correction:null};
       const {stage,problem}=resultState(receipt.kind);
-      if(receipt.kind!==start.sms){
+      if(receipt.kind!==start.sms&&start.sms!=='delivered'&&start.sms!=='rejected'){
         const changed=db.prepare(`UPDATE bean_flow_jobs SET stage=?,sms=?,problem=?
           WHERE order_id=? AND stage=? AND sms=? AND sms_at=?`).run(stage,receipt.kind,problem,id,start.stage,start.sms,start.at);
         if(!changed.changes)throw stale();
         audit(actor,id,'bean.sms_status','완료 문자 이력 확인 · '+receipt.detail);
       }
-      return message;
+      const correction=receipt.kind==='rejected'&&receipt.missingSubject&&receipt.messageId&&
+        start.sms!=='delivered'&&settings().enabled&&!wasCorrected(id)
+        ?digest([id,start.at,start.to,start.text,receipt.messageId]):null;
+      return {result:message,correction};
     }).immediate();
+  }
+
+  const wasCorrected=(id:number)=>!!db.prepare(`SELECT 1 FROM activity_logs WHERE action='bean.sms_title'
+    AND target_type='order' AND target_id=?`).get(String(id));
+
+  // Never retry on a timeout, unknown receipt or delivery failure. Only a verified
+  // untitled LMS rejected before delivery can be corrected once by the owner.
+  async function correctSubject(id:number,actor:number,lookup:SmsLookup,correction:string){
+    const job=getJob(id);
+    if(job?.stage!=='review'||job.sms!=='rejected'||wasCorrected(id))throw stale();
+    const checked=await refreshSms(id,actor,lookup);
+    if(!checked.correction||checked.correction!==correction)throw new Conflict('제목 누락으로 거절된 문자만 보완할 수 있어요. 발송 결과를 다시 확인해 주세요.');
+    const sms=db.transaction(()=>{
+      const o=getOrder(id),to=services.smsTarget(),current=getJob(id);
+      if(!o||!to||!liveOwner(db,actor)||!settings().enabled||wasCorrected(id)||!current||
+        current.sms_at!==job.sms_at||current.reviewed!==signature(o)+'/'+digest(to)||!purchaseOK(o)||!isExternal(id))throw stale();
+      const tax=invoiceState(db,o);
+      if(!['issued','external'].includes(tax))throw stale();
+      const at=Date.now();
+      const claim=db.prepare(`UPDATE bean_flow_jobs SET stage='shared',sms='sending',sms_at=?,problem=''
+        WHERE order_id=? AND sms_at=? AND stage='review' AND sms='rejected'`).run(at,id,job.sms_at);
+      if(!claim.changes)throw stale();
+      audit(actor,id,'bean.sms_title','제목 누락으로 거절된 완료 문자 보완 요청');
+      return {to,text:completionText(current,o,tax),ref:o.order_no,at};
+    }).immediate();
+    await sendReservedSummary(id,sms);
   }
 
   // Only an owner's explicit "sent" action can create an invoice. No timer or GET can issue.
@@ -382,7 +416,7 @@ export function createBeanFlow(db:DB, services:Services) {
     JOIN tax_invoice_order_links l ON j.order_id=l.order_id AND l.environment='production' AND l.active=1
     JOIN tax_invoice_drafts d ON d.id=l.draft_id AND d.environment=l.environment
     WHERE j.order_id=? AND j.stage='shared' AND d.state='sending'`).get(id);
-  return {eligible,enqueue,tick,config,share,refreshSms,overview,issuing,detail:(id:number,owner:boolean)=>detail(id,owner)?.data??null};
+  return {eligible,enqueue,tick,config,share,refreshSms,correctSubject,overview,issuing,detail:(id:number,owner:boolean)=>detail(id,owner)?.data??null};
 }
 
 export function startBeanTimer(server:Server, flow:{tick:()=>void}) {
@@ -424,8 +458,15 @@ export function registerBeanFlow(app:Express,db:DB,admin:RequestHandler,owner:Re
     const id=orderId.parse(req.params.id);
     z.object({}).strict().parse(req.body);
     const {checkCompletionSms}=await import('./alimtalk');
-    const result=await flow.refreshSms(id,req.session.userId!,checkCompletionSms);
-    res.json({job:flow.detail(id,true),result});
+    const status=await flow.refreshSms(id,req.session.userId!,checkCompletionSms);
+    res.json({job:flow.detail(id,true),...status});
+  }));
+  app.post(base+'/:id/sms-correction',owner,safe(async(req,res)=>{
+    const id=orderId.parse(req.params.id);
+    const data=z.object({confirmed:z.literal(true),correction:z.string().length(64)}).strict().parse(req.body);
+    const {checkCompletionSms}=await import('./alimtalk');
+    await flow.correctSubject(id,req.session.userId!,checkCompletionSms,data.correction);
+    res.json({job:flow.detail(id,true)});
   }));
   app.post(base+'/:id/shared',owner,safe(async(req,res)=>{
     const id=orderId.parse(req.params.id);

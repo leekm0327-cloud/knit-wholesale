@@ -3,6 +3,7 @@ export type CompletionReceipt = {
   kind: 'accepted' | 'delivered' | 'rejected' | 'unknown';
   detail: string;
   messageId?: string;
+  missingSubject?: boolean;
 };
 export type CompletionAttempt = { to:string; from:string; text:string; at:number };
 const record=(v:unknown):v is Record<string,unknown>=>v!==null && typeof v==='object' && !Array.isArray(v);
@@ -14,7 +15,8 @@ export const uncertain=(detail:string):CompletionReceipt=>({kind:'unknown',detai
 const positive=['2000','3000','4000'];
 // Only explicit negative results are failures. An unknown code is not a failed delivery.
 const reasons:Record<string,string>={
-  1026:'수신번호 중복',1028:'지원하지 않는 문자',1029:'문자 인코딩 오류',1030:'잔액 부족',1031:'글자 수 초과',
+  1010:'필수 입력값 누락',1013:'단문 제목 사용 불가',1014:'제목 길이 초과',1026:'수신번호 중복',
+  1028:'지원하지 않는 문자',1029:'문자 인코딩 오류',1030:'잔액 부족',1031:'글자 수 초과',
   1060:'발신번호 차단',1061:'수신 거부',1062:'발신번호 미등록',1064:'신고 차단',1065:'발신자 설정 차단',
   2011:'메시지 형식 오류',2012:'대체 발송 오류',2024:'서버 오류',2025:'잔액 차감 실패',2061:'수신 거부',
   2062:'발신번호 미등록',2064:'신고 차단',2065:'발신자 설정 차단',2230:'잔액 부족',2254:'스팸 처리',
@@ -34,6 +36,8 @@ function classify(row:Record<string,unknown>,key:string):CompletionReceipt {
   if(code==='4000')return {kind:'delivered',messageId:id,detail:'수신 완료 (4000)'};
   if(code==='2000'||code==='3000')return {kind:'accepted',messageId:id,
     detail:code==='3000'?'통신사 접수 (3000)':'솔라피 접수 (2000)'};
+  if(code==='1010' && row.type==='LMS' && (row.subject===null||row.subject===''))
+    return {kind:'rejected',messageId:id,detail:'장문 문자 제목 누락 (1010)',missingSubject:true};
   if(reasons[code]||/^1\d{3}$/.test(code))return {kind:'rejected',messageId:id,detail:failure(code)};
   return {...uncertain(code?'상태 확인 필요 ('+code+')':'상태 코드 없음'),messageId:id};
 }

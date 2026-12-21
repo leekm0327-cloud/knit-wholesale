@@ -40,6 +40,12 @@ test('history requires exactly one matching completion, not just the right order
   assert.equal(check(history(row)),'delivered');
   assert.equal(check(history({...row,statusCode:'3000'})),'accepted');
   assert.equal(check(history({...row,statusCode:'2062'})),'rejected');
+  const rejected={...row,statusCode:'1010'};
+  const receipt=completionHistory(history({...rejected,subject:null} as typeof row),attempt);
+  assert.equal(receipt.kind,'rejected');
+  assert.equal(receipt.missingSubject,true);
+  assert.equal(completionHistory(history(rejected),attempt).missingSubject,undefined);
+  assert.equal(completionHistory(history({...rejected,type:'SMS'}),attempt).missingSubject,undefined);
   assert.equal(check(history(row),'M4VdifferentId'),'unknown');
   assert.equal(check({messageList:[{...row,text:'접수 DEMO'},row]}),'delivered');
   assert.equal(check({messageList:[row,row]}),'unknown');
@@ -77,13 +83,18 @@ test('an inconclusive POST leads to a single GET, with no retry and no raw paylo
 test('new-order alerts no longer treat an empty provider response as success',async()=>{
   sqlite.prepare('UPDATE alimtalk_settings SET sender=?,alert_on=1,alert_phone=?').run(from,to+','+to);
   const calls:string[]=[];
+  let submitted:any;
   globalThis.fetch=async(_url,init)=>{
     calls.push(String(init?.method));
+    if(init?.method==='POST')submitted=JSON.parse(String(init.body));
     return Response.json({});
   };
   try{
     await sendOrderAlertSms({businessName:'예시',orderNo:'EXAMPLE',totalAmount:1000});
     assert.deepEqual(calls,['POST','GET']);
+    assert.equal(submitted.strict,false);
+    assert.equal(submitted.messages[0].autoTypeDetect,true);
+    assert.equal(submitted.messages[0].subject,undefined);
     assert.equal((sqlite.prepare("SELECT status FROM alimtalk_logs WHERE ref='EXAMPLE'").get() as any).status,'unknown');
   }finally{globalThis.fetch=original;}
 });
@@ -149,5 +160,61 @@ test('only the owner can reconcile a legacy unknown. No repeat SMS, issue, or un
     const logs=sqlite.prepare('SELECT status,message_id FROM alimtalk_logs WHERE ref=? ORDER BY id').all(orderNo);
     assert.equal(firstChecks,3);
     assert.deepEqual(logs,[{status:'fail',message_id:''},{status:'fail',message_id:'M4VfirstAlert'},{status:'ok',message_id:row.messageId}]);
+  }finally{globalThis.fetch=original;server.close();}
+});
+
+test('verified missing LMS title can only be corrected by an owner once, never from a status check',async()=>{
+  remote.target=to;remote.sms='rejected';
+  const {id,orderNo}=order(customer('가상 주문자').id);
+  const job=()=>flow.detail(id,true)!;
+  flow.tick(job().dueAt);
+  await flow.share(id,owner.id,job().revision,true);
+  const at=(sqlite.prepare('SELECT sms_at FROM bean_flow_jobs WHERE order_id=?').get(id) as any).sms_at;
+  const sent=sms.length,issued=soap.length;
+  const record={...row,statusCode:'1010',subject:null,dateCreated:new Date(at).toISOString(),text:sms.at(-1)!};
+  sqlite.prepare("INSERT INTO alimtalk_logs(created_at,kind,phone,ref,status,detail,message_id) VALUES(?,'alert',?,?,'fail',?,?)")
+    .run(at,to,orderNo,'주문 완료 문자 · 접수 거절 (1010)',row.messageId);
+  const server=app.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const address=server.address();
+  if(!address||typeof address==='string')throw Error('fixture');
+  const post=(path:string,payload:object={},role='owner')=>new Promise<{status:number;data:any}>((resolve,reject)=>{
+    const req=request({host:'127.0.0.1',port:address.port,method:'POST',path:'/api/admin/bean-flow/'+id+'/'+path,
+      headers:{'Content-Type':'application/json','X-Test-Role':role}},res=>{
+      let response='';
+      res.on('data',c=>response+=c);
+      res.on('end',()=>resolve({status:res.statusCode!,data:response.startsWith('{')?JSON.parse(response):{}}));
+    });
+    req.on('error',reject);req.end(JSON.stringify(payload));
+  });
+  let ambiguous=false;
+  globalThis.fetch=async(_url,init)=>{
+    assert.equal(init?.method,'GET');
+    return Response.json(ambiguous?{}:history(record));
+  };
+  try {
+    const status=await post('sms-status');
+    assert.equal(status.status,200);
+    assert.match(status.data.result,/제목 누락/);
+    assert.equal(status.data.correction.length,64);
+    const payload={correction:status.data.correction,confirmed:true};
+    assert.equal((await post('sms-correction',payload,'manager')).status,403);
+    assert.equal((await post('sms-correction',{...payload,to})).status,409);
+    assert.equal((await post('sms-correction',{...payload,confirmed:false})).status,409);
+    assert.equal((await post('sms-correction',{...payload,correction:'0'.repeat(64)})).status,409);
+    ambiguous=true;
+    assert.equal((await post('sms-correction',payload)).status,409);
+    assert.equal(sms.length,sent);
+    ambiguous=false;
+    remote.sms='accepted';
+    const attempts=await Promise.all([post('sms-correction',payload),post('sms-correction',payload)]);
+    assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
+    assert.equal(job().stage,'complete');
+    assert.equal(job().sms,'accepted');
+    assert.equal((await post('sms-correction',payload)).status,409);
+    assert.equal(sms.length,sent+1);
+    assert.equal(sms.at(-1),record.text);
+    assert.equal(soap.length,issued);
+    assert.equal(job().tax,'issued');
   }finally{globalThis.fetch=original;server.close();}
 });

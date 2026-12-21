@@ -86,6 +86,8 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
   const [copied,setCopied]=useState('');
   const [checked,setChecked]=useState(false);
   const [smsResult,setSmsResult]=useState('');
+  const [correction,setCorrection]=useState<string|null>(null);
+  const [confirmSms,setConfirmSms]=useState(false);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
@@ -95,18 +97,23 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
   const ready=job.stage==='ready';
   const final=job.stage==='complete';
   const taxLink='?environment=production&order='+job.id+'#/admin/tax-invoices';
-  const checkSms=async()=>{
-    if(lock.current)return;
-    lock.current=true;setBusy(true);setError('');setSmsResult('');
+  const smsAction=async(correct:boolean)=>{
+    if(lock.current||(correct&&(!correction||!confirmSms||job.sms!=='rejected')))return;
+    lock.current=true;setBusy(true);setError('');setSmsResult('');setCorrection(null);setConfirmSms(false);
     try {
-      const res=await apiRequest('POST',base+'/'+job.id+'/sms-status',{});
+      const path=base+'/'+job.id;
+      const res=correct?await apiRequest('POST',path+'/sms-correction',{correction,confirmed:true})
+        :await apiRequest('POST',path+'/sms-status',{});
       const data=await res.json();
       queryClient.setQueryData([base,String(job.id)],{job:data.job});
-      setSmsResult(data.result);
+      setSmsResult(data.result||'');
+      setCorrection(data.correction||null);
+    }catch(e){setError(errMsg(e));}
+    finally{
       await Promise.all([base,'/api/admin/alimtalk','/api/admin/operations/tasks']
         .map(key=>queryClient.invalidateQueries({queryKey:[key]})));
-    }catch(e){setError(errMsg(e));}
-    finally{lock.current=false;setBusy(false);}
+      lock.current=false;setBusy(false);
+    }
   };
   const share=async()=>{
     setError('');
@@ -153,9 +160,19 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
       <Check size={16}/> 카톡 전송 확인됨
       {job.sms==='delivered'?' · 완료 문자 수신 완료':job.sms==='accepted'?' · 완료 문자 접수됨':job.sms==='sending'?' · 문자 접수 중':''}
       {job.tax&&['accepted','unknown','delivered','rejected'].includes(job.sms)&&
-        <button type="button" className="bf-link" disabled={busy} onClick={checkSms}>{busy?'조회 중…':'문자 결과 조회'}</button>}
+        <button type="button" className="bf-link" disabled={busy} onClick={()=>smsAction(false)}>{busy?'확인 중…':'문자 결과 조회'}</button>}
     </div>}
     {smsResult&&<p role="status" className="whitespace-pre-line">{smsResult}</p>}
+    {job.tax&&job.sms==='rejected'&&correction&&job.smsEnding&&(
+      confirmSms?<div className="bf-review">
+        <p>끝자리 {job.smsEnding}로 ‘니트커피 주문 처리 완료’ 장문 문자 1건을 보내요. 문자 요금이 발생해요.
+          주문 접수 문자와 세금계산서는 다시 보내지 않아요.</p>
+        <div className="bf-actions">
+          <button type="button" className="bf-button bf-main" disabled={busy} onClick={()=>smsAction(true)}>완료 문자 1건 발송</button>
+          <button type="button" className="bf-button" disabled={busy} onClick={()=>setConfirmSms(false)}>취소</button>
+        </div>
+      </div>:<button type="button" className="bf-link" disabled={busy} onClick={()=>setConfirmSms(true)}>제목 보완 후 발송 검토</button>
+    )}
     {job.tax&&job.stage!=='waiting'&&<div className="bf-tax">
       <div className="bf-head"><strong>{reuse?'기존 영수 문서 확인':invoice?'영수 세금계산서':'세금계산서 · '+(taxes[job.tax]||job.tax)}</strong>
         <strong>{won(job.amount)}</strong></div>

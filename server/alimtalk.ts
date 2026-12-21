@@ -506,8 +506,7 @@ export async function sendOrderAlertSms(args:OrderAlert):Promise<void> {
   const s=getSettings();
   if(!s.alertOn||!isAlimtalkConfigured()||!s.sender)return;
   const targets=Array.from(new Set(s.alertPhone.split(/[,\s]+/).map(normalizePhone).filter(isSendablePhone)));
-  for(const to of targets)await sendTrackedOrderSms(to,orderAlertText(args),args.orderNo,
-    args.added?"주문 추가 문자":"주문 접수 문자",args.businessName);
+  for(const to of targets)await sendTrackedOrderSms(to,orderAlertText(args),args.orderNo,args);
 }
 
 /**
@@ -558,7 +557,7 @@ async function readCompletionHistory(attempt:CompletionAttempt,knownId=""):Promi
   }
 }
 
-type SmsLog={id:number;message_id:string;detail:string;created_at:number;business_name:string;status:string};
+type SmsLog={id:number;message_id:string;detail:string;created_at:number;business_name:string};
 async function reconcileSms(attempt:CompletionAttempt,previous?:SmsLog) {
   const receipt=await readCompletionHistory(attempt,previous?.message_id);
   if(previous && receipt.kind!=="unknown"){
@@ -573,7 +572,7 @@ async function reconcileSms(attempt:CompletionAttempt,previous?:SmsLog) {
 export async function checkCompletionSms(to:string,text:string,ref:string,at:number,totalAmount:number) {
   if(to!==completionSmsTarget())return uncertain("발송 설정 확인 필요");
   const from=normalizePhone(getSettings().sender);
-  const logs=sqlite.prepare(`SELECT id,message_id,detail,created_at,business_name,status FROM alimtalk_logs
+  const logs=sqlite.prepare(`SELECT id,message_id,detail,created_at,business_name FROM alimtalk_logs
     WHERE kind='alert' AND ref=? AND phone=? ORDER BY created_at,id`).all(ref,to) as SmsLog[];
   const summaries=logs.filter(l=>l.created_at>=at && l.created_at<=at+120000 &&
     /^(주문 완료 문자|솔라피 접수 여부 확인 필요 · 자동 재발송 금지)/.test(l.detail));
@@ -585,21 +584,26 @@ export async function checkCompletionSms(to:string,text:string,ref:string,at:num
       text:orderAlertText({orderNo:ref,totalAmount,businessName:first.business_name})},first):
       uncertain(incoming.length?"주문 추가 내역 별도 확인 필요":"접수 문자 기록 없음"),
   ]);
-  return {...summary,initial:initial.detail,sameNumber:from===to};
+  return {...summary,initial:initial.detail,sameNumber:from===to,
+    missingSubject:summary.missingSubject && !!summaries[0] && summary.messageId===summaries[0].message_id};
 }
 
 export async function sendCompletionSms(to:string, text:string, ref:string) {
   if (to !== completionSmsTarget()) return "blocked" as const;
-  return sendTrackedOrderSms(to,text,ref,"주문 완료 문자");
+  return sendTrackedOrderSms(to,text,ref);
 }
 
-async function sendTrackedOrderSms(to:string,text:string,ref:string,label:string,businessName="") {
+async function sendTrackedOrderSms(to:string,text:string,ref:string,alert?:OrderAlert) {
   const attempt={to,text,from:normalizePhone(getSettings().sender),at:Date.now()};
+  const label=alert?(alert.added?"주문 추가 문자":"주문 접수 문자"):"주문 완료 문자";
+  // Strict LMS requires a subject. Keep the original automatic SMS/LMS selection
+  // for short order alerts, including SMS where a subject is not allowed.
+  const format=alert?{autoTypeDetect:true}:{type:"LMS",subject:"니트커피 주문 처리 완료"};
   let receipt:CompletionReceipt;
   try {
     const data = await solapi("POST", "/messages/v4/send-many/detail", {
-      strict:true, showMessageList:true, allowDuplicates:false,
-      messages:[{ to, from:attempt.from, text }],
+      strict:!alert, showMessageList:true, allowDuplicates:false,
+      messages:[{ to, from:attempt.from, text, ...format }],
     });
     receipt=completionResponse(data,attempt);
   } catch(error) {
@@ -608,7 +612,7 @@ async function sendTrackedOrderSms(to:string,text:string,ref:string,label:string
   const initial=receipt;
   // A timed-out POST may have succeeded. Only ever follow it with a read.
   if(initial.kind==="unknown")receipt=await readCompletionHistory(attempt,initial.messageId);
-  logSend({kind:"alert",phone:to,ref,businessName,status:smsLogStatus(receipt),
+  logSend({kind:"alert",phone:to,ref,businessName:alert?.businessName,status:smsLogStatus(receipt),
     detail:label+" · "+initial.detail+(initial.kind==="unknown"?" · 이력 조회 → "+receipt.detail:""),
     messageId:receipt.messageId??initial.messageId});
   return receipt.kind;

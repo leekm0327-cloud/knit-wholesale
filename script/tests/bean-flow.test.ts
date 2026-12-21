@@ -270,7 +270,10 @@ test('SOLAPI owner summary requires a single configured recipient and a positive
     set("UPDATE alimtalk_settings SET alert_phone='010-0000-0000'");
     assert.equal(completionSmsTarget(),'01000000000');
     assert.equal(await sendCompletionSms('01000000000','예시','mock'),'accepted');
-    assert.deepEqual(messages[0].messages,[{from:'0200000000',to:'01000000000',text:'예시'}]);
+    assert.equal(messages[0].strict,true);
+    assert.deepEqual(messages[0].messages,[{from:'0200000000',to:'01000000000',text:'예시',
+      type:'LMS',subject:'니트커피 주문 처리 완료'}]);
+    assert.ok(Buffer.byteLength(messages[0].messages[0].subject)<=40);
     reply={groupInfo:{count:{registeredSuccess:1}}};
     assert.equal(await sendCompletionSms('01000000000','예시','mock'),'unknown');
     reply={failedMessageList:[{statusCode:'3010'}]};
