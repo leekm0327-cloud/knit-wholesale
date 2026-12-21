@@ -12,7 +12,7 @@ import type {BankCredentials, BankEnvironment} from './bank-connection';
 import {applyPurchasePlan, purchasePlan} from './purchase-link';
 import {createOrderDrafts} from './order-invoices';
 import {issueOrderDocument} from './tax-invoices';
-import {digest, signature, proposeReceipt, invoiceState, type SourceOrder} from './bean-invoicing';
+import {digest, signature, proposeReceipt, invoiceState, lookupReceipt, type SourceOrder} from './bean-invoicing';
 
 type DB = Database.Database;
 export interface BeanCheckout {
@@ -182,8 +182,8 @@ export function createBeanFlow(db:DB, services:Services) {
     const cfg=settings();
     const canShare=owner && !!text && !!cfg.enabled && job.stage==='ready';
     const hasPurchase=job.stage!=='ready'||purchaseOK(o);
-    const proposal=canShare && tax==='unissued' && hasPurchase
-      ? proposeReceipt(db,o,production) : null;
+    const proposal=canShare && (tax==='unissued'||tax==='draft') && hasPurchase
+      ? proposeReceipt(db,o,production,tax==='draft') : null;
     const terms=proposal?.terms;
     const problem= !cfg.enabled && (job.stage==='ready'||job.stage==='shared')?'자동 처리 중지 · 주문 관리에서 설정을 확인해 주세요.'
       : job.stage==='ready' && !text ? '상품 구분과 거래처를 확인해 주세요.'
@@ -259,25 +259,44 @@ export function createBeanFlow(db:DB, services:Services) {
       if(!change.changes)throw stale();
       audit(actor,id,'bean.shared','클라리멘토 카카오톡 전송 완료 확인');
       const terms=preview.terms;
-      if (!terms) return null;
-      const [draft]=createOrderDrafts(db,'production',terms.supplier.corpNum,{
-        supplier:terms.supplier,date:terms.date,purpose:'1',groups:[{ids:[id],buyer:terms.buyer}]});
-      return {draftId:draft.id,terms,reviewed,version:settings().version};
+      if (!terms) {
+        if(preview.data.taxNote)
+          db.prepare('UPDATE bean_flow_jobs SET problem=? WHERE order_id=?').run(preview.data.taxNote,id);
+        return null;
+      }
+      const draftId:string=terms.draftId ?? createOrderDrafts(db,'production',terms.supplier.corpNum,{
+        supplier:terms.supplier,date:terms.date,purpose:'1',groups:[{ids:[id],buyer:terms.buyer}]})[0].id;
+      return {draftId,reuse:!!terms.draftId,terms:{...terms,draftId},reviewed,version:settings().version};
     }).immediate();
     if (saved) {
+      let problem='발행 요청 전 확인 필요 · 세금계산서에서 문서를 확인해 주세요.';
       try {
-        const claimed=await issueOrderDocument(db,'production',saved.draftId,services.credentials,()=>{
-          // Certificate lookup yielded to other transactions. Check again before sending.
+        // Both network calls yield to other transactions. Verify the exact reviewed
+        // document, order and permission again under the same lock as the write.
+        const validate=()=>{
           const current=getOrder(id), job=getJob(id), cfg=settings();
-          if(!current || job?.stage!=='shared' || !cfg.enabled || cfg.version!==saved.version || !liveOwner(db,actor)
+          if(!current || job?.stage!=='shared' || job.shared_by!==actor || !cfg.enabled || cfg.version!==saved.version || !liveOwner(db,actor)
             || saved.reviewed!==signature(current) || !purchaseOK(current) || !isExternal(id)
-            || digest(proposeReceipt(db,current,production).terms)!==digest(saved.terms)
-            || !db.prepare("SELECT 1 FROM tax_invoice_order_links WHERE active=1 AND environment='production' AND order_id=? AND draft_id=?").get(id,saved.draftId)) throw stale();
-        });
-        if(!claimed)throw stale();
+            || digest(proposeReceipt(db,current,production,true).terms)!==digest(saved.terms)) throw stale();
+        };
+        const remote=saved.reuse ? await lookupReceipt(production(),saved.draftId) : null;
+        if (remote?.kind==='uncertain') {
+          problem='바로빌에서 기존 문서 상태를 확인하지 못했어요. 발행을 보류했어요.';
+          throw stale();
+        }
+        if (remote?.kind==='issued') {
+          db.transaction(()=>{
+            validate();
+            db.prepare(`UPDATE tax_invoice_drafts SET state='issued',remote_state=?
+              WHERE id=? AND environment='production' AND state='draft'`).run(JSON.stringify(remote.result),saved.draftId);
+          }).immediate();
+        } else {
+          const claimed=await issueOrderDocument(db,'production',saved.draftId,services.credentials,validate);
+          if(!claimed)throw stale();
+        }
       } catch {
-        db.prepare(`UPDATE bean_flow_jobs SET problem='발행 요청 전 확인 필요 · 세금계산서에서 문서를 확인해 주세요.'
-          WHERE order_id=? AND stage='shared' AND sms='none'`).run(id);
+        db.prepare(`UPDATE bean_flow_jobs SET problem=?
+          WHERE order_id=? AND stage='shared' AND sms='none'`).run(problem,id);
       }
     }
     await settle(id);
@@ -285,7 +304,7 @@ export function createBeanFlow(db:DB, services:Services) {
     if(row?.stage==='shared' && row.sms==='none') {
       db.prepare(`UPDATE bean_flow_jobs SET problem='세금계산서 확인 필요 · 발행 확인 전까지 완료 문자를 보류해요.'
         WHERE order_id=? AND stage='shared' AND sms='none' AND problem=''`).run(id);
-      alert(id,'카톡 전달 확인 · 세금계산서 확인 필요');
+      alert(id,row.problem || '카톡 전달 확인 · 세금계산서 확인 필요');
     }
   }
 

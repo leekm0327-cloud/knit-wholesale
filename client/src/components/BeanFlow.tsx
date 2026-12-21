@@ -90,6 +90,7 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
   const lock=useRef(false);
   const changed=(review && review!==job.revision)||(copied && copied!==job.text);
   const invoice=job.issue;
+  const reuse=!!invoice && job.tax==='draft';
   const ready=job.stage==='ready';
   const final=job.stage==='complete';
   const taxLink='?environment=production&order='+job.id+'#/admin/tax-invoices';
@@ -107,7 +108,7 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
     }catch(e){setError(errMsg(e));}
     finally{
       setReview('');setChecked(false);
-      await Promise.all([base,'/api/admin/tax-invoices/production/orders','/api/admin/operations/tasks']
+      await Promise.all([base,'/api/admin/tax-invoices/production','/api/admin/tax-invoices/production/orders','/api/admin/operations/tasks']
         .map(key=>queryClient.invalidateQueries({queryKey:[key]})));
       lock.current=false;setBusy(false);
     }
@@ -136,23 +137,23 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
     </>}
     {job.sharedAt&&<p className="bf-row"><Check size={16}/> 카톡 전송 확인됨{job.sms==='accepted'?' · 완료 문자 접수':job.sms==='sending'?' · 문자 접수 중':''}</p>}
     {job.tax&&job.stage!=='waiting'&&<div className="bf-tax">
-      <div className="bf-head"><strong>{invoice?'영수 세금계산서':'세금계산서 · '+(taxes[job.tax]||job.tax)}</strong>
+      <div className="bf-head"><strong>{reuse?'기존 영수 문서 확인':invoice?'영수 세금계산서':'세금계산서 · '+(taxes[job.tax]||job.tax)}</strong>
         <strong>{won(job.amount)}</strong></div>
-      {invoice?<p>{invoice.method==='deferred'?'후불':'계좌이체'} · 전체 주문 금액, 부가세 포함 · 전송 확인 후 발행</p>
+      {invoice?<p>{invoice.method==='deferred'?'후불':'계좌이체'} · 전체 주문 금액, 부가세 포함 · {reuse?'바로빌 조회 후 미발행일 때만 기존 문서로 발행':'전송 확인 후 발행'}</p>
         :!final&&<p>{job.taxNote|| (job.tax==='unknown'?'발행 결과를 조회해 주세요. 자동으로 다시 발행하지 않아요.':'')} <a href={taxLink}>세금계산서 보기</a></p>}
       {job.canShare&&review&&!changed&&<div className="bf-review">
         {invoice?<><p><strong>{invoice.name}</strong> · {invoice.corpNum} · 대표 {invoice.ceo}<br/>{invoice.email} · 작성일 {invoice.date}</p>
           {invoice.lines.map((l,i)=><div className="bf-head" key={i}><span>{l.name} × {l.qty}</span><span>{won(l.amount)}</span></div>)}
           {invoice.discount>0&&<div className="bf-head"><span>주문 할인</span><span>{won(-invoice.discount)}</span></div>}
           <p>공급가액 {won(invoice.supply)} · 부가세 {won(invoice.vat)}</p>
-          <p>바로빌을 통해 실제 발행하고 거래처에 이메일로 보내요. 입금 상태는 바뀌지 않아요.</p>
+          <p>{reuse?'이미 발행했다면 건너뛰고, 상태가 불확실하면 보류해요. ':''}발행 시 거래처에 이메일로 보내요. 입금 상태는 바뀌지 않아요.</p>
         </>:<p>전송 사실만 기록해요. 새 세금계산서는 발행하지 않아요.</p>}
         <p>{job.smsEnding?'발행 확인 후 끝자리 '+job.smsEnding+'로 완료 문자를 보내요.':'완료 문자 발송 설정을 확인해 주세요.'}</p>
         <label><input type="checkbox" checked={checked} disabled={busy} onChange={e=>setChecked(e.target.checked)}/>
           {invoice?'단톡방에 전송했고 발행 내용과 중복 여부를 확인했어요.':'단톡방에 발주문을 보냈어요.'}</label>
         <div className="bf-actions">
           <button type="button" className="bf-button bf-main" disabled={!checked||busy} onClick={submit}>
-            {busy?'처리 중…':invoice?'전송 완료 · 영수 발행':'전송 완료만 기록'}</button>
+            {busy?'처리 중…':reuse?'전송 완료 · 기존 문서 발행':invoice?'전송 완료 · 영수 발행':'전송 완료만 기록'}</button>
           <button type="button" className="bf-button" disabled={busy} onClick={()=>setReview('')}>닫기</button>
         </div>
       </div>}

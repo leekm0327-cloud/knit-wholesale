@@ -14,12 +14,17 @@ process.env.DATA_DIR=mkdtempSync(join(tmpdir(),'knit-bean-flow-'));
 const soap:string[]=[], sms:string[]=[], received:number[]=[];
 const remote={
   mode:'success',sms:'accepted' as 'accepted'|'unknown'|'rejected', target:'00000000000' as string|null,
+  lookup:'-21002', lookups:[] as string[], onLookup:()=>{},
   onCertificate:()=>{}, onIssue:()=>{},
 };
 globalThis.fetch=async(_input,opts)=>{
   const method=String((opts?.headers as any)?.SOAPAction).split('/').pop()!.replaceAll('"','');
   let result='1';
-  if(method==='CheckCERTIsValid') {
+  if(method==='GetTaxInvoiceStateEX') {
+    remote.lookups.push(String(opts?.body));remote.onLookup();
+    if(remote.lookup==='timeout')throw new Error('mock lookup timeout');
+    result=remote.lookup;
+  }else if(method==='CheckCERTIsValid') {
     remote.onCertificate();
     if(remote.mode==='no-cert')result='0';
   }else if(method==='RegistAndIssueTaxInvoice'){
