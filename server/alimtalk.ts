@@ -14,6 +14,7 @@ import crypto from "node:crypto";
 import type { Express, Request, Response, NextFunction } from "express";
 import { sqlite, storage } from "./storage";
 import { parseSingleSolapiReceipt } from "./solapi-single-receipt";
+import { completionResponse, completionHistory, uncertain, windowMs, type CompletionAttempt, type CompletionReceipt } from "./completion-sms";
 
 // 기본값은 솔라피 운영 주소. 로컬에서 가짜 서버로 검증할 때만 환경변수로 바꾼다.
 const API_HOST = (process.env.SOLAPI_API_HOST || "https://api.solapi.com").replace(/\/$/, "");
@@ -283,7 +284,7 @@ function logSend(row: {
   businessName?: string;
   phone?: string;
   templateId?: string;
-  status: "ok" | "fail" | "skip";
+  status: "ok" | "fail" | "skip" | "unknown";
   detail?: string;
   messageId?: string;
   ref?: string;
@@ -494,20 +495,19 @@ const won = (n: number) => Number(n || 0).toLocaleString("ko-KR");
  * 주문 알림에는 문자가 더 확실하다. 알림톡과 달리 템플릿 심사도 필요 없다.
  * 길어지면 요금이 올라가므로 한 줄로 짧게 유지한다.
  */
-export async function sendOrderAlertSms(args: {
-  businessName: string;
-  orderNo: string;
-  totalAmount: number;
-  added?: boolean;
-}): Promise<void> {
+type OrderAlert={businessName:string;orderNo:string;totalAmount:number;added?:boolean};
+function orderAlertText(args:OrderAlert) {
   // 상호가 길면 잘라 문자 한 통 안에 들어가게 한다
   const name = args.businessName.length > 10 ? `${args.businessName.slice(0, 10)}…` : args.businessName;
   const head = args.added ? "주문 추가" : "새 주문";
-  await sendOwnerSms(`[니트커피] ${head}\n${name} ${won(args.totalAmount)}원\n${args.orderNo}`, {
-    businessName: args.businessName,
-    ref: args.orderNo,
-    detail: "주문 알림 문자 발송",
-  });
+  return `[니트커피] ${head}\n${name} ${won(args.totalAmount)}원\n${args.orderNo}`;
+}
+export async function sendOrderAlertSms(args:OrderAlert):Promise<void> {
+  const s=getSettings();
+  if(!s.alertOn||!isAlimtalkConfigured()||!s.sender)return;
+  const targets=Array.from(new Set(s.alertPhone.split(/[,\s]+/).map(normalizePhone).filter(isSendablePhone)));
+  for(const to of targets)await sendTrackedOrderSms(to,orderAlertText(args),args.orderNo,
+    args.added?"주문 추가 문자":"주문 접수 문자",args.businessName);
 }
 
 /**
@@ -540,22 +540,78 @@ export function completionSmsTarget(): string | null {
   return phones.length === 1 && /^010\d{8}$/.test(phones[0]) ? phones[0] : null;
 }
 
+const smsLogStatus=(receipt:CompletionReceipt)=>receipt.kind==="unknown"?"unknown":receipt.kind==="rejected"?"fail":"ok";
+const smsError=(error:unknown)=>error instanceof SolapiHttpError?"HTTP "+error.status:"응답 확인 불가";
+
+async function readCompletionHistory(attempt:CompletionAttempt,knownId=""):Promise<CompletionReceipt> {
+  const query=new URLSearchParams({
+    startDate:new Date(attempt.at-windowMs).toISOString(),
+    endDate:new Date(attempt.at+windowMs).toISOString(),
+    to:attempt.to,from:attempt.from,limit:"100",
+    ...(knownId?{messageIds:JSON.stringify([knownId])}:{}),
+  });
+  try {
+    const data=await solapi("GET","/messages/v4/list?"+query,undefined,6000);
+    return completionHistory(data,attempt,knownId);
+  } catch(error) {
+    return uncertain("이력 조회 "+smsError(error));
+  }
+}
+
+type SmsLog={id:number;message_id:string;detail:string;created_at:number;business_name:string;status:string};
+async function reconcileSms(attempt:CompletionAttempt,previous?:SmsLog) {
+  const receipt=await readCompletionHistory(attempt,previous?.message_id);
+  if(previous && receipt.kind!=="unknown"){
+    const initial=previous.detail.split(" · 이력 조회 → ")[0];
+    sqlite.prepare("UPDATE alimtalk_logs SET status=?,message_id=?,detail=? WHERE id=? AND detail=?")
+      .run(smsLogStatus(receipt),receipt.messageId,initial+" · 이력 조회 → "+receipt.detail,previous.id,previous.detail);
+  }
+  return receipt;
+}
+
+// Separate receipt alerts and summaries even for an order handled within seconds.
+export async function checkCompletionSms(to:string,text:string,ref:string,at:number,totalAmount:number) {
+  if(to!==completionSmsTarget())return uncertain("발송 설정 확인 필요");
+  const from=normalizePhone(getSettings().sender);
+  const logs=sqlite.prepare(`SELECT id,message_id,detail,created_at,business_name,status FROM alimtalk_logs
+    WHERE kind='alert' AND ref=? AND phone=? ORDER BY created_at,id`).all(ref,to) as SmsLog[];
+  const summaries=logs.filter(l=>l.created_at>=at && l.created_at<=at+120000 &&
+    /^(주문 완료 문자|솔라피 접수 여부 확인 필요 · 자동 재발송 금지)/.test(l.detail));
+  const incoming=logs.filter(l=>/^(주문 알림 문자 발송|주문 접수 문자)/.test(l.detail));
+  const first=incoming[0];
+  const [summary,initial]=await Promise.all([
+    summaries.length>1?uncertain("완료 문자 발송 기록이 여러 건이에요"):reconcileSms({to,from,text,at},summaries[0]),
+    incoming.length===1&&first.business_name?reconcileSms({to,from,at:first.created_at,
+      text:orderAlertText({orderNo:ref,totalAmount,businessName:first.business_name})},first):
+      uncertain(incoming.length?"주문 추가 내역 별도 확인 필요":"접수 문자 기록 없음"),
+  ]);
+  return {...summary,initial:initial.detail,sameNumber:from===to};
+}
+
 export async function sendCompletionSms(to:string, text:string, ref:string) {
   if (to !== completionSmsTarget()) return "blocked" as const;
+  return sendTrackedOrderSms(to,text,ref,"주문 완료 문자");
+}
+
+async function sendTrackedOrderSms(to:string,text:string,ref:string,label:string,businessName="") {
+  const attempt={to,text,from:normalizePhone(getSettings().sender),at:Date.now()};
+  let receipt:CompletionReceipt;
   try {
     const data = await solapi("POST", "/messages/v4/send-many/detail", {
       strict:true, showMessageList:true, allowDuplicates:false,
-      messages:[{ to, from:normalizePhone(getSettings().sender), text }],
+      messages:[{ to, from:attempt.from, text }],
     });
-    const receipt = parseSingleSolapiReceipt(data);
-    logSend({kind:"alert", phone:to, ref, status:receipt.kind==="accepted" ? "ok" : "fail",
-      detail:receipt.kind==="accepted" ? "주문 완료 문자 접수" : receipt.detail,
-      messageId:receipt.kind==="accepted" ? receipt.messageId : undefined});
-    return receipt.kind;
-  } catch {
-    logSend({kind:"alert", phone:to, ref, status:"fail", detail:"주문 완료 문자 접수 여부 확인 필요"});
-    return "unknown" as const;
+    receipt=completionResponse(data,attempt);
+  } catch(error) {
+    receipt=uncertain("발송 요청 "+smsError(error));
   }
+  const initial=receipt;
+  // A timed-out POST may have succeeded. Only ever follow it with a read.
+  if(initial.kind==="unknown")receipt=await readCompletionHistory(attempt,initial.messageId);
+  logSend({kind:"alert",phone:to,ref,businessName,status:smsLogStatus(receipt),
+    detail:label+" · "+initial.detail+(initial.kind==="unknown"?" · 이력 조회 → "+receipt.detail:""),
+    messageId:receipt.messageId??initial.messageId});
+  return receipt.kind;
 }
 
 /**

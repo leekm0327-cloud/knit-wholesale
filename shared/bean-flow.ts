@@ -1,5 +1,5 @@
 export type BeanStage = 'waiting' | 'ready' | 'shared' | 'complete' | 'review' | 'stopped';
-export type SummaryState = 'none' | 'sending' | 'accepted' | 'unknown' | 'rejected' | 'blocked';
+export type SummaryState = 'none' | 'sending' | 'accepted' | 'delivered' | 'unknown' | 'rejected' | 'blocked';
 export type BeanEntry = {
   id: number; day: string; sequence: number; name: string; orderNo: string;
   stage: BeanStage; dueAt: number; sharedAt: number | null; confirmedAt: number | null;

@@ -85,6 +85,7 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
   const [review,setReview]=useState('');
   const [copied,setCopied]=useState('');
   const [checked,setChecked]=useState(false);
+  const [smsResult,setSmsResult]=useState('');
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
@@ -94,6 +95,19 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
   const ready=job.stage==='ready';
   const final=job.stage==='complete';
   const taxLink='?environment=production&order='+job.id+'#/admin/tax-invoices';
+  const checkSms=async()=>{
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setError('');setSmsResult('');
+    try {
+      const res=await apiRequest('POST',base+'/'+job.id+'/sms-status',{});
+      const data=await res.json();
+      queryClient.setQueryData([base,String(job.id)],{job:data.job});
+      setSmsResult(data.result);
+      await Promise.all([base,'/api/admin/alimtalk','/api/admin/operations/tasks']
+        .map(key=>queryClient.invalidateQueries({queryKey:[key]})));
+    }catch(e){setError(errMsg(e));}
+    finally{lock.current=false;setBusy(false);}
+  };
   const share=async()=>{
     setError('');
     try {await navigator.share({text:job.text});setCopied(job.text);}
@@ -135,7 +149,13 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
         {job.excludedCount>0&&' 원두 외 '+job.excludedCount+'개 품목은 발주문에서 뺐어요.'}</p>
       {changed&&<p className="bf-warn" role="alert">처리 내용이 바뀌었어요. 최신 발주문을 복사하고 보낸 내용과 대조해 주세요.</p>}
     </>}
-    {job.sharedAt&&<p className="bf-row"><Check size={16}/> 카톡 전송 확인됨{job.sms==='accepted'?' · 완료 문자 접수':job.sms==='sending'?' · 문자 접수 중':''}</p>}
+    {job.sharedAt&&<div className="bf-row">
+      <Check size={16}/> 카톡 전송 확인됨
+      {job.sms==='delivered'?' · 완료 문자 수신 완료':job.sms==='accepted'?' · 완료 문자 접수됨':job.sms==='sending'?' · 문자 접수 중':''}
+      {job.tax&&['accepted','unknown','delivered','rejected'].includes(job.sms)&&
+        <button type="button" className="bf-link" disabled={busy} onClick={checkSms}>{busy?'조회 중…':'문자 결과 조회'}</button>}
+    </div>}
+    {smsResult&&<p role="status" className="whitespace-pre-line">{smsResult}</p>}
     {job.tax&&job.stage!=='waiting'&&<div className="bf-tax">
       <div className="bf-head"><strong>{reuse?'기존 영수 문서 확인':invoice?'영수 세금계산서':'세금계산서 · '+(taxes[job.tax]||job.tax)}</strong>
         <strong>{won(job.amount)}</strong></div>

@@ -384,8 +384,8 @@ export default function AdminAlimtalk() {
                   <div>
                     <h3 className="text-sm font-semibold text-foreground">새 주문 문자 알림</h3>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-                      거래처 주문이 들어오면 지정한 번호로 문자를 보냅니다. 카카오톡 '나와의 채팅'은 알림이 잘
-                      울리지 않아 놓치기 쉬운데, 문자는 확실히 옵니다. 건당 13원 안팎이고 심사는 필요 없습니다.
+                      거래처 주문이 들어오면 지정한 번호로 접수 문자를 보내요. 원두 주문 처리 완료 문자도 받으려면
+                      휴대폰 번호 한 개만 입력해 주세요. 발송 결과는 주문 상세에서 확인할 수 있어요.
                     </p>
                   </div>
                   <label className="ml-3 flex shrink-0 cursor-pointer items-center gap-2 text-sm">
@@ -500,7 +500,7 @@ export default function AdminAlimtalk() {
                 <div className="divide-y">
                   {logRows.map((l) => (
                     <div key={l.id} className="fin-log flex items-start gap-2.5 py-2.5 text-xs">
-                      <span className="sr-only">{l.status==="ok"?"성공":l.status==="fail"?"실패":"기타"}</span>
+                      <span className="sr-only">{l.status==="ok"?"성공":l.status==="fail"?"실패":l.status==="unknown"?"확인 필요":"기타"}</span>
                       {l.status === "ok" ? (
                         <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       ) : l.status === "fail" ? (
@@ -514,7 +514,7 @@ export default function AdminAlimtalk() {
                       </span>
                       <span className="w-28 shrink-0 truncate text-foreground">{l.businessName}</span>
                       <span className={`min-w-0 flex-1 ${l.status === "fail" ? "text-destructive" : "text-muted-foreground"}`}>
-                        {l.detail}
+                        {l.status==="unknown"&&<strong className="text-amber-700">확인 필요 · </strong>}{l.detail}
                       </span>
                     </div>
                   ))}

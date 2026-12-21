@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import {after,test} from 'node:test';
+import {once} from 'node:events';
+import {request} from 'node:http';
+import {completionResponse,completionHistory} from '../../server/completion-sms';
+import {app,sqlite,flow,owner,remote,customer,order,sms,soap} from './fixtures/bean-flow';
+
+process.env.SOLAPI_API_HOST='https://example.invalid';
+process.env.SOLAPI_API_KEY='fixture';
+process.env.SOLAPI_API_SECRET='fixture';
+const {sendCompletionSms,sendOrderAlertSms}=await import('../../server/alimtalk');
+const to='010-0000-0000'.replaceAll('-',''),from='0200000000';
+const text='주문 확정 · 클라리멘토 전송 확인\n세금계산서 발행 · 예시\nDEMO';
+const attempt={to,from,text,at:Date.now()};
+const row={to,from,text,type:'LMS',dateCreated:new Date(attempt.at).toISOString(),
+  messageId:'M4VtestOfReceipt',statusCode:'4000'};
+const history=(item:typeof row)=>({messageList:{[item.messageId]:item}});
+const original=globalThis.fetch;
+after(()=>{globalThis.fetch=original;sqlite.close();});
+
+test('single recipient, carrier, delivered, failure and contradictory responses stay distinct',()=>{
+  const parse=(result:unknown)=>completionResponse(result,attempt).kind;
+  for(const statusCode of [2000,'2000',3000,'3000',4000,'4000']){
+    const item={...row,statusCode};
+    const expected=Number(statusCode)===4000?'delivered':'accepted';
+    assert.equal(parse({messageList:[item]}),expected);
+    assert.equal(parse({failedMessageList:[],groupInfo:{count:{registeredSuccess:1,total:1,registeredFailed:0}},
+      messageList:{[row.messageId]:item}}),expected);
+  }
+  assert.equal(parse({failedMessageList:[{statusCode:'3010'}]}),'rejected');
+  for(const reply of [{},null,{groupInfo:{count:{registeredSuccess:1}}},{messageList:[row,row]},
+    {messageList:[{...row,to:from}]},{messageList:[{...row,messageId:'G4VnotAnSms'}]},
+    {messageList:[{...row,statusCode:'3014'}]},{messageList:[{...row,statusCode:null}]},
+    {messageList:[row],groupInfo:{count:{registeredSuccess:0}}},{messageList:[row],failedMessageList:[{statusCode:3010}]},
+    {failedMessageList:[{statusCode:'3000'}]},{messageList:{M4VotherMessage:row}}])assert.equal(parse(reply),'unknown');
+});
+
+test('history requires exactly one matching completion, not just the right order number',()=>{
+  const check=(data:unknown,id?:string)=>completionHistory(data,attempt,id).kind;
+  assert.equal(check(history(row)),'delivered');
+  assert.equal(check(history({...row,statusCode:'3000'})),'accepted');
+  assert.equal(check(history({...row,statusCode:'2062'})),'rejected');
+  assert.equal(check(history(row),'M4VdifferentId'),'unknown');
+  assert.equal(check({messageList:[{...row,text:'접수 DEMO'},row]}),'delivered');
+  assert.equal(check({messageList:[row,row]}),'unknown');
+  assert.equal(check({...history(row),nextKey:'anotherPage'}),'unknown');
+  for(const patch of [{to:from},{from:to},{type:'ATA'},{text:'접수 DEMO'},{dateCreated:'invalid'},
+    {statusCode:'9999'},{dateCreated:new Date(attempt.at-120000).toISOString()}])
+    assert.equal(check(history({...row,...patch})),'unknown');
+});
+
+test('an inconclusive POST leads to a single GET, with no retry and no raw payload in diagnostics',async()=>{
+  sqlite.prepare('UPDATE alimtalk_settings SET sender=?,alert_on=1,alert_phone=?').run(from,to);
+  const calls:string[]=[];
+  let timeout=false;
+  globalThis.fetch=async(url,init)=>{
+    calls.push(String(init?.method));
+    if(timeout)throw Error('private');
+    if(init?.method==='POST')return Response.json({groupInfo:{count:{registeredSuccess:1}}});
+    const query=new URL(String(url));
+    assert.equal(query.pathname,'/messages/v4/list');
+    assert.equal(query.searchParams.get('to'),to);
+    assert.equal(query.searchParams.get('from'),from);
+    return Response.json(history({...row,dateCreated:new Date().toISOString()}));
+  };
+  try{
+    assert.equal(await sendCompletionSms(to,text,'DEMO'),'delivered');
+    timeout=true;
+    assert.equal(await sendCompletionSms(to,text,'TIMEOUT'),'unknown');
+    assert.deepEqual(calls,['POST','GET','POST','GET']);
+    const log=sqlite.prepare("SELECT status,detail FROM alimtalk_logs WHERE ref='TIMEOUT'").get() as any;
+    assert.equal(log.status,'unknown');
+    assert.doesNotMatch(log.detail,/private|DEMO|클라리멘토/);
+  }finally{globalThis.fetch=original;}
+});
+
+test('new-order alerts no longer treat an empty provider response as success',async()=>{
+  sqlite.prepare('UPDATE alimtalk_settings SET sender=?,alert_on=1,alert_phone=?').run(from,to+','+to);
+  const calls:string[]=[];
+  globalThis.fetch=async(_url,init)=>{
+    calls.push(String(init?.method));
+    return Response.json({});
+  };
+  try{
+    await sendOrderAlertSms({businessName:'예시',orderNo:'EXAMPLE',totalAmount:1000});
+    assert.deepEqual(calls,['POST','GET']);
+    assert.equal((sqlite.prepare("SELECT status FROM alimtalk_logs WHERE ref='EXAMPLE'").get() as any).status,'unknown');
+  }finally{globalThis.fetch=original;}
+});
+
+test('only the owner can reconcile a legacy unknown. No repeat SMS, issue, or unrelated alert updates',async()=>{
+  flow.config(true,0,owner.id);
+  remote.target=to;remote.sms='unknown';
+  const {id,orderNo,totalAmount}=order(customer('예시 거래처').id);
+  const job=()=>flow.detail(id,true)!;
+  flow.tick(job().dueAt);
+  await flow.share(id,owner.id,job().revision,true);
+  assert.equal(job().sms,'unknown');
+  assert.equal(job().tax,'issued');
+  const saved=[sms.length,soap.length];
+  const at=(sqlite.prepare('SELECT sms_at FROM bean_flow_jobs WHERE order_id=?').get(id) as any).sms_at;
+  const add=sqlite.prepare("INSERT INTO alimtalk_logs(created_at,kind,phone,ref,status,detail) VALUES(?,'alert',?,?,'fail',?)");
+  add.run(at,to,orderNo,'새 주문 알림');
+  sqlite.prepare(`INSERT INTO alimtalk_logs(created_at,kind,phone,ref,business_name,status,detail)
+    VALUES(?,'alert',?,?,'예시 거래처','ok','주문 알림 문자 발송')`).run(at-3600000,to,orderNo);
+  add.run(at,to,orderNo,'솔라피 접수 여부 확인 필요 · 자동 재발송 금지');
+  const server=app.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const address=server.address();
+  if(!address||typeof address==='string')throw Error('fixture');
+  const post=(role='owner',payload={})=>new Promise<number>((resolve,reject)=>{
+    const req=request({host:'127.0.0.1',port:address.port,method:'POST',path:'/api/admin/bean-flow/'+id+'/sms-status',
+      headers:{'Content-Type':'application/json','X-Test-Role':role}},res=>{res.resume();resolve(res.statusCode!);});
+    req.on('error',reject);req.end(JSON.stringify(payload));
+  });
+  let calls=0;
+  const record={...row,dateCreated:new Date(at).toISOString(),text:sms.at(-1)!};
+  let firstChecks=0;
+  globalThis.fetch=async(_url,init)=>{
+    if(Date.parse(new URL(String(_url)).searchParams.get('startDate')!)<at-500000){
+      firstChecks++;
+      assert.equal(init?.method,'GET');
+      return Response.json(history({...row,messageId:'M4VfirstAlert',statusCode:'3054',
+        dateCreated:new Date(at-3600000).toISOString(),text:'[니트커피] 새 주문\n예시 거래처 '+totalAmount.toLocaleString('ko-KR')+'원\n'+orderNo}));
+    }
+    calls++;
+    assert.equal(init?.method,'GET');
+    return Response.json(calls===1?history({...record,text:'신규 주문 '+orderNo}):history(record));
+  };
+  try {
+    assert.equal(await post('manager'),403);
+    assert.equal(await post('customer'),403);
+    assert.equal(await post('owner',{to}),409);
+    remote.target=null;
+    assert.equal(await post(),409);
+    remote.target=to;
+    assert.equal(calls,0);
+    assert.equal(await post(),200);
+    assert.equal(job().sms,'unknown');
+    assert.equal(await post(),200);
+    assert.equal(job().sms,'delivered');
+    assert.equal(job().stage,'complete');
+    assert.equal(job().problem,'');
+    assert.equal(job().tax,'issued');
+    assert.equal(await post(),200);
+    flow.tick(Date.now()+300000);
+    assert.equal(calls,3);
+    assert.deepEqual([sms.length,soap.length],saved);
+    const logs=sqlite.prepare('SELECT status,message_id FROM alimtalk_logs WHERE ref=? ORDER BY id').all(orderNo);
+    assert.equal(firstChecks,3);
+    assert.deepEqual(logs,[{status:'fail',message_id:''},{status:'fail',message_id:'M4VfirstAlert'},{status:'ok',message_id:row.messageId}]);
+  }finally{globalThis.fetch=original;server.close();}
+});

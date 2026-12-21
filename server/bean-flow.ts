@@ -9,6 +9,7 @@ import {orderToKakaoText} from '../shared/kakaoFormat';
 import {kstYmdFromTs} from '../shared/orderDate';
 import type {BeanEntry, BeanHandoff, BeanOverview, BeanStage, SummaryState} from '../shared/bean-flow';
 import type {BankCredentials, BankEnvironment} from './bank-connection';
+import type {CompletionReceipt} from './completion-sms';
 import {applyPurchasePlan, purchasePlan} from './purchase-link';
 import {createOrderDrafts} from './order-invoices';
 import {issueOrderDocument} from './tax-invoices';
@@ -23,7 +24,7 @@ type Services = {
   credentials:(env:BankEnvironment)=>BankCredentials;
   notifyCustomer:(order:Order,customer:Customer)=>void;
   smsTarget:()=>string|null;
-  notifyOwner:(to:string,text:string,ref:string)=>Promise<'accepted'|'rejected'|'blocked'|'unknown'>;
+  notifyOwner:(to:string,text:string,ref:string)=>Promise<CompletionReceipt['kind']|'blocked'>;
 };
 type Settings = {enabled:number; version:number; first_id:number; actor:number};
 type Job = {
@@ -199,6 +200,27 @@ export function createBeanFlow(db:DB, services:Services) {
     return {data,terms};
   }
 
+  function completionText(job:Job,o:SourceOrder,tax:string) {
+    const brief=(s:string)=>s.replace(/\s+/g,' ').trim().slice(0,30);
+    const name=brief(String(JSON.parse(o.customer_snapshot).businessName));
+    const items:OrderItem[]=JSON.parse(o.items);
+    const summary=items.slice(0,3).map(i=>brief(i.name)+' × '+i.qty).join(', ')+
+      (items.length>3?' 외 '+(items.length-3)+'개 품목':'');
+    return [
+      `[니트커피] ${job.day.slice(5).replace('-','/')} ${job.sequence}번 · ${name}`,
+      summary,
+      '주문 확정 · 클라리멘토 전송 확인',
+      `${tax==='issued'?'세금계산서 발행':'기존 발행 연결'} · ${o.total_amount.toLocaleString('ko-KR')}원`,
+      o.order_no,
+    ].join('\n');
+  }
+
+  const resultState=(sms:SummaryState)=>{
+    if(sms==='accepted'||sms==='delivered')return {stage:'complete',problem:''};
+    const message=sms==='rejected'?'완료 문자 발송 실패':sms==='blocked'?'완료 문자 발송 설정 확인 필요':'완료 문자 접수 확인 필요';
+    return {stage:'review',problem:message+' · 자동 재발송 안 함'};
+  };
+
   // Reserve before the network request. An ambiguous answer must never result in a second SMS.
   async function settle(id:number) {
     const sms=db.transaction(()=>{
@@ -220,18 +242,7 @@ export function createBeanFlow(db:DB, services:Services) {
         db.prepare("UPDATE bean_flow_jobs SET sms='blocked' WHERE order_id=?").run(id);
         review('발행 완료 · 대표 문자 수신번호 한 개와 발송 설정을 확인해 주세요.');return;
       }
-      const brief=(s:string)=>s.replace(/\s+/g,' ').trim().slice(0,30);
-      const name=brief(String(JSON.parse(o.customer_snapshot).businessName));
-      const items:OrderItem[]=JSON.parse(o.items);
-      const summary=items.slice(0,3).map(i=>brief(i.name)+' × '+i.qty).join(', ')+
-        (items.length>3?' 외 '+(items.length-3)+'개 품목':'');
-      const text=[
-        `[니트커피] ${job.day.slice(5).replace('-','/')} ${job.sequence}번 · ${name}`,
-        summary,
-        '주문 확정 · 클라리멘토 전송 확인',
-        `${tax==='issued'?'세금계산서 발행':'기존 발행 연결'} · ${o.total_amount.toLocaleString('ko-KR')}원`,
-        o.order_no,
-      ].join('\n');
+      const text=completionText(job,o,tax);
       db.prepare("UPDATE bean_flow_jobs SET sms='sending',sms_at=?,problem='' WHERE order_id=?").run(Date.now(),id);
       return {to,text,ref:o.order_no};
     }).immediate();
@@ -239,12 +250,45 @@ export function createBeanFlow(db:DB, services:Services) {
     let result:SummaryState='unknown';
     try { result=await services.notifyOwner(sms.to,sms.text,sms.ref); } catch { /* held for review */ }
     db.transaction(()=>{
-      const ok=result==='accepted';
-      const problem=ok?'':'완료 문자 접수 확인 필요 · 자동 재발송 안 함';
+      const {stage,problem}=resultState(result);
       const changed=db.prepare(`UPDATE bean_flow_jobs SET sms=?,stage=?,problem=? WHERE order_id=? AND stage='shared' AND sms='sending'`)
-        .run(result,ok?'complete':'review',problem,id);
-      if(changed.changes && !ok)alert(id,problem);
+        .run(result,stage,problem,id);
+      if(changed.changes && problem)alert(id,problem);
     })();
+  }
+
+  // No checkout, invoice or send call is reachable from this path.
+  async function refreshSms(id:number,actor:number,lookup:(to:string,text:string,ref:string,at:number,total:number)=>
+    Promise<CompletionReceipt & {initial?:string;sameNumber?:boolean}>){
+    const read=()=>{
+      const job=getJob(id),o=getOrder(id),to=services.smsTarget();
+      if(!liveOwner(db,actor)||!job?.sms_at||!job.shared_at||!o||o.status!=='done'||
+        !((job.stage==='review'&&['unknown','rejected'].includes(job.sms))||
+          (job.stage==='complete'&&['accepted','delivered'].includes(job.sms))))throw stale();
+      if(!to||job.reviewed.split('/')[1]!==digest(to))throw new Conflict('발송 당시와 대표 문자 수신 설정이 달라요.');
+      const tax=invoiceState(db,o);
+      if(!['issued','external'].includes(tax)||job.reviewed.split('/')[0]!==signature(o)||!isExternal(id)||!purchaseOK(o))
+        throw new Conflict('전송 당시와 주문 또는 발행 내역이 달라요. 기존 상태를 유지해요.');
+      return {at:job.sms_at,to,text:completionText(job,o,tax),ref:o.order_no,sms:job.sms,stage:job.stage,total:o.total_amount};
+    };
+    const start=read();
+    const receipt=await lookup(start.to,start.text,start.ref,start.at,start.total);
+    return db.transaction(()=>{
+      const current=read();
+      if(current.at!==start.at||current.text!==start.text||current.sms!==start.sms||current.to!==start.to)throw stale();
+      const message=[receipt.initial&&'접수 문자 · '+receipt.initial,'완료 문자 · '+receipt.detail,
+        receipt.sameNumber&&'발신번호와 수신번호가 같아요.'].filter(Boolean).join('\n');
+      if(receipt.kind==='unknown')return message+'\n재발송 없이 기존 상태를 유지해요.';
+      if(start.sms==='delivered'||start.sms==='rejected')return message;
+      const {stage,problem}=resultState(receipt.kind);
+      if(receipt.kind!==start.sms){
+        const changed=db.prepare(`UPDATE bean_flow_jobs SET stage=?,sms=?,problem=?
+          WHERE order_id=? AND stage=? AND sms=? AND sms_at=?`).run(stage,receipt.kind,problem,id,start.stage,start.sms,start.at);
+        if(!changed.changes)throw stale();
+        audit(actor,id,'bean.sms_status','완료 문자 이력 확인 · '+receipt.detail);
+      }
+      return message;
+    }).immediate();
   }
 
   // Only an owner's explicit "sent" action can create an invoice. No timer or GET can issue.
@@ -338,7 +382,7 @@ export function createBeanFlow(db:DB, services:Services) {
     JOIN tax_invoice_order_links l ON j.order_id=l.order_id AND l.environment='production' AND l.active=1
     JOIN tax_invoice_drafts d ON d.id=l.draft_id AND d.environment=l.environment
     WHERE j.order_id=? AND j.stage='shared' AND d.state='sending'`).get(id);
-  return {eligible,enqueue,tick,config,share,overview,issuing,detail:(id:number,owner:boolean)=>detail(id,owner)?.data??null};
+  return {eligible,enqueue,tick,config,share,refreshSms,overview,issuing,detail:(id:number,owner:boolean)=>detail(id,owner)?.data??null};
 }
 
 export function startBeanTimer(server:Server, flow:{tick:()=>void}) {
@@ -375,6 +419,13 @@ export function registerBeanFlow(app:Express,db:DB,admin:RequestHandler,owner:Re
   }));
   app.get(base+'/:id',admin,safe((req,res)=>{
     res.json({job:flow.detail(orderId.parse(req.params.id),req.session.adminRole==='owner' && liveOwner(db,req.session.userId!))});
+  }));
+  app.post(base+'/:id/sms-status',owner,safe(async(req,res)=>{
+    const id=orderId.parse(req.params.id);
+    z.object({}).strict().parse(req.body);
+    const {checkCompletionSms}=await import('./alimtalk');
+    const result=await flow.refreshSms(id,req.session.userId!,checkCompletionSms);
+    res.json({job:flow.detail(id,true),result});
   }));
   app.post(base+'/:id/shared',owner,safe(async(req,res)=>{
     const id=orderId.parse(req.params.id);
