@@ -532,6 +532,32 @@ export async function sendOwnerSms(
   for (const to of targets) await sendPlainSms(to, text, meta);
 }
 
+// The owner summary has one recipient. Never broadcast order details to a list.
+export function completionSmsTarget(): string | null {
+  const s = getSettings();
+  if (!s.alertOn || !s.sender || !isAlimtalkConfigured()) return null;
+  const phones = Array.from(new Set(s.alertPhone.split(/[,\s]+/).filter(Boolean).map(normalizePhone)));
+  return phones.length === 1 && /^010\d{8}$/.test(phones[0]) ? phones[0] : null;
+}
+
+export async function sendCompletionSms(to:string, text:string, ref:string) {
+  if (to !== completionSmsTarget()) return "blocked" as const;
+  try {
+    const data = await solapi("POST", "/messages/v4/send-many/detail", {
+      strict:true, showMessageList:true, allowDuplicates:false,
+      messages:[{ to, from:normalizePhone(getSettings().sender), text }],
+    });
+    const receipt = parseSingleSolapiReceipt(data);
+    logSend({kind:"alert", phone:to, ref, status:receipt.kind==="accepted" ? "ok" : "fail",
+      detail:receipt.kind==="accepted" ? "주문 완료 문자 접수" : receipt.detail,
+      messageId:receipt.kind==="accepted" ? receipt.messageId : undefined});
+    return receipt.kind;
+  } catch {
+    logSend({kind:"alert", phone:to, ref, status:"fail", detail:"주문 완료 문자 접수 여부 확인 필요"});
+    return "unknown" as const;
+  }
+}
+
 /**
  * 특정 번호로 보내는 일반 문자 (직원 연차 승인 안내 등).
  * 발신번호·API 키는 알림톡 설정을 그대로 쓴다. 번호가 유효하지 않으면 조용히 건너뛴다.

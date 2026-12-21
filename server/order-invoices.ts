@@ -26,15 +26,7 @@ export function orderInvoiceLines(orders:any[]){
  }
  if(lines.length>99)fail('품목이 99개를 넘습니다. 주문을 나누어 선택해 주세요.');return lines;
 }
-export function registerOrderInvoices(app:any,db:any,owner:any,route:any,credentials:any){
- db.exec(`CREATE TABLE IF NOT EXISTS tax_invoice_order_links(id INTEGER PRIMARY KEY,environment TEXT NOT NULL,order_id INTEGER NOT NULL,draft_id TEXT NOT NULL,snapshot TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1);
- CREATE UNIQUE INDEX IF NOT EXISTS tax_invoice_order_active ON tax_invoice_order_links(environment,order_id) WHERE active=1;
- CREATE TABLE IF NOT EXISTS tax_invoice_order_exclusions(
-   environment TEXT NOT NULL, order_id INTEGER NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)),
-   excluded_by INTEGER NOT NULL, excluded_at INTEGER NOT NULL, restored_by INTEGER, restored_at INTEGER,
-   PRIMARY KEY(environment,order_id)
- );`);
- const base='/api/admin/tax-invoices/:environment';
+function orderChecks(db:any){
  const eligible=(o:any)=>o&&o.status==='done'&&o.total_amount>0&&o.is_sample!==1&&o.is_store_order!==1&&!(o.is_store_order===-1&&o.is_store===1);
  const get=(id:number)=>db.prepare('SELECT o.*,c.is_store FROM orders o LEFT JOIN customers c ON c.id=o.customer_id WHERE o.id=?').get(id);
  const linked=(env:string,id:number)=>db.prepare('SELECT 1 FROM tax_invoice_order_links WHERE environment=? AND order_id=? AND active=1').get(env,id);
@@ -44,6 +36,35 @@ export function registerOrderInvoices(app:any,db:any,owner:any,route:any,credent
   if(linked(env,o.id))fail('이미 연결된 주문입니다. 기존 문서를 확인해 주세요.');
   if(excluded(env,o.id))fail('발행 대상에서 제외한 주문입니다. 먼저 복원해 주세요.');
  };
+ return {eligible,get,linked,excluded,unlinked};
+}
+
+// Both owner workflows validate and link the complete, current order in one transaction.
+export function createOrderDrafts(db:any,env:'test'|'production',supplierCorp:string,body:unknown){
+ const {get,unlinked}=orderChecks(db);
+ const p=z.object({supplier:invoiceParty,date:taxDate,purpose:z.enum(['1','2']),groups:z.array(z.object({ids:z.array(z.number().int().positive()).min(1).max(100),buyer:invoiceParty})).min(1).max(100)}).parse(body);
+  if(p.supplier.corpNum!==supplierCorp||p.date>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}))fail('사업자번호·작성일을 확인해 주세요.');
+  const ids=p.groups.flatMap(g=>g.ids);if(new Set(ids).size!==ids.length)fail('선택 주문이 중복되었습니다.');
+  return db.transaction(()=>p.groups.map(g=>{
+   const orders=g.ids.map(get);orders.forEach(o=>unlinked(env,o));if(new Set(orders.map(o=>o.customer_id)).size!==1)fail('다른 거래처는 한 장으로 합칠 수 없습니다.');
+   const lines=orderInvoiceLines(orders),d=invoiceDraft.parse({supplier:p.supplier,buyer:g.buyer,date:p.date,purpose:p.purpose,item:orders.length===1?orders[0].order_no:`주문 ${orders.length}건`,amount:orders.reduce((s,o)=>s+o.supply_amount,0),tax:orders.reduce((s,o)=>s+o.vat,0),remark:'',lines});
+   const id='KN'+randomUUID().replaceAll('-','').slice(0,22),payload=JSON.stringify(d),fingerprint=createHash('sha256').update(payload+JSON.stringify(g.ids.slice().sort())+id).digest('hex');
+   db.prepare('INSERT INTO tax_invoice_drafts(id,environment,fingerprint,payload,created_at) VALUES(?,?,?,?,?)').run(id,env,fingerprint,payload,Date.now());
+   for(const o of orders)db.prepare('INSERT INTO tax_invoice_order_links(environment,order_id,draft_id,snapshot) VALUES(?,?,?,?)').run(env,o.id,id,orderSnapshot(o));
+   return {...db.prepare('SELECT * FROM tax_invoice_drafts WHERE id=?').get(id),payload:d};
+  }))();
+}
+
+export function registerOrderInvoices(app:any,db:any,owner:any,route:any,credentials:any){
+ db.exec(`CREATE TABLE IF NOT EXISTS tax_invoice_order_links(id INTEGER PRIMARY KEY,environment TEXT NOT NULL,order_id INTEGER NOT NULL,draft_id TEXT NOT NULL,snapshot TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1);
+ CREATE UNIQUE INDEX IF NOT EXISTS tax_invoice_order_active ON tax_invoice_order_links(environment,order_id) WHERE active=1;
+ CREATE TABLE IF NOT EXISTS tax_invoice_order_exclusions(
+   environment TEXT NOT NULL, order_id INTEGER NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)),
+   excluded_by INTEGER NOT NULL, excluded_at INTEGER NOT NULL, restored_by INTEGER, restored_at INTEGER,
+   PRIMARY KEY(environment,order_id)
+ );`);
+ const base='/api/admin/tax-invoices/:environment';
+ const {eligible,get,linked,excluded,unlinked}=orderChecks(db);
  app.post(base+'/orders/:orderId/exclusion',owner,route((req:any,res:any)=>{
   const env=taxEnvironment.parse(req.params.environment);
   const id=z.coerce.number().int().positive().parse(req.params.orderId);
@@ -103,17 +124,9 @@ export function registerOrderInvoices(app:any,db:any,owner:any,route:any,credent
   res.json({buyerRepresentatives:representatives,rows:rows.filter((o:any)=>eligible(o)||o.draft_id||o.excluded).map((o:any)=>({id:o.id,needsAttention:eligible(o)&&!o.excluded&&!['issued','external'].includes(o.state||''),orderNo:o.order_no,customerId:o.customer_id,name:o.business_name||JSON.parse(o.customer_snapshot).businessName||'거래처',date:o.ecount_date||new Date(o.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),amount:o.supply_amount,tax:o.vat,total:o.total_amount,items:JSON.parse(o.items),discount:o.discount_amount||0,ecountSent:!!o.ecount_sent_at,draftId:o.draft_id,state:o.draft_id?(o.snapshot!==orderSnapshot(o)?'changed':o.state):o.excluded?'excluded':'unissued',buyer:{corpNum:(o.biz_reg_no||'').replace(/\D/g,''),name:o.business_name||'',ceo:representatives[(o.biz_reg_no||'').replace(/\D/g,'')]||'',address:o.default_address||'',bizType:'',bizClass:'',contact:o.manager_name||'',email:o.tax_email||o.email||''}}))});
  }));
  app.post(base+'/order-drafts',owner,route((req:any,res:any)=>{
-  const env=taxEnvironment.parse(req.params.environment),p=z.object({supplier:invoiceParty,date:taxDate,purpose:z.enum(['1','2']),groups:z.array(z.object({ids:z.array(z.number().int().positive()).min(1).max(100),buyer:invoiceParty})).min(1).max(100)}).parse(req.body);
-  if(p.supplier.corpNum!==credentials(env).corp||p.date>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}))fail('사업자번호·작성일을 확인해 주세요.');
-  const ids=p.groups.flatMap(g=>g.ids);if(new Set(ids).size!==ids.length)fail('선택 주문이 중복되었습니다.');
-  const result=db.transaction(()=>p.groups.map(g=>{
-   const orders=g.ids.map(get);orders.forEach(o=>unlinked(env,o));if(new Set(orders.map(o=>o.customer_id)).size!==1)fail('다른 거래처는 한 장으로 합칠 수 없습니다.');
-   const lines=orderInvoiceLines(orders),d=invoiceDraft.parse({supplier:p.supplier,buyer:g.buyer,date:p.date,purpose:p.purpose,item:orders.length===1?orders[0].order_no:`주문 ${orders.length}건`,amount:orders.reduce((s,o)=>s+o.supply_amount,0),tax:orders.reduce((s,o)=>s+o.vat,0),remark:'',lines});
-   const id='KN'+randomUUID().replaceAll('-','').slice(0,22),payload=JSON.stringify(d),fingerprint=createHash('sha256').update(payload+JSON.stringify(g.ids.slice().sort())+id).digest('hex');
-   db.prepare('INSERT INTO tax_invoice_drafts(id,environment,fingerprint,payload,created_at) VALUES(?,?,?,?,?)').run(id,env,fingerprint,payload,Date.now());
-   for(const o of orders)db.prepare('INSERT INTO tax_invoice_order_links(environment,order_id,draft_id,snapshot) VALUES(?,?,?,?)').run(env,o.id,id,orderSnapshot(o));
-   return {...db.prepare('SELECT * FROM tax_invoice_drafts WHERE id=?').get(id),payload:d};
-  }))();res.json({rows:result});
+  const env=taxEnvironment.parse(req.params.environment);
+  const result=createOrderDrafts(db,env,credentials(env).corp,req.body);
+  res.json({rows:result});
  }));
  app.post(base+'/orders/external',owner,route((req:any,res:any)=>{
   const env=taxEnvironment.parse(req.params.environment),p=z.object({ids:z.array(z.number().int().positive()).min(1).max(100),approval:z.string().regex(/^\d{24}$/),confirmed:z.literal(true)}).parse(req.body);

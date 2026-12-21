@@ -8,6 +8,38 @@ import { invoiceDraft, invoiceParty, taxEnvironment } from '../shared/tax-invoic
 import type { BankCredentials, BankEnvironment } from './bank-connection';
 import { taxCall, soapInvoice, TaxRemoteError } from './tax-soap';
 
+// Existing manual issue and the explicitly acknowledged roastery handoff share
+// the certificate check, duplicate lock, management key and uncertain-response policy.
+export async function issueOrderDocument(db:Database.Database,env:BankEnvironment,id:string,
+ credentials:(env:BankEnvironment)=>BankCredentials,beforeClaim?:()=>void){
+  const r=db.prepare('SELECT * FROM tax_invoice_drafts WHERE id=? AND environment=?').get(id,env) as any;
+  if(!r || !(beforeClaim ? r.state==='draft' : ['draft','rejected'].includes(r.state)))return false;
+  const d=invoiceDraft.parse(JSON.parse(r.payload)),c=credentials(env);
+  if(c.corp!==d.supplier.corpNum)throw new Error('바로빌 연결 사업자번호가 변경되었습니다.');
+  if(String(await taxCall(env,c,'CheckCERTIsValid'))!=='1')throw new Error('바로빌 공동인증서를 확인해 주세요.');
+  const lock=db.transaction(()=>{
+  beforeClaim?.();
+  assertOrderInvoiceCurrent(db,r.id);
+  // Atomic claim before the external side effect. Never retry a timeout automatically.
+  return db.prepare(`UPDATE tax_invoice_drafts SET state='sending',error=NULL WHERE id=? AND environment=? AND state=? AND payload=? AND NOT EXISTS (
+    SELECT 1 FROM tax_invoice_drafts other WHERE other.id<>? AND other.environment=? AND other.state IN ('sending','unknown','issued')
+    AND (NOT EXISTS (SELECT 1 FROM tax_invoice_order_links WHERE draft_id=? AND active=1) OR NOT EXISTS (SELECT 1 FROM tax_invoice_order_links WHERE draft_id=other.id AND active=1))
+    AND json_extract(other.payload,'$.supplier.corpNum')=? AND json_extract(other.payload,'$.buyer.corpNum')=?
+    AND json_extract(other.payload,'$.date')=? AND json_extract(other.payload,'$.amount')=? AND json_extract(other.payload,'$.tax')=?
+   )`).run(r.id,env,r.state,r.payload,r.id,env,r.id,d.supplier.corpNum,d.buyer.corpNum,d.date,d.amount,d.tax);
+  })();
+  if(!lock.changes)return false;
+  try{
+   const result=await taxCall(env,c,'RegistAndIssueTaxInvoice',{Invoice:soapInvoice(d,c,r.id),SendSMS:false,ForceIssue:false,MailTitle:''});
+   if(String(result)!=='1')throw new Error('Unknown result');
+   db.prepare("UPDATE tax_invoice_drafts SET state='issued',error=NULL WHERE id=? AND state='sending'").run(r.id);
+  }catch(e){
+   const definite=e instanceof TaxRemoteError;
+   db.prepare('UPDATE tax_invoice_drafts SET state=?,error=? WHERE id=? AND state=\'sending\'').run(definite?'rejected':'unknown',definite?(e as Error).message:'응답 확인 필요. 중복 발행하지 말고 상태 조회 또는 바로빌에서 확인해 주세요.',r.id);
+  }
+  return true;
+}
+
 export function registerTaxInvoices(app:Express,db:Database.Database,owner:RequestHandler,credentials:(env:BankEnvironment)=>BankCredentials){
  db.exec(`CREATE TABLE IF NOT EXISTS tax_invoice_profiles(environment TEXT PRIMARY KEY,payload TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tax_invoice_drafts(id TEXT PRIMARY KEY,environment TEXT NOT NULL,fingerprint TEXT NOT NULL,payload TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'draft',remote_state TEXT,error TEXT,created_at INTEGER NOT NULL,UNIQUE(environment,fingerprint));`);
@@ -43,25 +75,8 @@ export function registerTaxInvoices(app:Express,db:Database.Database,owner:Reque
   if(!r){res.sendStatus(404);return;}
   if(req.body.confirm!==r.id||req.body.duplicateChecked!==true){res.status(400).json({message:'발행 내용과 기존 발행 여부를 확인해 주세요.'});return;}
   if(!['draft','rejected'].includes(r.state)){res.status(409).json({message:'이미 요청한 문서입니다. 발행 상태를 조회해 주세요.'});return;}
-  const d=invoiceDraft.parse(JSON.parse(r.payload)),c=credentials(env);
-  if(c.corp!==d.supplier.corpNum){res.status(400).json({message:'연결된 공급자 사업자번호가 변경되었습니다.'});return;}
-  if(String(await taxCall(env,c,'CheckCERTIsValid'))!=='1')throw new Error('바로빌 공동인증서를 확인해 주세요.');
-  assertOrderInvoiceCurrent(db,r.id);
-  // Atomic claim before the external side effect. Never retry a timeout automatically.
-  const lock=db.prepare(`UPDATE tax_invoice_drafts SET state='sending',error=NULL WHERE id=? AND state IN ('draft','rejected') AND NOT EXISTS (
-    SELECT 1 FROM tax_invoice_drafts other WHERE other.id<>? AND other.environment=? AND other.state IN ('sending','unknown','issued')
-    AND (NOT EXISTS (SELECT 1 FROM tax_invoice_order_links WHERE draft_id=? AND active=1) OR NOT EXISTS (SELECT 1 FROM tax_invoice_order_links WHERE draft_id=other.id AND active=1))
-    AND json_extract(other.payload,'$.supplier.corpNum')=? AND json_extract(other.payload,'$.buyer.corpNum')=?
-    AND json_extract(other.payload,'$.date')=? AND json_extract(other.payload,'$.amount')=? AND json_extract(other.payload,'$.tax')=?
-   )`).run(r.id,r.id,env,r.id,d.supplier.corpNum,d.buyer.corpNum,d.date,d.amount,d.tax);
-  if(!lock.changes){res.status(409).json({message:'같은 거래처·날짜·금액의 발행 요청이 이미 있습니다. 기존 문서 상태를 확인해 주세요.'});return;}
-  try{
-   const result=await taxCall(env,c,'RegistAndIssueTaxInvoice',{Invoice:soapInvoice(d,c,r.id),SendSMS:false,ForceIssue:false,MailTitle:''});
-   if(String(result)!=='1')throw new Error('Unknown result');
-   db.prepare("UPDATE tax_invoice_drafts SET state='issued',error=NULL WHERE id=?").run(r.id);
-  }catch(e){
-   const definite=e instanceof TaxRemoteError;
-   db.prepare('UPDATE tax_invoice_drafts SET state=?,error=? WHERE id=?').run(definite?'rejected':'unknown',definite?(e as Error).message:'응답 확인 필요. 중복 발행하지 말고 상태 조회 또는 바로빌에서 확인해 주세요.',r.id);
+  if(!await issueOrderDocument(db,env,r.id,credentials)){
+   res.status(409).json({message:'같은 거래처·날짜·금액의 발행 요청이 이미 있습니다. 기존 문서 상태를 확인해 주세요.'});return;
   }
   res.json(view(read(r.id,env)));
  }));
@@ -71,6 +86,10 @@ export function registerTaxInvoices(app:Express,db:Database.Database,owner:Reque
   const s=await taxCall(env,c,'GetTaxInvoiceStateEX',{MgtKey:r.id});
   if(!s||!/^\d+$/.test(String(s.BarobillState)))throw new TaxRemoteError(String(s?.BarobillState||'상태 확인 필요'));
   const n=Number(s.BarobillState),state=[3011,3021,3014].includes(n)?'issued':[5013,5023,5031].includes(n)?'cancelled':r.state;
-  db.prepare('UPDATE tax_invoice_drafts SET state=?,remote_state=?,error=? WHERE id=?').run(state,JSON.stringify(s),state==='issued'?null:r.error,r.id);if(state==='cancelled')db.prepare('UPDATE tax_invoice_order_links SET active=0 WHERE draft_id=?').run(r.id);res.json(view(read(r.id,env)));
+  db.transaction(()=>{
+   const changed=db.prepare('UPDATE tax_invoice_drafts SET state=?,remote_state=?,error=? WHERE id=? AND state=?').run(state,JSON.stringify(s),state==='issued'?null:r.error,r.id,r.state);
+   if(changed.changes && state==='cancelled')db.prepare('UPDATE tax_invoice_order_links SET active=0 WHERE draft_id=?').run(r.id);
+  })();
+  res.json(view(read(r.id,env)));
  }));
 }

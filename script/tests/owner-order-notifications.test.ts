@@ -24,7 +24,7 @@ visit(ast);assert(route);
 const calls:string[]=[];
 const spy=(name:string)=>async(..._args:any[])=>{calls.push(name);};
 let handler:any,serial=0;
-const deps={app:{post:(_path:string,...handlers:any[])=>{handler=handlers.at(-1);}},requireAuth:()=>{},confirmCustomerOrder,OrderConfirmationError,db,genOrderNo:()=>`FIXTURE-${++serial}`,
+const deps={beanFlow:undefined,isStaffBeanOrder:()=>false,sqlite,app:{post:(_path:string,...handlers:any[])=>{handler=handlers.at(-1);}},requireAuth:()=>{},confirmCustomerOrder,OrderConfirmationError,db,genOrderNo:()=>`FIXTURE-${++serial}`,
  storage:{createNotification:async(value:any)=>{calls.push(`notification:${value.type}`);return storage.createNotification(value);}},
  sendOrderMergedEmail:spy('ownerMergedEmail'),sendNewOrderEmail:spy('ownerNewEmail'),sendOrderAlertSms:spy('ownerSms'),sendOrderAcceptedEmail:spy('customerAcceptedEmail'),sendKakaoMemo:spy('ownerKakao')};
 new Function(...Object.keys(deps),transformSync(route,{loader:'ts'}).code)(...Object.values(deps));

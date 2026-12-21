@@ -17,12 +17,14 @@ const snapshot = (p: any) => hash([normalizedItems(p.items),p.purchase_date,p.su
 export function purchaseLocked(db: any, id: number) {
   return !!db.prepare('SELECT locked FROM purchase_links WHERE purchase_id=?').get(id)?.locked;
 }
-export function purchasePlan(db: any, id: number) {
+export function purchasePlan(db: any, id: number, preferredSupplierId?: number) {
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(id);
   if (!o) throw new Error('주문을 찾을 수 없습니다.');
   const p = o.auto_purchase_id ? db.prepare('SELECT * FROM purchases WHERE id=?').get(o.auto_purchase_id) : null;
   const link = db.prepare('SELECT * FROM purchase_links WHERE order_id=?').get(id);
-  const supplier = p ? db.prepare('SELECT * FROM suppliers WHERE id=?').get(p.supplier_id) : db.prepare('SELECT * FROM suppliers ORDER BY id LIMIT 1').get();
+  const supplier = p || preferredSupplierId
+    ? db.prepare('SELECT * FROM suppliers WHERE id=?').get(p ? p.supplier_id : preferredSupplierId)
+    : db.prepare('SELECT * FROM suppliers ORDER BY id LIMIT 1').get();
   const categories = db.prepare('SELECT key FROM product_categories WHERE is_bean=1').all().map((c:any)=>c.key);
   const beanKeys = categories.length ? categories : ['blend','decaf','single'];
   const source = parse(o.items), old = p ? parse(p.items) : [];
@@ -52,9 +54,9 @@ export function purchasePlan(db: any, id: number) {
     proposed:{date,items,amount:desired.total_amount},supplierId:supplier?.id,
     fingerprint:hash([o,p,link]),order:o,desired};
 }
-export function applyPurchasePlan(db:any,id:number,actorId:number, expected?:string, automatic=false) {
+export function applyPurchasePlan(db:any,id:number,actorId:number, expected?:string, automatic=false, preferredSupplierId?: number) {
   return db.transaction(()=>{
-    const plan=purchasePlan(db,id),o=plan.order;
+    const plan=purchasePlan(db,id,preferredSupplierId),o=plan.order;
     if (expected && expected!==plan.fingerprint) throw new Error('주문 또는 발주가 변경됐습니다. 다시 확인해 주세요.');
     if (plan.state==='cancelled'||plan.state==='empty'||plan.locked) throw new Error('취소·발주 품목 없음·확정된 발주는 반영할 수 없습니다.');
     if (!plan.supplierId) throw new Error('공급처를 먼저 등록해 주세요.');

@@ -69,6 +69,7 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
         </>}
         <div className="flex justify-between border-t border-border pt-4 text-base font-semibold"><dt>{merge ? "합산 최종 금액" : "최종 금액"}</dt><dd data-testid="confirmation-total">{won(quote.totalAmount)}</dd></div>
       </dl>
+      {quote.autoConfirm && <p className="text-sm font-medium leading-relaxed">원두 주문은 접수 후 30초 안에 자동 확정됩니다. 확정 후 변경이나 취소는 니트커피에 문의해 주세요.</p>}
       {quote.missingAddress && <p role="alert" className="text-sm text-destructive">배송지를 등록한 후 주문할 수 있습니다. 내 정보에서 수정해 주세요.</p>}
       {quote.priceChanges.length > 0 && <div role="alert" className="space-y-3 text-sm">
         <p>{quote.priceChanges.join(", ")}의 가격이 변경되었습니다. 표시된 최신 단가와 최종 금액을 다시 확인해 주세요.</p>

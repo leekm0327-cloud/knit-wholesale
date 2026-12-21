@@ -876,7 +876,7 @@ export interface IStorage {
   listOrders(): Promise<Order[]>;
   listOrdersByCustomer(customerId: number): Promise<Order[]>;
   listOrdersSince(ts: number): Promise<Order[]>;
-  updateOrder(id: number, patch: Partial<Order>): Promise<Order | undefined>;
+  updateOrder(id: number, patch: Partial<Order>, expected?: Order): Promise<Order | undefined>;
   // payments
   createPayment(p: InsertPayment): Promise<Payment>;
   deletePayment(id: number): Promise<void>;
@@ -1224,8 +1224,14 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(orders.createdAt))
       .all();
   }
-  async updateOrder(id: number, patch: Partial<Order>) {
-    return db.update(orders).set(patch).where(eq(orders.id, id)).returning().get();
+  async updateOrder(id: number, patch: Partial<Order>, expected?: Order) {
+    // An automatic confirmation (or a same-day merge) may win during a price lookup.
+    return db.update(orders).set(patch).where(and(eq(orders.id, id),
+      expected && eq(orders.status, expected.status), expected && eq(orders.items, expected.items),
+      expected && eq(orders.customerSnapshot, expected.customerSnapshot),
+      expected && eq(orders.note, expected.note), expected && eq(orders.quickRequest, expected.quickRequest),
+      expected && eq(orders.discountAmount, expected.discountAmount),
+      expected && eq(orders.ecountDate, expected.ecountDate))).returning().get();
   }
 
   // ===== payments =====

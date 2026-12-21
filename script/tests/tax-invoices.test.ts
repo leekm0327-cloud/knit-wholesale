@@ -1,6 +1,6 @@
 import {TaxRemoteError} from '../../server/tax-soap';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
+import DatabaseSync from 'better-sqlite3';
 import express from 'express';
 import {registerTaxInvoices} from '../../server/tax-invoices';
 const db:any=new DatabaseSync(':memory:');db.exec('CREATE TABLE payments(id INTEGER); CREATE TABLE expenses(id INTEGER);');

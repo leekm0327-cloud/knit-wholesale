@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { BeanCheckout } from "./bean-flow";
 import { desc, eq } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { customers, products, productCategories, customerPrices, orders, createOrderSchema } from "@shared/schema";
@@ -9,7 +10,7 @@ export class OrderConfirmationError extends Error {
 
 // No network or notification side effects. Both reads and the final write run
 // synchronously in a SQLite transaction, so another writer cannot change the quote.
-export function confirmCustomerOrder(db: BetterSQLite3Database, customerId: number, body: unknown, orderNo?: string, canMerge: (id:number)=>boolean = ()=>true) {
+export function confirmCustomerOrder(db: BetterSQLite3Database, customerId: number, body: unknown, orderNo?: string, canMerge: (id:number)=>boolean = ()=>true, automation?: BeanCheckout) {
   return db.transaction((tx) => {
     const parsed = createOrderSchema.safeParse(body);
     if (!parsed.success) throw new OrderConfirmationError(400, parsed.error.errors[0]?.message ?? "입력값 오류");
@@ -75,7 +76,9 @@ export function confirmCustomerOrder(db: BetterSQLite3Database, customerId: numb
       previousQuick: todayPending.quickRequest === 1,
       previousNote: prevNote,
     } : null;
-    const quote = { items: newItems, delivery, note, quickRequest, supplyAmount, vat, totalAmount, discountAmount, mergeSummary,
+    const autoConfirm = !!(automation && customer.role === "customer" && !customer.isStore &&
+      beanQty + existingBeanQty > 0 && totalAmount > 0 && automation.eligible(todayPending?.id));
+    const quote = { autoConfirm, items: newItems, delivery, note, quickRequest, supplyAmount, vat, totalAmount, discountAmount, mergeSummary,
       mergeOrderNo: todayPending?.orderNo ?? null, existingItems, finalItems: mergedItems,
       totalQty: mergedItems.reduce((s, i) => s + i.qty, 0), missingAddress: !customer.defaultAddress.trim(),
       priceChanges: newItems.filter((i, n) => i.unitPrice !== input.items[n].unitPrice).map(i => i.name) };
@@ -91,6 +94,8 @@ export function confirmCustomerOrder(db: BetterSQLite3Database, customerId: numb
       ? tx.update(orders).set(patch).where(eq(orders.id, todayPending.id)).returning().get()!
       : tx.insert(orders).values({ ...patch, customerId, orderNo, isStoreOrder: customer.isStore ? 1 : 0,
           createdAt: now }).returning().get();
+    // Same SQLite transaction as the order. Preview, staff, manual and import routes never enqueue.
+    if (autoConfirm) automation!.enqueue(order.id, now);
     return { quote: { ...quote, revision }, customer, newItems, todayPending, mergedItems, order };
   }, { behavior: orderNo ? "immediate" : "deferred" });
 }

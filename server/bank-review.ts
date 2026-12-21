@@ -121,4 +121,5 @@ export function registerBankReview(app:Express,db:Database.Database,owner:Reques
   })();res.json({ok:true});
  }));
  }
+ return connection;
 }

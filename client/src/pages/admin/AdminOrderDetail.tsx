@@ -1,6 +1,7 @@
 import "./admin-sales.css";
 import { OrderPurchaseCheck } from "@/components/OrderPurchaseCheck";
 import {OrderProgressSummary} from '@/components/OrderProgressSummary';
+import {BeanHandoffPanel, useBeanHandoff} from '@/components/BeanFlow';
 import { adminOrderReviewKey, adminOrderState, orderConfirmDescription, orderItems, orderShop, orderViewHref, readOrderView } from "@/lib/admin-order-view";
 import "./admin-order-ux.css";
 import { useState, useEffect, useRef } from "react";
@@ -50,6 +51,8 @@ export default function AdminOrderDetail() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const id = params?.id;
+  const handoff = useBeanHandoff(id);
+  const job = handoff.data?.job;
 
   const { data: order, isLoading, isError, refetch } = useQuery<Order & { dispatch?: DispatchSummary | null; shipping?: Shipping | null }>({
     queryKey: ["/api/orders", id],
@@ -80,8 +83,7 @@ export default function AdminOrderDetail() {
   const [kakaoFallback, setKakaoFallback] = useState<string | null>(null);
 
   // #4 주문 내용을 카카오톡 발주 형식으로 클립보드에 복사
-  async function copyKakao(o: Order, opts: { silent?: boolean } = {}) {
-    const text = orderToKakaoText(o);
+  async function copyKakao(text: string) {
     try {
       if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(text);
@@ -102,9 +104,7 @@ export default function AdminOrderDetail() {
     } catch {
       // 복사 실패 시 수동 복사용 다이얼로그 노출
       setKakaoFallback(text);
-      if (!opts.silent) {
-        toast({ title: "자동 복사 실패", description: "표시된 내용을 수동으로 복사해 주세요.", variant: "destructive" });
-      }
+      toast({ title: "자동 복사 실패", description: "표시된 내용을 수동으로 복사해 주세요.", variant: "destructive" });
     }
   }
 
@@ -113,6 +113,7 @@ export default function AdminOrderDetail() {
     setCancelling(true);
     try {
       await apiRequest("POST", `/api/admin/orders/${id}/cancel`, {});
+      void queryClient.invalidateQueries({queryKey:["/api/admin/bean-flow"]});
       queryClient.invalidateQueries({ queryKey: ["/api/orders", id] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/orders"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
@@ -128,13 +129,20 @@ export default function AdminOrderDetail() {
 
 
   useEffect(() => {
-    if (order) {
-      setTrackingNo(order.trackingNo);
-      setAdminMemo(order.adminMemo);
-      // 관리자 지정 일자가 있으면 그 값을, 없으면 주문 생성일을 기본 표시
-      setEcountDate((order as any).ecountDate || toDateInputValue(order.createdAt));
+    if (order) setTrackingNo(order.trackingNo);
+  }, [order?.id, order?.trackingNo]);
+  useEffect(() => {
+    if (order) setAdminMemo(order.adminMemo);
+  }, [order?.id, order?.adminMemo]);
+  useEffect(() => {
+    if (order) setEcountDate(order.ecountDate || toDateInputValue(order.createdAt));
+  }, [order?.id, order?.ecountDate, order?.createdAt]);
+  useEffect(() => {
+    if (job?.confirmedAt && order?.status === 'pending') {
+      void refetch();
+      void queryClient.invalidateQueries({queryKey:["/api/admin/orders"]});
     }
-  }, [order]);
+  }, [job?.confirmedAt, order?.status, refetch]);
 
   async function patch(body: any, msg: string): Promise<void> {
     if (savingLock.current) return;
@@ -143,6 +151,7 @@ export default function AdminOrderDetail() {
     try {
       const response = await apiRequest("PATCH", `/api/admin/orders/${id}`, body);
       const updated: Order = await response.json();
+      void queryClient.invalidateQueries({queryKey:["/api/admin/bean-flow"]});
       queryClient.invalidateQueries({ queryKey: ["/api/orders", id] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/orders"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
@@ -178,6 +187,8 @@ export default function AdminOrderDetail() {
         ) : (
           <>
             <OrderProgressSummary key={order.id} order={order}/>
+            {handoff.isError ? <button className="no-print underline text-sm" onClick={()=>handoff.refetch()}>발주문 다시 불러오기</button>
+              : job && <BeanHandoffPanel key={job.id} job={job} copy={copyKakao}/>}
             <nav className="flow-links no-print" aria-label="주문 상세 바로가기">
               <button type="button" onClick={()=>document.getElementById("flow-shipping")?.focus()}>출고·송장 ↓</button>
               <a href="#/admin/roastery-shipping/review">송장 검토 목록</a>
@@ -252,14 +263,14 @@ export default function AdminOrderDetail() {
                   )}
                 </Button>
                 {/* #4 카톡 발주 형식 수동 복사 */}
-                <Button
+                {handoff.data?.job===null && !handoff.isError && <Button
                   variant="outline"
-                  onClick={() => copyKakao(order)}
+                  onClick={() => copyKakao(orderToKakaoText(order))}
                   disabled={order.status === "cancelled"}
                   data-testid="button-copy-kakao"
                 >
                   <Copy className="mr-1.5 h-4 w-4" /> 카톡 형식 복사
-                </Button>
+                </Button>}
                 <Button
                   variant="outline"
                   onClick={() => setEditing((v) => !v)}

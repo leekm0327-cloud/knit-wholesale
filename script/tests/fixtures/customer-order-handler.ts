@@ -25,9 +25,9 @@ export function customerOrderHandler(storage: any) {
   let handler: any;
   const app = { patch: (_path: string, _auth: unknown, fn: any) => { handler = fn; } };
   const code = transformSync(`${snippets.recompute}\n${snippets.patch};`, { loader: "ts" }).code;
-  new Function("app", "requireAuth", "storage", "updateOrderItemsSchema", "getActor", code)(
+  new Function("app", "requireAuth", "storage", "updateOrderItemsSchema", "getActor", "isStaffBeanOrder", "sqlite", code)(
     app, () => {}, storage, updateOrderItemsSchema,
-    async () => ({ actorUserId: 0, actorName: "fixture", actorEmail: "fixture@example.invalid", actorRole: "customer" }),
+    async () => ({ actorUserId: 0, actorName: "fixture", actorEmail: "fixture@example.invalid", actorRole: "customer" }), () => false, null,
   );
   return handler;
 }

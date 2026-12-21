@@ -1,6 +1,7 @@
 import { BackToSearch, DayIndex } from "@/components/AdminRecords";
 import { useTodayTarget } from '@/lib/today-target';
 import {OrderTaxLink} from '@/components/OrderTaxLink';
+import {BeanOverviewPanel} from '@/components/BeanFlow';
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { adminOrderReviewKey, adminOrderState, effectiveOrderDate, emptyOrderView, filterAdminOrders, kstOrderDate, orderConfirmDescription, orderItems, orderShop, orderViewHref, orderViewParams, readOrderView, type OrderView } from "@/lib/admin-order-view";
@@ -78,6 +79,7 @@ export default function AdminOrders() {
         return;
       }
       const response = await apiRequest("PATCH", `/api/admin/orders/${o.id}`, { status: next });
+      void queryClient.invalidateQueries({queryKey:["/api/admin/bean-flow"]});
       const updated: Order = await response.json();
       void queryClient.invalidateQueries({ queryKey: ["/api/admin/orders"] });
       void queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
@@ -138,6 +140,7 @@ export default function AdminOrders() {
           </Button><OrderTaxLink/></div>
         </div>
 
+        <BeanOverviewPanel/>
         <nav className="flow-links" aria-label="출고와 송장">
           <a href="#/admin/roastery-shipping/partial">부분출고</a>
           <a href="#/admin/roastery-shipping/review">송장 검토</a>

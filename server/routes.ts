@@ -6,6 +6,8 @@ import {getRoasteryCredentialVersion} from './roastery-accounts';
 import {isStaffBeanOrder} from './staff-bean-orders';
 import {registerCustomerOrderReads} from './customer-shipping';
 import {registerRoasteryShipping} from './roastery-shipping';
+import { registerBeanFlow, startBeanTimer } from "./bean-flow";
+import { completionSmsTarget, sendCompletionSms } from "./alimtalk";
 import { confirmCustomerOrder, OrderConfirmationError } from "./order-confirmation";
 import { registerSmartstoreRoutes } from "./smartstore-routes";
 import { registerCafe24Routes } from "./cafe24-routes";
@@ -95,6 +97,31 @@ function toPublic(c: Customer): PublicCustomer {
   if(c.role === "roastery") return {id:c.id,role:c.role,businessName:c.businessName} as PublicCustomer;
   const { password, ...rest } = c;
   return rest;
+}
+
+// One confirmation notification path, whether the owner or the scheduler confirmed.
+function notifyProcessed(updated: import("@shared/schema").Order, customer: Customer,
+  baseUrl = process.env.PUBLIC_URL || "https://wholesale.knitcoffee.co.kr") {
+  sendOrderProcessedEmail({
+    orderId: updated.id,
+    orderNo: updated.orderNo,
+    businessName: customer.businessName,
+    taxEmail: customer.taxEmail || customer.email,
+    items: JSON.parse(updated.items),
+  }, baseUrl).catch((e) => console.error("[email] 처리완료 메일 실패:", e));
+
+  // 거래처에게 주문 접수 확인 알림톡.
+  // 주문이 들어온 순간이 아니라 확인이 끝난 이 시점에 보낸다. 같은 날 추가 주문이
+  // 기존 건에 합쳐지더라도 최종 확정된 내용으로 한 번만 나간다.
+  // 실패해도 상태 변경은 그대로 진행된다.
+  sendOrderReceived({
+    customerId: customer.id,
+    businessName: customer.businessName,
+    phone: customer.phone,
+    orderNo: updated.orderNo,
+    totalAmount: updated.totalAmount,
+    orderId: updated.id,
+  }).catch((e) => console.warn("[alimtalk] 처리완료 알림 실패:", e?.message ?? e));
 }
 
 function genOrderNo(): string {
@@ -294,8 +321,13 @@ export async function registerRoutes(
   installOrderTrackingGuard(sqlite);
   registerCafe24Routes(app, sqlite, requireAdmin, requireOwner);
   registerSmartstoreRoutes(app, requireAdmin, {db:sqlite});
-  registerBankReview(app, sqlite, requireOwner);
+  const bankConnection = registerBankReview(app, sqlite, requireOwner);
   registerPurchaseLinks(app, sqlite, requireAdmin);
+  const beanFlow = registerBeanFlow(app, sqlite, requireAdmin, requireOwner, {
+    credentials: bankConnection, notifyCustomer: notifyProcessed, smsTarget: completionSmsTarget,
+    notifyOwner: sendCompletionSms,
+  });
+  startBeanTimer(httpServer, beanFlow);
   registerSettlements(app, sqlite, requireOwner);
 
   // actor 정보 추출 헬퍼
@@ -686,7 +718,7 @@ export async function registerRoutes(
 
   // ===== Orders (거래처) =====
   app.post("/api/orders/preview", requireAuth, (req, res, next) => {
-    try { res.json(confirmCustomerOrder(db, req.session.userId!, req.body, undefined, id=>!isStaffBeanOrder(sqlite,id)).quote); }
+    try { res.json(confirmCustomerOrder(db, req.session.userId!, req.body, undefined, id=>!isStaffBeanOrder(sqlite,id), beanFlow).quote); }
     catch (e) {
       if (e instanceof OrderConfirmationError) return res.status(e.status).json({ message: e.message });
       next(e);
@@ -695,7 +727,7 @@ export async function registerRoutes(
 
   app.post("/api/orders", requireAuth, async (req, res) => {
     let saved;
-    try { saved = confirmCustomerOrder(db, req.session.userId!, req.body, genOrderNo(), id=>!isStaffBeanOrder(sqlite,id)); }
+    try { saved = confirmCustomerOrder(db, req.session.userId!, req.body, genOrderNo(), id=>!isStaffBeanOrder(sqlite,id), beanFlow); }
     catch (e) {
       if (e instanceof OrderConfirmationError) return res.status(e.status).json({ message: e.message });
       throw e;
@@ -1018,8 +1050,8 @@ export async function registerRoutes(
       ...(req.body.desiredDate === undefined ? {} : { desiredDate: parsed.data.desiredDate }),
       note: parsed.data.note ?? "",
       quickRequest: parsed.data.quickRequest ? 1 : 0,
-    });
-    if (!updated) return res.status(404).json({ message: "주문 없음" });
+    }, order);
+    if (!updated) return res.status(409).json({ message: "주문이 변경되었거나 이미 확정되었습니다. 주문 내역을 다시 확인해 주세요." });
 
     const actor = await getActor(req);
     await storage.logActivity({
@@ -1049,8 +1081,8 @@ export async function registerRoutes(
       status: "cancelled",
       cancelledAt: Date.now(),
       cancelledBy: req.session.userId!,
-    });
-    if (!updated) return res.status(404).json({ message: "주문 없음" });
+    }, order);
+    if (!updated) return res.status(409).json({ message: "주문이 변경되었거나 이미 확정되었습니다. 주문 내역을 다시 확인해 주세요." });
 
     const actor = await getActor(req);
     await storage.logActivity({
@@ -2480,15 +2512,17 @@ export async function registerRoutes(
       patch.quickRequest = patch.quickRequest ? 1 : 0;
     }
 
+    if (Object.keys(patch).some(key=>key!=="adminMemo" && key!=="trackingNo") && beanFlow.issuing(order.id))
+      return res.status(409).json({message:"세금계산서 발행 중입니다. 발행 상태를 확인한 뒤 다시 시도해 주세요."});
     let updated;
     try {
-      updated = await storage.updateOrder(Number(req.params.id), patch);
+      updated = await storage.updateOrder(Number(req.params.id), patch, order);
     } catch (error) {
       const message = orderTrackingConflictMessage(error);
       if (message) return res.status(409).json({message});
       throw error;
     }
-    if (!updated) return res.status(404).json({ message: "주문 없음" });
+    if (!updated) return res.status(409).json({ message: "주문이 변경되었습니다. 새로고침해 주세요." });
 
     if (itemsChanged || patch.ecountDate !== undefined || patch.status === "done") {
       try { syncManagedPurchase(sqlite, updated.id, req.session.userId!); }
@@ -2543,26 +2577,7 @@ export async function registerRoutes(
           const baseUrl = process.env.PUBLIC_URL ||
             (req.headers.origin as string) ||
             `${req.protocol}://${req.headers.host}`;
-          sendOrderProcessedEmail({
-            orderId: updated.id,
-            orderNo: updated.orderNo,
-            businessName: customer.businessName,
-            taxEmail: customer.taxEmail || customer.email,
-            items: JSON.parse(updated.items),
-          }, baseUrl).catch((e) => console.error("[email] 처리완료 메일 실패:", e));
-
-          // 거래처에게 주문 접수 확인 알림톡.
-          // 주문이 들어온 순간이 아니라 확인이 끝난 이 시점에 보낸다. 같은 날 추가 주문이
-          // 기존 건에 합쳐지더라도 최종 확정된 내용으로 한 번만 나간다.
-          // 실패해도 상태 변경은 그대로 진행된다.
-          sendOrderReceived({
-            customerId: customer.id,
-            businessName: customer.businessName,
-            phone: customer.phone,
-            orderNo: updated.orderNo,
-            totalAmount: updated.totalAmount,
-            orderId: updated.id,
-          }).catch((e) => console.warn("[alimtalk] 처리완료 알림 실패:", e?.message ?? e));
+          notifyProcessed(updated,customer,baseUrl);
         }
 
         if (req.body.skipAutoPurchase !== true && order.status === "pending" && !updated.autoPurchaseId) {
@@ -2587,13 +2602,15 @@ export async function registerRoutes(
     if (!order) return res.status(404).json({ message: "주문을 찾을 수 없습니다." });
     if (order.status === "cancelled")
       return res.status(400).json({ message: "이미 취소된 주문입니다." });
+    if (beanFlow.issuing(id))
+      return res.status(409).json({message:"세금계산서 발행 중입니다. 발행 상태를 확인한 뒤 취소해 주세요."});
 
     const updated = await storage.updateOrder(id, {
       status: "cancelled",
       cancelledAt: Date.now(),
       cancelledBy: req.session.userId!,
-    });
-    if (!updated) return res.status(404).json({ message: "주문 없음" });
+    }, order);
+    if (!updated) return res.status(409).json({ message: "주문이 변경되었습니다. 새로고침해 주세요." });
 
     // 확정 발주는 주문 취소와 별도로 정산 조정한다.
     // 발생주의 연동: 미확정 자동 발주만 함께 삭제한다.
