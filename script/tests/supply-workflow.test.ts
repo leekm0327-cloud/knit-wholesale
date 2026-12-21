@@ -17,8 +17,18 @@ CREATE TABLE products(id INTEGER PRIMARY KEY,name TEXT,category TEXT,available I
 CREATE TABLE product_categories(key TEXT,is_bean INTEGER);INSERT INTO product_categories VALUES('blend',1),('bag',0);
 CREATE TABLE supply_orders(id INTEGER PRIMARY KEY AUTOINCREMENT,order_date TEXT,vendor TEXT,body TEXT,amount INTEGER,staff_id INTEGER,staff_name TEXT,created_at INTEGER,updated_at INTEGER);
 INSERT INTO supply_orders VALUES(1,'2026-08-01','기존','과거 기록',1000,1,'직원 A',1,1);`);
+// Simulate a structured order saved before specifications were a separate column.
+sql.exec(`CREATE TABLE supply_record_lines (
+  order_id INTEGER NOT NULL REFERENCES supply_orders(id) ON DELETE CASCADE,position INTEGER NOT NULL,
+  name TEXT NOT NULL,quantity_milli INTEGER NOT NULL,unit_price INTEGER NOT NULL,remark TEXT NOT NULL,
+  PRIMARY KEY(order_id,position));
+INSERT INTO supply_orders VALUES(2,'2026-08-01','','시험 재료 1kg × 1',1000,1,'직원 A',1,1);
+INSERT INTO supply_record_lines VALUES(2,0,'시험 재료 1kg',1000,1000,'');`);
 initSupplyWorkflow(db);
 initSupplyWorkflow(db);
+assert.equal((sql.prepare('SELECT spec FROM supply_record_lines WHERE order_id=2').get() as any).spec,'');
+assert.equal((sql.prepare('SELECT count(*) AS n FROM supply_items').get() as any).n,1);
+sql.exec('DELETE FROM supply_orders WHERE id=2');
 assert.equal((sql.prepare('SELECT amount FROM supply_orders WHERE id=1').get() as any).amount, 1000);
 const app = express();
 app.use(express.json());
@@ -156,6 +166,60 @@ try {
     sql.prepare('DELETE FROM supply_orders WHERE id=?').run(converted.id);
     assert.equal(count(),prior-3);
     assert.equal((await call('GET','/supply-item-names')).data.length,1);
+    const catalog=async()=> (await call('GET','/supply-items')).data;
+    assert.equal((await call('GET','/supply-items',undefined,3)).status,401);
+    assert.equal((await admin('GET','/supply-items',undefined,false)).status,403);
+    const base={name:'무염버터',spec:'450g',unitPrice:8100,quantity:2,remark:'냉장'};
+    const alternate={...base,name:'버터 무염',spec:'450 g',quantity:1,unitPrice:7700};
+    const pack={...base,spec:'200g',unitPrice:4500};
+    const send=(data:any[],date='2027-02-10')=>call('POST','/supply-board',{...entry,orderDate:date,lines:data});
+    assert.equal((await send([{...base,spec:'1'.repeat(61)}])).status,400);
+    const multi=(await send([base,alternate,pack])).data;
+    assert.equal(multi.amount,32900);
+    assert.equal(multi.body.split('\n')[0],'무염버터 · 450g × 2');
+    const legacyClient=await call('PATCH','/supply-board/'+multi.id,{version:multi.updatedAt,lines:[{...base,spec:undefined}]});
+    assert.equal(legacyClient.status,409);
+    await send([{...base,unitPrice:6800,quantity:1}],'2027-02-02');
+    const cancelled=(await send([{...base,unitPrice:1}],'2027-02-12')).data;
+    assert.equal((await call('POST','/supply-board/'+cancelled.id+'/status',{version:cancelled.updatedAt,status:'cancelled',note:'취소'})).status,200);
+    const all=await catalog();
+    const primary=all.find((i:any)=>i.name===base.name && i.spec===base.spec);
+    const other=all.find((i:any)=>i.name===alternate.name);
+    const small=all.find((i:any)=>i.spec===pack.spec);
+    assert.equal(primary.orders,2);assert.equal(primary.lastPrice,8100);
+    const merge={action:'merge',sourceId:other.id,targetId:primary.id};
+    const change=(v:any)=>admin('POST','/supply-items',v);
+    assert.equal((await admin('POST','/supply-items',merge,false)).status,403);
+    assert.equal((await change({...merge,targetId:other.id})).status,400);
+    assert.equal((await change({...merge,targetId:small.id})).status,409);
+    assert.equal((await change(merge)).status,200);
+    assert.equal((await change(merge)).status,409);
+    initSupplyWorkflow(db);
+    const combined=await catalog();
+    const grouped=combined.find((i:any)=>i.id===primary.id);
+    assert.equal(grouped.lastPrice,7700);assert.equal(grouped.orders,2);
+    assert.equal(grouped.aliases[0].name,alternate.name);
+    assert(!combined.some((i:any)=>i.id===other.id));
+    const read=async()=> (await admin('GET','/supply-board?from=2027-02-01&to=2027-02-28')).data;
+    const merged=await read();
+    const original=merged.find((o:any)=>o.id===multi.id);
+    assert.equal(original.lines[1].name,alternate.name);
+    assert.equal(original.lines[1].canonical.name,base.name);
+    assert.equal(original.body,multi.body);assert.equal(original.updatedAt,multi.updatedAt);
+    assert.equal(original.amount,multi.amount);
+    assert.deepEqual(summarizeItems(merged),[
+      {name:base.name,spec:base.spec,orders:2,quantityMilli:4000,amount:30700},
+      {name:pack.name,spec:pack.spec,orders:1,quantityMilli:2000,amount:9000},
+    ]);
+    const third=(await send([{...base,name:'무염 버터 450g',spec:''}])).data;
+    const thirdId=(await catalog()).find((i:any)=>i.name===third.lines[0].name).id;
+    assert.equal((await change({...merge,sourceId:primary.id,targetId:thirdId})).status,200);
+    assert.equal((await catalog()).find((i:any)=>i.id===thirdId).aliases.length,2);
+    assert.equal((await change({...merge,action:'separate'})).status,409);
+    assert.equal((await change({...merge,action:'separate',targetId:thirdId})).status,200);
+    assert.deepEqual((await read()).find((o:any)=>o.id===multi.id).lines[1],alternate);
+    assert.equal((sql.prepare('SELECT COUNT(*) AS n FROM supply_item_changes WHERE admin_id=10').get() as any).n,4);
+    console.log('PASS: migration, roles, last price, grouping, aliases, pack separation, conflicts and restoration');
     console.log('PASS: item rows, server totals, rounding, staff/admin edits, duplicate names, conversion, history and cascade');
     console.log('PASS: additive migration, auth, bean-category privacy, decimals/history/conflicts, duplicate request guard, cross-month pending, validation, purchase/partial receipt/refund lifecycle and receipt attribution');
 }

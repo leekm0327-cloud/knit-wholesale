@@ -1,3 +1,4 @@
+import { itemUrl, useSupplyItemReview } from '@/components/SupplyItemInput';
 import { maxSupplyLines } from '@shared/supply-lines';
 import { addSupplyRow, draftLine, readLines, SupplyLineEditor, SupplyLineList, SupplyTotal, type DraftLine } from '@/components/SupplyLines';
 import { Plus, X } from 'lucide-react';
@@ -76,11 +77,11 @@ function SupplyBoard({ me }: {
     useEffect(() => { if (!form)
         return; const guard = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard); }, [!!form]);
     const q = useQuery<SupplyRecord[]>({ queryKey: ['supply-board', month], staleTime: 30000, refetchOnWindowFocus: true, enabled: area === 'ordered', queryFn: async () => { const res = await apiRequest('GET', `/api/staff/supply-board?month=${month}`); return res.json(); } });
-    const names = useQuery<string[]>({queryKey:['/api/staff/supply-item-names'],enabled:area==='ordered' && !!form?.rows,staleTime:30000});
+    const {review,dialog}=useSupplyItemReview(false);
     const v = useQuery<SupplyVendor[]>({ queryKey: ['/api/staff/supply-vendors'], enabled: area === 'ordered' && !!form && !form.rows });
     const t = useQuery<SupplyTemplate[]>({ queryKey: ['/api/staff/supply-templates'], enabled: area === 'ordered' && !!form && !form.rows });
     const invalidate = () => {
-        void queryClient.invalidateQueries({queryKey:['/api/staff/supply-item-names']});
+        void queryClient.invalidateQueries({queryKey:[itemUrl(false)]});
         queryClient.invalidateQueries({ queryKey: ['supply-board'] }); queryClient.invalidateQueries({ queryKey: ['/api/staff/supply-orders'] }); };
     function close() { if (!busy && confirm('작성 중인 내용을 닫을까요? 저장하지 않은 입력은 지워집니다.'))
         setForm(null); }
@@ -95,7 +96,7 @@ function SupplyBoard({ me }: {
             status: mode === 'edit' && r.status === 'needed' ? 'needed' : 'ordered',
             amount: mode === 'edit' && r.amount ? String(r.amount) : '',
             note: mode === 'copy' || mode === 'convert' ? '' : r.note,
-            rows: useRows ? (r.lines?.map(draftLine) || [draftLine()]) : undefined,
+            rows: useRows ? (r.lines?.map(line=>draftLine(mode==='copy' && line.canonical?{...line,...line.canonical}:line)) || [draftLine()]) : undefined,
             previousAmount: mode === 'copy' ? r.amount : undefined,
             reference: useRows && !r.lines ? [r.body,r.note].filter(Boolean).join('\n') : undefined,
         });
@@ -125,6 +126,11 @@ function SupplyBoard({ me }: {
         }
         setBusy(true);
         try {
+        if ('lines' in payload) {
+            const checked=await review(payload.lines);
+            if (!checked) return;
+            payload.lines=checked;
+        }
         if (form.convert)
             await apiRequest('POST', `/api/staff/supply-board/${form.id}/status`, { version: form.version, status: form.status, note: form.note, order: payload });
         else
@@ -159,7 +165,7 @@ function SupplyBoard({ me }: {
     const now = today();
     const records = all.filter(r => tab === 'needed' ? r.status === 'needed' : tab === 'ordered' ? active(r) : r.orderDate.startsWith(month));
     const matched = records.filter(r => (!filter || r.vendor === filter) &&
-        matchesSearch(search, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status], r.note, r.destination, r.expectedDate, ...(r.lines?.map(l=>l.remark) ?? [])]));
+        matchesSearch(search, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status], r.note, r.destination, r.expectedDate, ...(r.lines?.flatMap(l=>[l.remark,l.canonical?.name,l.canonical?.spec]) ?? [])]));
     const matchesDue = (r: SupplyRecord, id: string) => id === 'all' || arrival(r, now) === id || r.status === id;
     const narrowed = tab === 'ordered' && due !== 'all';
     const shown = narrowed ? matched.filter(r => matchesDue(r, due)) : matched;
@@ -183,7 +189,7 @@ function SupplyBoard({ me }: {
               지난 발주 {won(form.previousAmount)}원 · 이번 수량과 단가를 확인해 주세요.</p>}
             {form.reference && <div className="sl-reference"><strong>{form.convert?'발주 요청 내용':'이전 기록'}</strong>
               <p>{form.reference}</p><span>위 내용을 참고해 실제 주문한 품목을 입력해 주세요.</span></div>}
-            <SupplyLineEditor names={names.data} rows={form.rows} onChange={rows=>update({rows})}/>
+            <SupplyLineEditor rows={form.rows} onChange={rows=>update({rows})}/>
             <SupplyExtras form={form} update={update}/>
             <div className="sl-save">
               {validation && <div role="alert">{validation}</div>}
@@ -193,6 +199,7 @@ function SupplyBoard({ me }: {
               <button type="button" onClick={save}>{busy?'저장 중…':form.id && !form.convert?'수정 저장':'기록 저장'}</button>
             </div>
           </fieldset>
+          {dialog}
         </section>;
     }
     return <>

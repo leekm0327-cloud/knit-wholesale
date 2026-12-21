@@ -1,19 +1,20 @@
-import { useId, useRef, useState } from 'react';
+import { SupplyItemInput, useSupplyItems } from './SupplyItemInput';
+import { useRef, useState } from 'react';
 import { Plus, Trash2, Undo2 } from 'lucide-react';
-import { cleanItemName, lineAmount, maxSupplyAmount, maxSupplyLines, maxSupplyQuantity, orderAmount, summarizeItems,
+import { cleanItemName, itemKey, itemLabel, lineAmount, maxSupplyAmount, maxSupplyLines, maxSupplyQuantity, orderAmount, summarizeItems,
   type SupplyLine } from '@shared/supply-lines';
 import type { SupplyRecord } from '@shared/supply-workflow';
 import { won } from '@/lib/format';
 import './supply-lines.css';
 
 export type DraftLine = {
-  key:string; name:string; quantity:string; unitPrice:string; remark:string;
+  key:string; name:string; spec?:string; autoPrice?:boolean; quantity:string; unitPrice:string; remark:string;
 };
 export const draftLine = (line?: SupplyLine): DraftLine => ({
-  key: Math.random().toString(36).slice(2), name: line?.name ?? '', quantity: line ? String(line.quantity) : '',
+  key: Math.random().toString(36).slice(2), name: line?.name ?? '', spec:line?.spec ?? '', quantity: line ? String(line.quantity) : '',
   unitPrice: line ? String(line.unitPrice) : '', remark: line?.remark ?? '',
 });
-const blank = (l:DraftLine) => !l.name.trim() && !l.quantity && !l.unitPrice && !l.remark.trim();
+const blank = (l:DraftLine) => !l.name.trim() && !l.spec?.trim() && !l.quantity && !l.unitPrice && !l.remark.trim();
 const qtyOk = (v:string) => /^(?:\d+|\d*\.\d{1,3})$/.test(v) && Number(v)>0 && Number(v)<=maxSupplyQuantity;
 const priceOk = (v:string) => /^\d+$/.test(v) && Number(v)<=maxSupplyAmount;
 const amount = (l:DraftLine) => qtyOk(l.quantity) && priceOk(l.unitPrice)
@@ -31,7 +32,7 @@ export function readLines(rows: DraftLine[]) {
       document.getElementById('sl-'+r.key+'-'+field)?.focus();
       throw Error((i+1)+'번째 품목 · '+message);
     }
-    lines.push({name:cleanItemName(r.name),quantity:Number(r.quantity),unitPrice:Number(r.unitPrice),remark:r.remark.trim()});
+    lines.push({name:cleanItemName(r.name),spec:cleanItemName(r.spec || ''),quantity:Number(r.quantity),unitPrice:Number(r.unitPrice),remark:r.remark.trim()});
   }
   if (!lines.length) {
     document.getElementById('sl-'+rows[0].key+'-name')?.focus();
@@ -62,8 +63,8 @@ export function addSupplyRow(rows:DraftLine[],onChange:(rows:DraftLine[])=>void)
   });
 }
 
-export function SupplyLineEditor({rows,onChange,names=[]}:{rows:DraftLine[];onChange:(rows:DraftLine[])=>void;names?:string[]}) {
-  const listId=useId();
+export function SupplyLineEditor({rows,onChange,admin=false}:{rows:DraftLine[];onChange:(rows:DraftLine[])=>void;admin?:boolean}) {
+  const items=useSupplyItems(admin);
   const root=useRef<HTMLDivElement>(null);
   const [notes,show]=useState<Record<string,boolean>>({});
   const [removed,remember]=useState<{row:DraftLine;index:number}>();
@@ -83,22 +84,24 @@ export function SupplyLineEditor({rows,onChange,names=[]}:{rows:DraftLine[];onCh
     onChange(rest.length ? rest : [draftLine()]);
   }
   return <div className="sl-editor" ref={root}>
-    {!!names.length && <datalist id={listId}>{names.map(name=><option key={name} value={name}/>)}</datalist>}
+    {items.isError && <p role="alert">추천 품목을 불러오지 못했어요. <button type="button" onClick={()=>items.refetch()}>다시 시도</button></p>}
     <div className="sl-columns sl-head" aria-hidden="true">
-      <span></span><span>품목</span><span>수량</span><span>단가 (원)</span><span>총액 (원)</span><span>비고</span>
+      <span></span><span>품목명 · 규격</span><span>수량</span><span>단가 (원)</span><span>총액 (원)</span><span>비고</span>
     </div>
     {rows.map((r,i)=>{
       const noteOpen=notes[r.key] ?? !!r.remark;
       const total=amount(r);
-      function input(field:'name'|'quantity'|'unitPrice'|'remark',label:string,placeholder:string) {
+      function patch(values:Partial<DraftLine>) {
+        onChange(rows.map((line,index)=>index===i?{...line,...values}:line));
+      }
+      function input(field:'quantity'|'unitPrice'|'remark',label:string,placeholder:string) {
         const price=field==='unitPrice', qty=field==='quantity';
         const value=r[field];
         return <label className={'sl-'+field} data-expanded={noteOpen}>
-          <span>{label}</span>
+          <span>{price && r.autoPrice?'최근 단가 (원)':label}</span>
           <input id={'sl-'+r.key+'-'+field} aria-label={(i+1)+'번 '+label} type="text"
             inputMode={price?'numeric':qty?'decimal':'text'} enterKeyHint="next"
-            list={field==='name' && names.length>0 && value.trim() ? listId : undefined}
-            autoComplete="off" maxLength={field==='remark'?200:field==='name'?100:16}
+            autoComplete="off" maxLength={field==='remark'?200:16}
             value={price && priceOk(value) ? Number(value).toLocaleString('ko-KR') : value}
             placeholder={placeholder}
             aria-invalid={!!value && ((price && !priceOk(value)) || (qty && !qtyOk(value)))}
@@ -119,22 +122,22 @@ export function SupplyLineEditor({rows,onChange,names=[]}:{rows:DraftLine[];onCh
                 });
               }
               if (qty && /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(next)) next=next.replace(/,/g,'');
-              onChange(rows.map((line,index)=>index===i?{...line,[field]:next}:line));
+              patch({[field]:next,...(price?{autoPrice:false}:{})});
             }}
             onKeyDown={e=>{
               if (e.key!=='Enter' || e.nativeEvent.isComposing) return;
               e.preventDefault();
-              if (field==='name') focus(r,'quantity');
-              else if (qty) focus(r,'unitPrice');
+              if (qty) focus(r,'unitPrice');
               else if (price && root.current?.querySelector<HTMLElement>('#sl-'+r.key+'-remark')?.offsetWidth) focus(r,'remark');
               else if (rows[i+1]) focus(rows[i+1]);
               else add();
             }}/>
+          {price && r.autoPrice && <small className="sl-last-price">최근 단가</small>}
         </label>;
       }
       return <div className="sl-columns sl-row" key={r.key} role="group" aria-label={(i+1)+'번째 품목'}>
         <span className="sl-number">{String(i+1).padStart(2,'0')}</span>
-        {input('name','품목','품목 예) 무염버터 450g')}
+        <SupplyItemInput row={r} index={i} items={items.data ?? []} change={patch} next={field=>focus(r,field)}/>
         {input('quantity','수량','0')}
         {input('unitPrice','단가 (원)','0')}
         <div className="sl-amount"><span>총액</span><output>{total===null ? '—' : won(total)}</output></div>
@@ -160,7 +163,7 @@ export function SupplyLineEditor({rows,onChange,names=[]}:{rows:DraftLine[];onCh
 
 export function SupplyLineList({lines}:{lines:SupplyLine[]}) {
   return <div className="sl-list">{lines.map((l,i)=><div key={i}>
-    <span><b>{l.name}</b><small>{l.quantity} × {won(l.unitPrice)}{l.remark && ' · '+l.remark}</small></span>
+    <span><b>{itemLabel(l)}</b>{l.canonical && <small>대표 품목 · {itemLabel(l.canonical)}</small>}<small>{l.quantity} × {won(l.unitPrice)}{l.remark && ' · '+l.remark}</small></span>
     <strong>{won(lineAmount(l))}</strong>
   </div>)}</div>;
 }
@@ -170,9 +173,9 @@ export function ItemReport({records}:{records:SupplyRecord[]}) {
   if (!items.length) return null;
   return <details className="sl-report">
     <summary>품목별 발주 집계 <span>{items.length}개 품목</span></summary>
-    <p className="ops-meta">선택 기간의 새 양식만 집계 · 같은 품목명 기준 · 취소 및 환불 완료 제외</p>
+    <p className="ops-meta">선택 기간의 새 양식만 집계 · 대표 품목과 규격 기준 · 취소 및 환불 완료 제외</p>
     <table><thead><tr><th>품목</th><th>발주 건수</th><th>수량</th><th>총액</th></tr></thead>
-      <tbody>{items.map(item=><tr key={item.name}><td>{item.name}</td><td>{item.orders}건</td>
+      <tbody>{items.map(item=><tr key={itemKey(item)}><td>{item.name}{item.spec && <small>{item.spec}</small>}</td><td>{item.orders}건</td>
         <td>{item.quantityMilli/1000}</td><td>{won(item.amount)}</td></tr>)}</tbody></table>
   </details>;
 }

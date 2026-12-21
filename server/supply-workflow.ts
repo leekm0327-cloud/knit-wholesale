@@ -1,5 +1,6 @@
 import { attachLines, initSupplyLines, lineFields, replaceLines, supplyLines } from './supply-lines';
-import type { SupplyLine } from '../shared/supply-lines';
+import { changeSupplyItem, itemChange, supplyCatalog } from './supply-items';
+import { itemLabel, type SupplyLine } from '../shared/supply-lines';
 import type { Express, RequestHandler } from 'express';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
@@ -14,7 +15,7 @@ const legacy = fields.extend({ lines: z.never().optional() });
 const orderInput = z.union([itemized, legacy]);
 const create = z.intersection(orderInput, z.object({ status: z.enum(['needed', 'ordered', 'received']) }))
     .refine(p => !p.lines || p.status !== 'needed', '발주 기록으로 저장해 주세요.');
-const describeLines = (lines:SupplyLine[]) => lines.map(l => l.name+' '+l.quantity+' × '+l.unitPrice+'원'+(l.remark ? ' ('+l.remark+')' : '')).join('\n');
+const describeLines = (lines:SupplyLine[]) => lines.map(l => itemLabel(l)+' '+l.quantity+' × '+l.unitPrice+'원'+(l.remark ? ' ('+l.remark+')' : '')).join('\n');
 const transitions: Record<SupplyState, SupplyState[]> = { needed: ['ordered', 'received', 'cancelled'], ordered: ['partial', 'received', 'cancelled', 'refund_pending'], partial: ['received', 'refund_pending'], received: ['refund_pending'], cancelled: [], refund_pending: ['refunded', 'ordered', 'received'], refunded: [], recorded: ['ordered', 'received', 'cancelled', 'refund_pending'] };
 const kg = z.number().finite().min(0).max(10000).refine(v => Math.abs(v * 1000 - Math.round(v * 1000)) < 0.00001, '소수점 셋째 자리까지 입력해 주세요.');
 const select = `SELECT o.id,o.order_date AS orderDate,o.vendor,o.body,o.amount,o.staff_id AS staffId,o.staff_name AS staffName,o.updated_at AS updatedAt,COALESCE(m.status,'recorded') AS status,COALESCE(m.destination,'') AS destination,COALESCE(m.expected_date,'') AS expectedDate,COALESCE(m.link,'') AS link,COALESCE(m.note,'') AS note,COALESCE(m.received_by,'') AS receivedBy,m.received_at AS receivedAt,m.product_id AS productId FROM supply_orders o LEFT JOIN supply_order_meta m ON m.order_id=o.id`;
@@ -59,11 +60,9 @@ export function registerSupplyWorkflow(app: Express, db: Database.Database, auth
         return null;
     } return row; };
     app.get('/api/staff/supply-item-names',auth,route((_req,res)=>{
-        const rows = db.prepare("SELECT l.name FROM supply_record_lines l JOIN supply_orders o ON o.id=l.order_id " +
-            "JOIN supply_order_meta m ON m.order_id=o.id WHERE m.status NOT IN ('needed','cancelled','refunded') " +
-            "GROUP BY l.name ORDER BY COUNT(DISTINCT l.order_id) DESC, MAX(l.order_id) DESC, l.name LIMIT 200").all() as {name:string}[];
-        res.json(rows.map(row=>row.name));
+        res.json(Array.from(new Set(supplyCatalog(db).map(item=>item.name))).slice(0,200));
     }));
+    app.get('/api/staff/supply-items',auth,route((_req,res)=>res.json(supplyCatalog(db))));
     app.get('/api/staff/supply-board', auth, route((req, res) => { const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).parse(req.query.month); res.json(attachLines(db,db.prepare(select + ` WHERE substr(o.order_date,1,7)=? OR m.status IN ('needed','ordered','partial','refund_pending') ORDER BY o.order_date DESC,o.id DESC`).all(month))); }));
     app.post('/api/staff/supply-board', auth, route((req, res, me) => { const p = create.parse(req.body); res.json(get(db.transaction(() => insert(p, me))())); }));
     // Read the version and receipt state inside the same write transaction.
@@ -79,6 +78,11 @@ export function registerSupplyWorkflow(app: Express, db: Database.Database, auth
                 return null;
             }
             const p = orderInput.parse({...row, ...patch});
+            // Older open tabs do not send a spec field. Don't let them erase saved sizes.
+            if ('lines' in patch && row.lines?.some((l:SupplyLine)=>l.spec) && p.lines?.some(l=>l.spec===undefined)) {
+                res.status(409).json({message:'규격을 포함한 최신 입력 화면에서 다시 수정해 주세요.'});
+                return null;
+            }
             const now = Math.max(Date.now(), row.updatedAt + 1);
             db.prepare('UPDATE supply_orders SET order_date=?,vendor=?,body=?,amount=?,updated_at=? WHERE id=?').run(p.orderDate,p.vendor,p.body,row.status === 'needed' ? 0 : p.amount,now,row.id);
             replaceLines(db,row.id,p.lines);
@@ -95,6 +99,14 @@ export function registerSupplyWorkflow(app: Express, db: Database.Database, auth
     };
     app.patch(['/api/staff/supply-board/:id','/api/staff/supply-orders/:id'],auth,route((req,res,me)=>edit(req,res,me,true)));
     if (admin) {
+        app.get('/api/admin/staff/supply-items',admin,(_req,res)=>res.json(supplyCatalog(db)));
+        app.post('/api/admin/staff/supply-items',admin,(req,res)=>{
+            const action=itemChange.safeParse(req.body);
+            if (!action.success) { res.status(400).json({message:'두 품목을 다시 선택해 주세요.'}); return; }
+            const message=changeSupplyItem(db,action.data,Number(req.session.userId));
+            if (message) { res.status(409).json({message}); return; }
+            res.json({ok:true});
+        });
         app.get('/api/admin/staff/supply-board',admin,(req,res,next)=>{try {
             const from = date.parse(req.query.from), to = date.parse(req.query.to);
             res.json(attachLines(db,req.query.pending==='1'

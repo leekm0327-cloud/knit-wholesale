@@ -1,5 +1,5 @@
 /* Keep a single DOM and focus order for the phone and the desktop sheet. */
-.sl-sheet,.sl-editor,.sl-list,.sl-report,.sl-total {
+.sl-sheet,.sl-editor,.sl-list,.sl-report,.sl-total,.sl-manage,.sl-confirm {
   --sl-ink:var(--knit-ink,#19241f); --sl-accent:var(--knit-action,#185b45);
   --sl-rule:#dce2de; --sl-muted:#58645f;
   color:var(--sl-ink); font-variant-numeric:tabular-nums; min-width:0;
@@ -66,12 +66,14 @@
 .sl-list b { font-weight:520 }
 .sl-list small { display:block; font-size:13px; margin-top:2px; color:var(--sl-muted) }
 .sl-list strong { flex-shrink:0 }
-.sl-report { margin:16px 0 24px; border-block:1px solid var(--sl-rule); padding:0 0 3px }
-.sl-report summary { min-height:48px; padding:14px 0; font-size:15px; font-weight:620; cursor:pointer }
+.sl-report { margin:16px 0 0; border-block:1px solid var(--sl-rule); padding:0 0 3px }
+.sl-report summary,.sl-manage summary { min-height:48px; padding:14px 0; font-size:15px; font-weight:620; cursor:pointer }
 .sl-report summary span { font-size:13px; color:var(--sl-accent); margin-left:6px }
 .sl-report table { width:100%; font-size:14px; margin:12px 0 }
 .sl-report :is(th,td) { padding:10px 5px; text-align:right; border-bottom:1px solid var(--sl-rule) }
 .sl-report :is(th,td):first-child { text-align:left; width:38% }
+.sl-report td:first-child,.sl-list span {overflow-wrap:anywhere}
+.sl-report td small {display:block;font-size:12px;color:var(--sl-muted)}
 .sl-report th { font-size:12px; color:var(--sl-muted); white-space:nowrap }
 .store-ops .ops-order-actions:has(.sl-editor),.store-ops .ops-order-actions .supply-correction:has(.sl-editor) { width:100%; display:block }
 .store-ops .supply-editor:has(.sl-editor) {min-width:0;max-width:100%;width:100%}
@@ -79,9 +81,11 @@
   .sl-head {display:none}
   .sl-editor .sl-row { grid-template-columns:28px minmax(0,.57fr) minmax(0,1fr) minmax(0,.42fr) 49px 24px; gap:8px; padding:13px 0 15px }
   .sl-row .sl-number { grid-area:1/1 }
-  .sl-row .sl-name { grid-area:1/2/2/5 }
+  .sl-row .sl-product { grid-area:1/2/2/5 }
   .sl-row .sl-note-toggle { grid-area:1/5; display:grid }
   .sl-row .sl-delete { grid-area:1/6; justify-self:center }
+  .sl-row :is(.sl-number,.sl-note-toggle,.sl-delete) { align-self:start }
+  .sl-row .sl-number { margin-top:7px }
   .sl-row .sl-quantity { grid-area:2/1/3/3 }
   .sl-row .sl-unitPrice { grid-area:2/3/3/4 }
   .sl-row .sl-amount { grid-area:2/4/3/7; align-self:start }
@@ -125,4 +129,90 @@
   .sl-sheet .sl-meta :is(input,select) {padding:0 4px;font-size:14px}
   .sl-sheet .sl-save {gap:5px}
   .sl-total>span {font-size:11px}
+}
+
+.sl-product { position:relative; min-width:0 }
+.sl-row:has(.sl-suggestions) {z-index:5}
+.sl-product:has(.sl-suggestions) {scroll-margin-block:70px 240px}
+.sl-editor .sl-product .sl-name,.sl-editor .sl-product .sl-spec {display:block}
+.sl-editor .sl-row .sl-product label.sl-name input {border-radius:4px 4px 0 0;font-weight:580;position:relative}
+.sl-editor .sl-row .sl-product label.sl-spec {display:flex;align-items:center;position:relative;margin-top:-1px;
+  background:#f8faf9;border:1px solid #cdd5d1;border-radius:0 0 4px 4px}
+.sl-editor .sl-row .sl-product label.sl-spec:focus-within {outline:2px solid var(--sl-accent); outline-offset:-1px}
+.sl-editor .sl-row .sl-product label.sl-spec span {
+  flex:none;margin-inline:9px;display:block;color:var(--sl-muted);font-size:12px;font-weight:500;pointer-events:none
+}
+.sl-editor .sl-row .sl-product label.sl-spec input,
+body[data-knit-surface=admin] .admin-desk .supply-editor .sl-editor .sl-row .sl-product label.sl-spec input[id^=sl-] {
+  background:transparent; border:0; outline:0; padding-left:0; height:35px; font-size:15px; color:#354c43
+}
+.sl-editor .sl-row .sl-product label.sl-spec input::placeholder {font-size:12px}
+.sl-editor .sl-row .sl-product label.sl-name input:focus {z-index:1}
+.sl-row .sl-unitPrice {position:relative}
+.sl-row .sl-last-price {position:absolute;top:100%;right:0;font-size:11px;color:var(--sl-accent)}
+.sl-suggestions {
+  position:absolute; z-index:8; left:0; top:calc(100% + 3px); width:max(100%,330px);
+  max-height:min(290px,40dvh); overflow:auto; background:#fff; border:1px solid #a8c1b6;
+  border-radius:6px; box-shadow:0 7px 22px #0c31221f; scroll-margin:75px 0 146px;
+}
+.sl-editor .sl-suggestions button {
+  background:white; display:flex; align-items:center; width:100%; min-height:49px; padding:8px 12px;
+  gap:10px; border-bottom:1px solid var(--sl-rule); text-align:left; justify-content:space-between; font-size:14px;
+}
+.sl-suggestions button:last-child {border:0}
+.sl-suggestions button>span:first-child {overflow-wrap:anywhere}
+.sl-suggestions button>span+span {text-align:right;flex-shrink:0}
+.sl-suggestions button :is(b,strong) {font-weight:620}
+.sl-suggestions button small {display:block; font-size:12px; color:var(--sl-muted)}
+.sl-editor .sl-suggestions button.sl-new {min-height:44px;color:var(--sl-accent);font-weight:600}
+.sl-editor .sl-suggestions button:is(:hover,[aria-selected=true]) {background:#edf6f1}
+@container (max-width:699px) {
+  .sl-row .sl-product {position:static}
+  .sl-row .sl-suggestions {top:calc(100% + 3px);width:100%}
+  .sl-row .sl-product:has(.sl-suggestions) {position:relative}
+  .sl-row .sl-product .sl-suggestions {left:-36px;width:100cqi}
+  .sl-row .sl-last-price {display:none}
+  .sl-editor .sl-row .sl-product label.sl-spec input {font-size:16px}
+  .sl-editor .sl-row .sl-product label.sl-spec input::placeholder {font-size:11px}
+}
+.sl-confirm[role=dialog] {width:min(438px,calc(100vw - 28px));max-height:88dvh;overflow:auto;
+  border-radius:10px;background:white;gap:12px;padding:24px 20px 15px;font-size:14px;overflow-wrap:anywhere}
+.sl-confirm [data-knit-close] {top:13px;right:13px}
+.sl-confirm h2 {font-size:19px;font-weight:650;letter-spacing:-.035em}
+.sl-confirm p {color:var(--sl-muted);font-size:14px;line-height:1.6;word-break:keep-all}
+.sl-entered {display:grid; gap:4px; padding:12px; background:#f3f5f4; border-radius:5px}
+.sl-confirm small {display:block; color:var(--sl-muted); font-size:12px}
+.sl-confirm b {font-size:15px;font-weight:600}
+.sl-matches {display:grid;gap:6px}
+.sl-matches button,.sl-primary {
+  display:flex; align-items:center; gap:10px; text-align:left; padding:12px; font-size:14px;
+  border:1px solid #b7cec2; border-radius:5px; min-height:54px;
+}
+.sl-matches button {justify-content:space-between}
+.sl-matches button span {color:var(--sl-accent); font-weight:600;flex-shrink:0;font-size:13px}
+.sl-primary {cursor:pointer}
+.sl-primary:has(:checked),.sl-matches button:is(:hover,:focus-visible) {background:#f0f7f2;border-color:var(--sl-accent)}
+.sl-primary input {flex-shrink:0;width:17px;height:17px;accent-color:var(--sl-accent)}
+.sl-confirm .sl-keep {background:var(--sl-accent);color:white;font-weight:600;border-radius:5px;min-height:46px}
+.sl-confirm .sl-matches + .sl-keep {border:1px solid var(--sl-rule);background:white;color:var(--sl-ink)}
+.sl-matches button {background:#f2f8f4}
+.sl-confirm .sl-back {min-height:40px;color:var(--sl-muted)}
+.sl-manage {margin:0 0 18px;border-bottom:1px solid var(--sl-rule)}
+.sl-manage[open] {padding-bottom:16px}
+.sl-manage section {margin:15px 0 0}
+.sl-manage h3 {font-size:14px;font-weight:620;padding:7px 0}
+.sl-manage .sl-pair,.sl-linked,.sl-choose {display:grid; grid-template-columns:1fr 1fr 62px; gap:10px;
+  align-items:center;width:100%; font-size:14px;text-align:left;overflow-wrap:anywhere}
+.sl-manage .sl-pair,.sl-linked {padding:6px 0;border-top:1px solid var(--sl-rule);min-height:48px}
+.sl-linked span {grid-column:span 2}
+.sl-manage small {color:var(--sl-muted);font-size:12px;white-space:nowrap}
+.sl-manage .sl-pair b,.sl-choose button,.sl-linked button {color:var(--sl-accent); font-size:14px; text-align:center;font-weight:600}
+.sl-manage .sl-pair:hover {background:#f4f7f5}
+.sl-choose :is(select,button),.sl-linked button {min-width:0;min-height:42px;border:1px solid var(--sl-rule);padding:5px;border-radius:4px}
+.sl-choose :disabled {opacity:.55}
+@media(max-width:600px){
+  .sl-manage .sl-pair,.sl-choose,.sl-linked {grid-template-columns:minmax(0,1fr) 54px;gap:5px}
+  .sl-linked span {grid-column:1}
+  .sl-manage .sl-pair b,.sl-choose button {grid-area:1/2/3/3}
+  .sl-choose select {font-size:16px}
 }

@@ -1,3 +1,4 @@
+import { useSupplyItemReview } from './SupplyItemInput';
 import { draftLine, readLines, SupplyLineEditor, SupplyTotal, type DraftLine } from "./SupplyLines";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
@@ -18,6 +19,7 @@ export function SupplyOrderEdit({ row, onSaved }: { row: SupplyRecord; onSaved: 
   const [rows, setRows] = useState<DraftLine[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const {review,dialog}=useSupplyItemReview(true);
   const editable = canEditSupply(row);
   const stale = form && (!editable || form.updatedAt !== row.updatedAt);
   async function save() {
@@ -31,7 +33,7 @@ export function SupplyOrderEdit({ row, onSaved }: { row: SupplyRecord; onSaved: 
     try {
       let lines;
       if (rows) {
-        try { lines=readLines(rows); }
+        try { lines=await review(readLines(rows)); if (!lines) return; }
         catch(e) { setError((e as Error).message); return; }
       }
       await apiRequest("PATCH", `/api/admin/staff/supply-board/${row.id}`, { ...form, lines, version: form.updatedAt });
@@ -55,11 +57,12 @@ export function SupplyOrderEdit({ row, onSaved }: { row: SupplyRecord; onSaved: 
             onChange={e => setForm({ ...form, [key]: key === "amount" ? Number(e.target.value) : e.target.value })}/>
         </label>)}
       </div>
-      {rows ? <><SupplyLineEditor rows={rows} onChange={next=>{setRows(next);setError("");}}/><SupplyTotal rows={rows}/></> : <label>품목·수량 <small>{(form.body || "").length.toLocaleString()} / 2,000</small><textarea rows={3} maxLength={2000} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })}/></label>}
+      {rows ? <><SupplyLineEditor admin rows={rows} onChange={next=>{setRows(next);setError("");}}/><SupplyTotal rows={rows}/></> : <label>품목·수량 <small>{(form.body || "").length.toLocaleString()} / 2,000</small><textarea rows={3} maxLength={2000} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })}/></label>}
       <label>전달사항 <small>{(form.note || "").length.toLocaleString()} / 1,000</small><textarea rows={2} maxLength={1000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })}/></label>
       {(stale || error) && <p role="alert">{stale ? "발주 기록이 변경됐습니다. 창을 닫고 최신 기록을 확인해 주세요." : error}</p>}
       <div className="flex gap-2"><Button disabled={!!stale} onClick={save}>{busy ? "저장 중…" : "수정 저장"}</Button>
         <Button variant="outline" onClick={() => setForm(null)}>닫기</Button></div>
     </fieldset>}
+    {dialog}
   </div>;
 }

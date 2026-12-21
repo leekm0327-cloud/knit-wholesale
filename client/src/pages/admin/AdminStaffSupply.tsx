@@ -1,5 +1,7 @@
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useTodayTarget, useTodayScroll } from '@/lib/today-target';
+import { SupplyItemManager } from '@/components/SupplyItemManager';
+import { itemUrl } from '@/components/SupplyItemInput';
 import { SupplyLineList, ItemReport } from "@/components/SupplyLines";
 import { SupplyOrderEdit } from '@/components/SupplyOrderEdit';
 import { supplyLabels, supplyStates, type SupplyRecord } from '@shared/supply-workflow';
@@ -57,6 +59,8 @@ export default function AdminStaffSupply() {
   const board = useQuery<SupplyRecord[]>({ queryKey: [boardKey], staleTime: 0, enabled: valid });
   useTodayScroll(`supply-task-${todayTarget?.id}`,!!todayTarget?.id&&!!board.data);
   const invalidate = () => {
+    queryClient.invalidateQueries({queryKey:[itemUrl(true)]});
+    queryClient.invalidateQueries({queryKey:[itemUrl(false)]});
     queryClient.invalidateQueries({queryKey:[boardKey]});
     queryClient.invalidateQueries({ queryKey: [key] });
     queryClient.invalidateQueries({ queryKey: ["/api/admin/staff/supply-vendors"] });
@@ -115,7 +119,7 @@ export default function AdminStaffSupply() {
   const term = search.trim().toLowerCase();
   const matches = (board.data ?? []).filter(r =>
     (!status || r.status === status) &&
-    (!term || matchesSearch(term, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status], ...(r.lines?.map(l=>l.remark) ?? [])]))
+    (!term || matchesSearch(term, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status], ...(r.lines?.flatMap(l=>[l.remark,l.canonical?.name,l.canonical?.spec]) ?? [])]))
   );
 
   const visibleIds = new Set(matches.map(r => r.id));
@@ -202,6 +206,7 @@ export default function AdminStaffSupply() {
         )}
 
         {valid && !pendingOnly && board.isSuccess && <ItemReport records={board.data}/>}
+        <SupplyItemManager/>
         {valid && (
           <section className="ops-supply" aria-label="발주 내역">
             <div className="ops-heading">
