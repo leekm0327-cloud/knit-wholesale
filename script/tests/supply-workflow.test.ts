@@ -106,6 +106,57 @@ try {
     assert.equal((await admin('PATCH',`/supply-board/${fresh.id}`,{body:'금지',version:complete.updatedAt})).status,409);
     assert.equal((await call('PATCH',`/supply-orders/${fresh.id}`,{body:'우회 시도',version:complete.updatedAt})).status,409);
     assert.equal((await admin('GET','/supply-board?from=2026-07-01&to=2026-08-31')).data.find((r:any)=>r.id===fresh.id).body,'관리자 수정');
+    // Each item remains queryable. Legacy input and totals cannot override structured records.
+    const lines = [
+        {name:'  버터   450g ', quantity:2.5, unitPrice:8500, remark:'  냉장  '},
+        {name:'우유 1L', quantity:6, unitPrice:2300, remark:''},
+        {name:'버터 450g', quantity:1, unitPrice:8000, remark:'추가'},
+    ];
+    const entry = {orderDate:'2027-01-31',status:'ordered',lines,expectedDate:'',destination:'',note:'',link:''};
+    const created=await call('POST','/supply-board',{...entry,amount:1,vendor:'legacy',body:'ignored'});
+    assert.equal(created.status,200);
+    const structured=created.data;
+    assert.equal(structured.vendor,'');
+    assert.equal(structured.amount,43050);
+    assert.equal(structured.lines[0].name,'버터 450g');
+    assert.equal(structured.lines[0].remark,'냉장');
+    assert.equal(structured.lines[0].quantity,2.5);
+    assert.equal(structured.body,'버터 450g × 2.5\n우유 1L × 6\n버터 450g × 1');
+    const path='/supply-board/'+structured.id;
+    const before={version:structured.updatedAt};
+    const view=await admin('GET','/supply-board?from=2027-01-01&to=2027-01-31');
+    assert.deepEqual(view.data[0].lines,structured.lines);
+    assert.equal((await call('PATCH',path,{...before,amount:10})).status,409);
+    assert.equal((await call('PATCH',path,{...before,lines},2)).status,403);
+    assert.equal((await call('PATCH',path,{...before,lines:[]})).status,400);
+    assert.equal((await call('POST','/supply-board',{...entry,status:'needed'})).status,400);
+    for(const bad of [{name:'  '},{quantity:0},{quantity:-3},{quantity:0.0001},{unitPrice:-1},{unitPrice:0.5},{unitPrice:null},{unitPrice:100000000,quantity:2}]) {
+        assert.equal((await call('POST','/supply-board',{...entry,lines:[{...lines[0],...bad}]})).status,400);
+    }
+    assert.equal((await call('GET','/supply-item-names',undefined,3)).status,401);
+    assert.deepEqual((await call('GET','/supply-item-names')).data,['버터 450g','우유 1L']);
+    const {summarizeItems,lineAmount}=await import('../../shared/supply-lines');
+    assert.equal(lineAmount({quantity:1.005,unitPrice:100}),101);
+    assert.deepEqual(summarizeItems([structured,{...structured,status:'refunded'},{...structured,status:'cancelled'}])[0],
+        {name:'버터 450g',orders:1,quantityMilli:3500,amount:29250});
+    const editedRows=await admin('PATCH',path,{...before,lines:[lines[1]]});
+    assert.equal(editedRows.data.amount,13800);
+    assert.equal(editedRows.data.lines.length,1);
+    assert.equal((await call('PATCH',path,{...before,lines})).status,409);
+    const after=(await call('POST',path+'/status',{status:'received',note:'',version:editedRows.data.updatedAt})).data;
+    assert.deepEqual(after.lines,[lines[1]]);
+    assert.equal((await call('PATCH',path,{version:after.updatedAt,lines})).status,409);
+    const needed=(await call('POST','/supply-board',{...order,status:'needed'})).data;
+    const converted=(await call('POST','/supply-board/'+needed.id+'/status',{version:needed.updatedAt,status:'ordered',order:entry,note:''})).data;
+    assert.equal(converted.id,needed.id);
+    assert.equal(converted.lines.length,3);
+    assert.equal(converted.amount,43050);
+    const count=()=>Number((sql.prepare('SELECT COUNT(*) AS n FROM supply_record_lines').get() as any).n);
+    const prior=count();
+    sql.prepare('DELETE FROM supply_orders WHERE id=?').run(converted.id);
+    assert.equal(count(),prior-3);
+    assert.equal((await call('GET','/supply-item-names')).data.length,1);
+    console.log('PASS: item rows, server totals, rounding, staff/admin edits, duplicate names, conversion, history and cascade');
     console.log('PASS: additive migration, auth, bean-category privacy, decimals/history/conflicts, duplicate request guard, cross-month pending, validation, purchase/partial receipt/refund lifecycle and receipt attribution');
 }
 finally {

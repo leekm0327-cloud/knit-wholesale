@@ -1,3 +1,5 @@
+import { attachLines, initSupplyLines, lineFields, replaceLines, supplyLines } from './supply-lines';
+import type { SupplyLine } from '../shared/supply-lines';
 import type { Express, RequestHandler } from 'express';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
@@ -6,12 +8,19 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => { const d = new
 const url = z.string().max(2000).refine(v => !v || /^https?:\/\//i.test(v), '구매 링크는 http 또는 https 주소로 입력해 주세요.');
 const fields = z.object({ orderDate: date, vendor: z.string().trim().max(40), body: z.string().trim().min(1, '품목과 수량을 적어주세요.').max(2000), amount: z.number().int().min(0).max(100000000), destination: z.string().trim().max(100), expectedDate: z.union([date, z.literal('')]), link: url, note: z.string().trim().max(1000) });
 const version = z.number().int().nonnegative();
-const create = fields.extend({ status: z.enum(['needed', 'ordered', 'received']) });
+const itemized = fields.omit({ vendor:true, body:true, amount:true }).extend({ lines:supplyLines })
+    .transform(p => ({ ...p, ...lineFields(p.lines) }));
+const legacy = fields.extend({ lines: z.never().optional() });
+const orderInput = z.union([itemized, legacy]);
+const create = z.intersection(orderInput, z.object({ status: z.enum(['needed', 'ordered', 'received']) }))
+    .refine(p => !p.lines || p.status !== 'needed', '발주 기록으로 저장해 주세요.');
+const describeLines = (lines:SupplyLine[]) => lines.map(l => l.name+' '+l.quantity+' × '+l.unitPrice+'원'+(l.remark ? ' ('+l.remark+')' : '')).join('\n');
 const transitions: Record<SupplyState, SupplyState[]> = { needed: ['ordered', 'received', 'cancelled'], ordered: ['partial', 'received', 'cancelled', 'refund_pending'], partial: ['received', 'refund_pending'], received: ['refund_pending'], cancelled: [], refund_pending: ['refunded', 'ordered', 'received'], refunded: [], recorded: ['ordered', 'received', 'cancelled', 'refund_pending'] };
 const kg = z.number().finite().min(0).max(10000).refine(v => Math.abs(v * 1000 - Math.round(v * 1000)) < 0.00001, '소수점 셋째 자리까지 입력해 주세요.');
 const select = `SELECT o.id,o.order_date AS orderDate,o.vendor,o.body,o.amount,o.staff_id AS staffId,o.staff_name AS staffName,o.updated_at AS updatedAt,COALESCE(m.status,'recorded') AS status,COALESCE(m.destination,'') AS destination,COALESCE(m.expected_date,'') AS expectedDate,COALESCE(m.link,'') AS link,COALESCE(m.note,'') AS note,COALESCE(m.received_by,'') AS receivedBy,m.received_at AS receivedAt,m.product_id AS productId FROM supply_orders o LEFT JOIN supply_order_meta m ON m.order_id=o.id`;
 // Additive tables only: historical orders keep their original values and unknown receipt state.
 export function initSupplyWorkflow(db: Database.Database) {
+    initSupplyLines(db);
     db.exec(`CREATE TABLE IF NOT EXISTS supply_order_meta (order_id INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'recorded', destination TEXT NOT NULL DEFAULT '', expected_date TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', received_by TEXT NOT NULL DEFAULT '', received_at INTEGER, product_id INTEGER);
   CREATE TABLE IF NOT EXISTS supply_order_events (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL, staff_id INTEGER NOT NULL, staff_name TEXT NOT NULL, created_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS idx_supply_events_order ON supply_order_events(order_id,id);
@@ -38,10 +47,10 @@ export function registerSupplyWorkflow(app: Express, db: Database.Database, auth
                 next(e);
         }
     };
-    const get = (id: number) => db.prepare(select + ' WHERE o.id=?').get(id) as any;
+    const get = (id: number) => attachLines(db,db.prepare(select + ' WHERE o.id=?').all(id))[0] as any;
     const event = (id: number, status: string, note: string, me: any, now: number) => { db.prepare('INSERT INTO supply_order_events(order_id,status,note,staff_id,staff_name,created_at) VALUES(?,?,?,?,?,?)').run(id, status, note, me.id, me.name, now); if (!note.startsWith('내용 수정') && (status === 'ordered' || status === 'received')) onEvent?.(id,status === 'ordered' ? 'supply_order' : 'supply_received',me.name,now); };
     const meta = (id: number, p: any, me: any, now: number) => db.prepare(`INSERT INTO supply_order_meta(order_id,status,destination,expected_date,link,note,received_by,received_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET status=excluded.status,destination=excluded.destination,expected_date=excluded.expected_date,link=excluded.link,note=excluded.note,received_by=excluded.received_by,received_at=excluded.received_at`).run(id, p.status, p.destination, p.expectedDate, p.link, p.note, p.status === 'received' ? (p.receivedBy || me.name) : (p.receivedBy || ''), p.status === 'received' ? (p.receivedAt || now) : (p.receivedAt || null));
-    const insert = (p: any, me: any) => { const now = Date.now(); const id = Number(db.prepare('INSERT INTO supply_orders(order_date,vendor,body,amount,staff_id,staff_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)').run(p.orderDate, p.vendor, p.body, p.status === 'needed' ? 0 : p.amount, me.id, me.name, now, now).lastInsertRowid); meta(id, p, me, now); event(id, p.status, '기록 생성', me, now); return id; };
+    const insert = (p: any, me: any) => { const now = Date.now(); const id = Number(db.prepare('INSERT INTO supply_orders(order_date,vendor,body,amount,staff_id,staff_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)').run(p.orderDate, p.vendor, p.body, p.status === 'needed' ? 0 : p.amount, me.id, me.name, now, now).lastInsertRowid); replaceLines(db,id,p.lines); meta(id, p, me, now); event(id, p.status, '기록 생성', me, now); return id; };
     const check = (req: any, res: any) => { const id = z.coerce.number().int().positive().parse(req.params.id); const row = get(id); if (!row) {
         res.status(404).json({ message: '기록을 찾을 수 없습니다.' });
         return null;
@@ -49,22 +58,37 @@ export function registerSupplyWorkflow(app: Express, db: Database.Database, auth
         res.status(409).json({ message: '다른 직원이 수정했습니다. 새로고침 후 다시 확인해 주세요.' });
         return null;
     } return row; };
-    app.get('/api/staff/supply-board', auth, route((req, res) => { const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).parse(req.query.month); res.json(db.prepare(select + ` WHERE substr(o.order_date,1,7)=? OR m.status IN ('needed','ordered','partial','refund_pending') ORDER BY o.order_date DESC,o.id DESC`).all(month)); }));
+    app.get('/api/staff/supply-item-names',auth,route((_req,res)=>{
+        const rows = db.prepare("SELECT l.name FROM supply_record_lines l JOIN supply_orders o ON o.id=l.order_id " +
+            "JOIN supply_order_meta m ON m.order_id=o.id WHERE m.status NOT IN ('needed','cancelled','refunded') " +
+            "GROUP BY l.name ORDER BY COUNT(DISTINCT l.order_id) DESC, MAX(l.order_id) DESC, l.name LIMIT 200").all() as {name:string}[];
+        res.json(rows.map(row=>row.name));
+    }));
+    app.get('/api/staff/supply-board', auth, route((req, res) => { const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).parse(req.query.month); res.json(attachLines(db,db.prepare(select + ` WHERE substr(o.order_date,1,7)=? OR m.status IN ('needed','ordered','partial','refund_pending') ORDER BY o.order_date DESC,o.id DESC`).all(month))); }));
     app.post('/api/staff/supply-board', auth, route((req, res, me) => { const p = create.parse(req.body); res.json(get(db.transaction(() => insert(p, me))())); }));
     // Read the version and receipt state inside the same write transaction.
     const edit = (req: any, res: any, me: any, ownOnly: boolean) => {
-        const patch = fields.partial().parse(req.body);
+        const patch = z.record(z.unknown()).parse(req.body);
         const result = db.transaction(() => {
             const row = check(req, res); if (!row) return null;
             if (ownOnly && row.staffId !== me.id) { res.status(403).json({message:'직접 작성한 기록만 수정할 수 있습니다.'}); return null; }
             if (!canEditSupply(row)) { res.status(409).json({message:'입고 완료 또는 종료된 발주는 수정할 수 없습니다.'}); return null; }
-            const p = fields.parse({...row, ...patch});
+            if ((!row.lines && 'lines' in patch) || (row.lines && !('lines' in patch) &&
+                ['amount','body','vendor'].some(k=>k in patch && patch[k] !== row[k]))) {
+                res.status(409).json({message:'품목별 입력 화면에서 다시 수정해 주세요.'});
+                return null;
+            }
+            const p = orderInput.parse({...row, ...patch});
             const now = Math.max(Date.now(), row.updatedAt + 1);
             db.prepare('UPDATE supply_orders SET order_date=?,vendor=?,body=?,amount=?,updated_at=? WHERE id=?').run(p.orderDate,p.vendor,p.body,row.status === 'needed' ? 0 : p.amount,now,row.id);
+            replaceLines(db,row.id,p.lines);
             meta(row.id,{...row,...p},me,now);
-            const changed = Object.keys(p).filter(k => (p as any)[k] !== row[k]);
+            const changed = Object.keys(p).filter(k => k !== 'lines' && !(p.lines && k === 'body') && (p as any)[k] !== row[k]);
             const labels:Record<string,string>={orderDate:'발주일',vendor:'구입처',body:'품목·수량',amount:'금액',destination:'배송지',expectedDate:'입고 예정일',link:'구매 링크',note:'전달사항'};
-            event(row.id,row.status,'내용 수정\n' + changed.map(k=>`${labels[k]}: ${row[k] || '(없음)'} → ${(p as any)[k] || '(없음)'}`).join('\n'),me,now);
+            const changes = changed.map(k=>labels[k]+': '+(row[k] ?? '')+' → '+((p as any)[k] ?? ''));
+            if (p.lines && describeLines(p.lines) !== describeLines(row.lines))
+                changes.push('품목 변경\n'+describeLines(row.lines)+'\n→\n'+describeLines(p.lines));
+            event(row.id,row.status,'내용 수정\n' + changes.join('\n'),me,now);
             return get(row.id);
         })();
         if (result) res.json(result);
@@ -73,15 +97,15 @@ export function registerSupplyWorkflow(app: Express, db: Database.Database, auth
     if (admin) {
         app.get('/api/admin/staff/supply-board',admin,(req,res,next)=>{try {
             const from = date.parse(req.query.from), to = date.parse(req.query.to);
-            res.json(req.query.pending==='1'
+            res.json(attachLines(db,req.query.pending==='1'
                 ? db.prepare(select+" WHERE m.status IN ('needed','ordered','partial','refund_pending') ORDER BY o.order_date DESC,o.id DESC").all()
-                : db.prepare(select+' WHERE o.order_date>=? AND o.order_date<=? ORDER BY o.order_date DESC,o.id DESC').all(from,to));
+                : db.prepare(select+' WHERE o.order_date>=? AND o.order_date<=? ORDER BY o.order_date DESC,o.id DESC').all(from,to)));
         } catch(e) {if(e instanceof z.ZodError) res.status(400).json({message:'기간을 확인해 주세요.'});else next(e);}});
         app.patch('/api/admin/staff/supply-board/:id',admin,(req,res,next)=>{try {
             edit(req,res,{id:-Number(req.session.userId),name:'관리자 #'+req.session.userId},false);
         } catch(e) {if(e instanceof z.ZodError) res.status(400).json({message:e.errors[0].message});else next(e);}});
     }
-    app.post('/api/staff/supply-board/:id/status', auth, route((req, res, me) => { const p = z.object({ status: z.enum(supplyStates), note: z.string().trim().max(1000), order: fields.optional() }).parse(req.body); const row = check(req, res); if (!row)
+    app.post('/api/staff/supply-board/:id/status', auth, route((req, res, me) => { const p = z.object({ status: z.enum(supplyStates), note: z.string().trim().max(1000), order: orderInput.optional() }).parse(req.body); const row = check(req, res); if (!row)
         return; if (!transitions[row.status as SupplyState].includes(p.status)) {
         res.status(400).json({ message: '현재 상태에서 변경할 수 없습니다.' });
         return;
@@ -91,8 +115,11 @@ export function registerSupplyWorkflow(app: Express, db: Database.Database, auth
     } if (row.status === 'needed' && p.status !== 'cancelled' && !p.order) {
         res.status(400).json({ message: '결제한 내용을 입력해 주세요.' });
         return;
-    } const now = Math.max(Date.now(), row.updatedAt + 1); db.transaction(() => { if (p.order && row.status === 'needed')
-        db.prepare('UPDATE supply_orders SET order_date=?,vendor=?,body=?,amount=?,staff_id=?,staff_name=? WHERE id=?').run(p.order.orderDate, p.order.vendor, p.order.body, p.order.amount, me.id, me.name, row.id); db.prepare('UPDATE supply_orders SET updated_at=? WHERE id=?').run(now, row.id); meta(row.id, { ...row, ...(row.status === 'needed' ? p.order : {}), status: p.status, note: p.note, receivedBy: p.status === 'received' ? me.name : row.receivedBy, receivedAt: p.status === 'received' ? now : row.receivedAt }, me, now); event(row.id, p.status, p.note, me, now); })(); res.json(get(row.id)); }));
+    } const now = Math.max(Date.now(), row.updatedAt + 1); db.transaction(() => { if (p.order && row.status === 'needed') {
+        replaceLines(db,row.id,p.order.lines);
+        db.prepare('UPDATE supply_orders SET order_date=?,vendor=?,body=?,amount=?,staff_id=?,staff_name=? WHERE id=?').run(p.order.orderDate, p.order.vendor, p.order.body, p.order.amount, me.id, me.name, row.id);
+    }
+    db.prepare('UPDATE supply_orders SET updated_at=? WHERE id=?').run(now, row.id); meta(row.id, { ...row, ...(row.status === 'needed' ? p.order : {}), status: p.status, note: p.note, receivedBy: p.status === 'received' ? me.name : row.receivedBy, receivedAt: p.status === 'received' ? now : row.receivedAt }, me, now); event(row.id, p.status, p.note, me, now); })(); res.json(get(row.id)); }));
     app.get('/api/staff/supply-board/:id/events', auth, route((req, res) => { res.json(db.prepare('SELECT id,status,note,staff_name AS staffName,created_at AS createdAt FROM supply_order_events WHERE order_id=? ORDER BY id DESC').all(z.coerce.number().int().positive().parse(req.params.id))); }));
     app.get('/api/staff/supply-templates', auth, route((_req, res) => res.json(db.prepare('SELECT * FROM supply_templates ORDER BY id DESC').all())));
     app.post('/api/staff/supply-templates', auth, route((req, res) => { const p = fields.pick({ vendor: true, body: true, link: true, destination: true }).extend({ name: z.string().trim().min(1).max(60) }).parse(req.body); const result = db.prepare('INSERT INTO supply_templates(name,vendor,body,link,destination) VALUES(?,?,?,?,?)').run(p.name, p.vendor, p.body, p.link, p.destination); res.json({ id: result.lastInsertRowid }); }));

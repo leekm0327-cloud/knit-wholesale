@@ -1,3 +1,4 @@
+import { draftLine, readLines, SupplyLineEditor, SupplyTotal, type DraftLine } from "./SupplyLines";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { staffFeedback } from "@/lib/staff-feedback";
@@ -14,6 +15,7 @@ const fields = [
 
 export function SupplyOrderEdit({ row, onSaved }: { row: SupplyRecord; onSaved: () => void }) {
   const [form, setForm] = useState<SupplyRecord | null>(null);
+  const [rows, setRows] = useState<DraftLine[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const editable = canEditSupply(row);
@@ -27,7 +29,12 @@ export function SupplyOrderEdit({ row, onSaved }: { row: SupplyRecord; onSaved: 
     setBusy(true);
     setError("");
     try {
-      await apiRequest("PATCH", `/api/admin/staff/supply-board/${row.id}`, { ...form, version: form.updatedAt });
+      let lines;
+      if (rows) {
+        try { lines=readLines(rows); }
+        catch(e) { setError((e as Error).message); return; }
+      }
+      await apiRequest("PATCH", `/api/admin/staff/supply-board/${row.id}`, { ...form, lines, version: form.updatedAt });
       setForm(null);
       onSaved();
     } catch (e) {
@@ -38,17 +45,17 @@ export function SupplyOrderEdit({ row, onSaved }: { row: SupplyRecord; onSaved: 
   return <div className="supply-correction">
     <span>{supplyLabels[row.status]}</span>
     {!form && (editable ?
-      <Button size="sm" variant="outline" onClick={() => { setForm({ ...row }); setError(""); }} disabled={busy}>발주 수정</Button>
+      <Button size="sm" variant="outline" onClick={() => { setForm({ ...row }); setRows(row.lines?.map(draftLine)); setError(""); }} disabled={busy}>발주 수정</Button>
       : <span className="text-sm text-muted-foreground">수정 불가 · {row.receivedAt ? "입고 완료된 기록" : "종료된 기록"}</span>)}
     {form && <fieldset disabled={busy} className="supply-editor">
       <legend>입고 전 발주 수정 · {row.staffName} 작성</legend>
       <div>
-        {fields.map(([key, label, type]) => <label key={key}>{label}
+        {fields.filter(([key])=>!rows || (key!=="vendor" && key!=="amount")).map(([key, label, type]) => <label key={key}>{label}
           <Input type={type} value={form[key]} min={type === "number" ? 0 : undefined} step={type === "number" ? 1 : undefined}
             onChange={e => setForm({ ...form, [key]: key === "amount" ? Number(e.target.value) : e.target.value })}/>
         </label>)}
       </div>
-      <label>품목·수량 <small>{(form.body || "").length.toLocaleString()} / 2,000</small><textarea rows={3} maxLength={2000} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })}/></label>
+      {rows ? <><SupplyLineEditor rows={rows} onChange={next=>{setRows(next);setError("");}}/><SupplyTotal rows={rows}/></> : <label>품목·수량 <small>{(form.body || "").length.toLocaleString()} / 2,000</small><textarea rows={3} maxLength={2000} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })}/></label>}
       <label>전달사항 <small>{(form.note || "").length.toLocaleString()} / 1,000</small><textarea rows={2} maxLength={1000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })}/></label>
       {(stale || error) && <p role="alert">{stale ? "발주 기록이 변경됐습니다. 창을 닫고 최신 기록을 확인해 주세요." : error}</p>}
       <div className="flex gap-2"><Button disabled={!!stale} onClick={save}>{busy ? "저장 중…" : "수정 저장"}</Button>

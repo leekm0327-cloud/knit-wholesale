@@ -18,6 +18,7 @@ export type SupplyRecord = {
     receivedBy: string;
     receivedAt: number | null;
     productId: number | null;
+    lines?: import('./supply-lines').SupplyLine[];
 };
 export type SupplyTemplate = {
     id: number;

@@ -1,5 +1,6 @@
 import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { useTodayTarget, useTodayScroll } from '@/lib/today-target';
+import { SupplyLineList, ItemReport } from "@/components/SupplyLines";
 import { SupplyOrderEdit } from '@/components/SupplyOrderEdit';
 import { supplyLabels, supplyStates, type SupplyRecord } from '@shared/supply-workflow';
 import { AdminFold } from "@/components/AdminFold";
@@ -114,7 +115,7 @@ export default function AdminStaffSupply() {
   const term = search.trim().toLowerCase();
   const matches = (board.data ?? []).filter(r =>
     (!status || r.status === status) &&
-    (!term || matchesSearch(term, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status]]))
+    (!term || matchesSearch(term, [r.vendor, r.body, r.staffName, r.orderDate, r.amount, supplyLabels[r.status], ...(r.lines?.map(l=>l.remark) ?? [])]))
   );
 
   const visibleIds = new Set(matches.map(r => r.id));
@@ -200,6 +201,7 @@ export default function AdminStaffSupply() {
           </section>
         )}
 
+        {valid && !pendingOnly && board.isSuccess && <ItemReport records={board.data}/>}
         {valid && (
           <section className="ops-supply" aria-label="발주 내역">
             <div className="ops-heading">
@@ -237,11 +239,11 @@ export default function AdminStaffSupply() {
               <article key={r.id} id={`supply-task-${r.id}`} tabIndex={-1} hidden={!visibleIds.has(r.id)}
                 className={`ops-order ${todayTarget?.id === r.id ? 'today-target' : ''}`} data-testid={`admin-supply-${r.id}`}>
                 <div className="ops-heading">
-                  <h3>{r.vendor || "구입처 미입력"}</h3>
-                  {r.amount > 0 && <strong>{won(r.amount)}원</strong>}
+                  <h3>{r.lines ? r.lines[0].name + (r.lines.length>1 ? " 외 "+(r.lines.length-1)+"개" : "") : r.vendor || "구입처 미입력"}</h3>
+                  {(r.lines || r.amount > 0) && <strong>{won(r.amount)}원</strong>}
                 </div>
                 <p className="ops-meta">{fmtDay(r.orderDate)} · {r.staffName}</p>
-                <p className="ops-copy">{r.body}</p>
+                {r.lines ? <SupplyLineList lines={r.lines}/> : <p className="ops-copy">{r.body}</p>}
                 {r.expectedDate && ["ordered", "partial"].includes(r.status) && (
                   <p className="ops-meta" data-alert={r.expectedDate < today()}>입고 예정 {r.expectedDate}</p>
                 )}
