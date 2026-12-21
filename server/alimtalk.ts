@@ -14,7 +14,7 @@ import crypto from "node:crypto";
 import type { Express, Request, Response, NextFunction } from "express";
 import { sqlite, storage } from "./storage";
 import { parseSingleSolapiReceipt } from "./solapi-single-receipt";
-import { completionResponse, completionHistory, uncertain, windowMs, type CompletionAttempt, type CompletionReceipt } from "./completion-sms";
+import { completionResponse, completionHistory, previousSmsResult, uncertain, windowMs, type CompletionAttempt, type CompletionReceipt } from "./completion-sms";
 
 // 기본값은 솔라피 운영 주소. 로컬에서 가짜 서버로 검증할 때만 환경변수로 바꾼다.
 const API_HOST = (process.env.SOLAPI_API_HOST || "https://api.solapi.com").replace(/\/$/, "");
@@ -543,11 +543,13 @@ const smsLogStatus=(receipt:CompletionReceipt)=>receipt.kind==="unknown"?"unknow
 const smsError=(error:unknown)=>error instanceof SolapiHttpError?"HTTP "+error.status:"응답 확인 불가";
 
 async function readCompletionHistory(attempt:CompletionAttempt,knownId=""):Promise<CompletionReceipt> {
+  // Use the same narrow search on every read. Adding messageIds on a repeat
+  // lookup can hide previously matched rows. completionHistory checks the ID
+  // locally as well as the full text, phone pair and timestamp.
   const query=new URLSearchParams({
     startDate:new Date(attempt.at-windowMs).toISOString(),
     endDate:new Date(attempt.at+windowMs).toISOString(),
     to:attempt.to,from:attempt.from,limit:"100",
-    ...(knownId?{messageIds:JSON.stringify([knownId])}:{}),
   });
   try {
     const data=await solapi("GET","/messages/v4/list?"+query,undefined,6000);
@@ -557,9 +559,14 @@ async function readCompletionHistory(attempt:CompletionAttempt,knownId=""):Promi
   }
 }
 
-type SmsLog={id:number;message_id:string;detail:string;created_at:number;business_name:string};
+type SmsLog={id:number;message_id:string;detail:string;created_at:number;business_name:string;status:string};
 async function reconcileSms(attempt:CompletionAttempt,previous?:SmsLog) {
   const receipt=await readCompletionHistory(attempt,previous?.message_id);
+  if(previous?.message_id && receipt.kind==="unknown"){
+    // Keep the last verified result visible, never use it to authorize a correction.
+    const last=previousSmsResult(previous.detail,previous.status);
+    if(last)return uncertain(receipt.detail+" · 이전 확인 결과는 "+last+"입니다.");
+  }
   if(previous && receipt.kind!=="unknown"){
     const initial=previous.detail.split(" · 이력 조회 → ")[0];
     sqlite.prepare("UPDATE alimtalk_logs SET status=?,message_id=?,detail=? WHERE id=? AND detail=?")
@@ -569,10 +576,11 @@ async function reconcileSms(attempt:CompletionAttempt,previous?:SmsLog) {
 }
 
 // Separate receipt alerts and summaries even for an order handled within seconds.
-export async function checkCompletionSms(to:string,text:string,ref:string,at:number,totalAmount:number) {
+export async function checkCompletionSms(to:string,text:string,ref:string,at:number,totalAmount:number):
+  Promise<CompletionReceipt & {initial?:string;sameNumber?:boolean}> {
   if(to!==completionSmsTarget())return uncertain("발송 설정 확인 필요");
   const from=normalizePhone(getSettings().sender);
-  const logs=sqlite.prepare(`SELECT id,message_id,detail,created_at,business_name FROM alimtalk_logs
+  const logs=sqlite.prepare(`SELECT id,message_id,detail,created_at,business_name,status FROM alimtalk_logs
     WHERE kind='alert' AND ref=? AND phone=? ORDER BY created_at,id`).all(ref,to) as SmsLog[];
   const summaries=logs.filter(l=>l.created_at>=at && l.created_at<=at+120000 &&
     /^(주문 완료 문자|솔라피 접수 여부 확인 필요 · 자동 재발송 금지)/.test(l.detail));

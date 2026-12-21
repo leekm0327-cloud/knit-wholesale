@@ -28,14 +28,23 @@ const reasons:Record<string,string>={
   3061:'수신 거부',3062:'수신자 응답 없음',3063:'중복 메시지 차단',3112:'발신번호 차단',3113:'번호도용문자 차단',
 };
 const failure=(code:string)=>'발송 실패 · '+(reasons[code]||'접수 거절')+' ('+code+')';
+const receiptLabels:Record<string,string>={
+  '2000':'솔라피 접수','3000':'통신사 접수','4000':'솔라피 발송 완료','1010':reasons['1010'],
+};
+
+// Only display previously confirmed codes. Do not replay free-form error text as a receipt.
+export function previousSmsResult(detail:string,status:string):string {
+  const code=detail.match(/\((\d{4})\)$/)?.[1];
+  if(!code || !receiptLabels[code] || status!==(code==='1010'?'fail':'ok'))return '';
+  return receiptLabels[code]+' ('+code+')';
+}
 
 function classify(row:Record<string,unknown>,key:string):CompletionReceipt {
   const code=codeOf(row.statusCode);
   const id=messageId('messageId' in row?row.messageId:key);
   if(!id || (key && key!==id))return uncertain('메시지 ID 확인 필요'+(code?' ('+code+')':''));
-  if(code==='4000')return {kind:'delivered',messageId:id,detail:'수신 완료 (4000)'};
-  if(code==='2000'||code==='3000')return {kind:'accepted',messageId:id,
-    detail:code==='3000'?'통신사 접수 (3000)':'솔라피 접수 (2000)'};
+  if(positive.includes(code))return {kind:code==='4000'?'delivered':'accepted',messageId:id,
+    detail:receiptLabels[code]+' ('+code+')'};
   if(code==='1010' && row.type==='LMS' && (row.subject===null||row.subject===''))
     return {kind:'rejected',messageId:id,detail:'장문 문자 제목 누락 (1010)',missingSubject:true};
   if(reasons[code]||/^1\d{3}$/.test(code))return {kind:'rejected',messageId:id,detail:failure(code)};

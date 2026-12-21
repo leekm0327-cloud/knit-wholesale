@@ -158,11 +158,12 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
     </>}
     {job.sharedAt&&<div className="bf-row">
       <Check size={16}/> 카톡 전송 확인됨
-      {job.sms==='delivered'?' · 완료 문자 수신 완료':job.sms==='accepted'?' · 완료 문자 접수됨':job.sms==='sending'?' · 문자 접수 중':''}
+      {job.sms==='delivered'?' · 완료 문자 발송됨(솔라피 기준)':job.sms==='accepted'?' · 완료 문자 접수됨':job.sms==='sending'?' · 문자 접수 중':''}
       {job.tax&&['accepted','unknown','delivered','rejected'].includes(job.sms)&&
         <button type="button" className="bf-link" disabled={busy} onClick={()=>smsAction(false)}>{busy?'확인 중…':'문자 결과 조회'}</button>}
     </div>}
     {smsResult&&<p role="status" className="whitespace-pre-line">{smsResult}</p>}
+    {smsResult.includes('(4000)')&&<p>발송 완료로 표시된 문자가 보이지 않으면 문자 앱과 통신사의 스팸함을 확인해 주세요.</p>}
     {job.tax&&job.sms==='rejected'&&correction&&job.smsEnding&&(
       confirmSms?<div className="bf-review">
         <p>끝자리 {job.smsEnding}로 ‘니트커피 주문 처리 완료’ 장문 문자 1건을 보내요. 문자 요금이 발생해요.

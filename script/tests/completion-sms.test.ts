@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import {after,test} from 'node:test';
 import {once} from 'node:events';
 import {request} from 'node:http';
-import {completionResponse,completionHistory} from '../../server/completion-sms';
+import {completionResponse,completionHistory,previousSmsResult} from '../../server/completion-sms';
 import {app,sqlite,flow,owner,remote,customer,order,sms,soap} from './fixtures/bean-flow';
 
 process.env.SOLAPI_API_HOST='https://example.invalid';
 process.env.SOLAPI_API_KEY='fixture';
 process.env.SOLAPI_API_SECRET='fixture';
-const {sendCompletionSms,sendOrderAlertSms}=await import('../../server/alimtalk');
+const {sendCompletionSms,sendOrderAlertSms,checkCompletionSms}=await import('../../server/alimtalk');
 const to='010-0000-0000'.replaceAll('-',''),from='0200000000';
 const text='주문 확정 · 클라리멘토 전송 확인\n세금계산서 발행 · 예시\nDEMO';
 const attempt={to,from,text,at:Date.now()};
@@ -163,6 +163,54 @@ test('only the owner can reconcile a legacy unknown. No repeat SMS, issue, or un
   }finally{globalThis.fetch=original;server.close();}
 });
 
+test('previous results only show known, consistent codes and never expose log text',()=>{
+  assert.equal(previousSmsResult('주문 알림 문자 발송','ok'),'');
+  assert.equal(previousSmsResult('example (4000)','fail'),'');
+  assert.equal(previousSmsResult('example (1010)','unknown'),'');
+  assert.equal(previousSmsResult('example (9000)','ok'),'');
+  assert.equal(previousSmsResult('example · 이력 조회 → 수신 완료 (4000)','ok'),'솔라피 발송 완료 (4000)');
+});
+
+test('receipt and completion remain distinct on repeat reads and an empty lookup cannot authorize another send',async()=>{
+  sqlite.prepare('UPDATE alimtalk_settings SET sender=?,alert_on=1,alert_phone=?').run(from,to);
+  const ref='REPEAT-DEMO', firstAt=attempt.at-3600000;
+  const add=sqlite.prepare("INSERT INTO alimtalk_logs(created_at,kind,phone,ref,business_name,status,detail) VALUES(?,'alert',?,?,?,?,?)");
+  add.run(firstAt,to,ref,'예시','ok','주문 알림 문자 발송');
+  add.run(attempt.at,to,ref,'','fail','솔라피 접수 여부 확인 필요 · 자동 재발송 금지');
+  const incoming={...row,messageId:'M4VexampleAlert',type:'SMS',dateCreated:new Date(firstAt).toISOString(),
+    text:'[니트커피] 새 주문\n예시 1,000원\n'+ref};
+  const summary={...row,subject:null,statusCode:'1010',text:'예시 완료 '+ref};
+  const read=()=>checkCompletionSms(to,summary.text,ref,attempt.at,1000);
+  const results=()=>sqlite.prepare('SELECT status,detail,message_id FROM alimtalk_logs WHERE ref=? ORDER BY id').all(ref);
+  let empty=false;
+  const calls:string[]=[];
+  globalThis.fetch=async (url,options)=>{
+    calls.push(String(options?.method));
+    const params=new URL(String(url)).searchParams;
+    if(empty||params.has('messageIds'))return Response.json({messageList:{}});
+    const start=Date.parse(params.get('startDate')!);
+    return Response.json(history(start<firstAt?incoming:summary));
+  };
+  try{
+    const first=await read();
+    assert.equal(first.kind,'rejected');
+    assert.equal(first.initial,'솔라피 발송 완료 (4000)');
+    const second=await read();
+    assert.equal(second.initial,first.initial);
+    assert.equal(second.detail,first.detail);
+    assert.equal(second.missingSubject,true);
+    const before=results();
+    empty=true;
+    const unknown=await read();
+    assert.equal(unknown.kind,'unknown');
+    assert.match(unknown.initial!,/이전 확인 결과는 솔라피 발송 완료 \(4000\)/);
+    assert.match(unknown.detail,/이전 확인 결과는 필수 입력값 누락 \(1010\)/);
+    assert(!unknown.missingSubject);
+    assert.deepEqual(results(),before);
+    assert.deepEqual(calls,Array(6).fill('GET'));
+  }finally{globalThis.fetch=original;}
+});
+
 test('verified missing LMS title can only be corrected by an owner once, never from a status check',async()=>{
   remote.target=to;remote.sms='rejected';
   const {id,orderNo}=order(customer('가상 주문자').id);
@@ -188,15 +236,28 @@ test('verified missing LMS title can only be corrected by an owner once, never f
     req.on('error',reject);req.end(JSON.stringify(payload));
   });
   let ambiguous=false;
+  let differentId=false;
   globalThis.fetch=async(_url,init)=>{
     assert.equal(init?.method,'GET');
-    return Response.json(ambiguous?{}:history(record));
+    const params=new URL(String(_url)).searchParams;
+    if(params.has('messageIds'))return Response.json({messageList:{}});
+    assert.equal(params.get('to'),to);
+    assert.equal(params.get('from'),from);
+    assert.equal(Date.parse(params.get('startDate')!),at-90000);
+    assert.equal(Date.parse(params.get('endDate')!),at+90000);
+    return Response.json(ambiguous?{}:history(differentId?{...record,messageId:'M4VunrelatedReceipt'}:record));
   };
   try {
     const status=await post('sms-status');
     assert.equal(status.status,200);
     assert.match(status.data.result,/제목 누락/);
     assert.equal(status.data.correction.length,64);
+    assert.deepEqual((await post('sms-status')).data,status.data);
+    differentId=true;
+    const unrelated=await post('sms-status');
+    assert.match(unrelated.data.result,/ID 불일치/);
+    assert.equal(unrelated.data.correction,null);
+    differentId=false;
     const payload={correction:status.data.correction,confirmed:true};
     assert.equal((await post('sms-correction',payload,'manager')).status,403);
     assert.equal((await post('sms-correction',{...payload,to})).status,409);
