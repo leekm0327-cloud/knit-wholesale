@@ -28,6 +28,7 @@ const BankReview = lazy(() => import("@/pages/admin/BankReview"));
 const CustomerOverview = lazy(() => import("@/pages/workspace/CustomerOverview"));
 const Register = lazy(() => import("@/pages/Register"));
 const Inquiry = lazy(() => import("@/pages/Inquiry"));
+const Privacy = lazy(() => import("@/pages/Privacy"));
 const Espresso = lazy(() => import("@/pages/Espresso"));
 const VisitSetup = lazy(() => import("@/pages/VisitSetup"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
@@ -168,6 +169,7 @@ function AppRouter() {
       <Route path="/forgot-password" component={ForgotPassword} />
       <Route path="/reset-password/:token" component={ResetPassword} />
       <Route path="/inquiry" component={Inquiry} />
+      <Route path="/privacy" component={Privacy} />
       <Route path="/espresso" component={Espresso} />
       <Route path="/quote/:token" component={QuoteView} />
 

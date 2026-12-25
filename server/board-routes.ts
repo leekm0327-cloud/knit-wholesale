@@ -19,6 +19,22 @@ function isAdminSession(req: Request): boolean {
   return req.session.role === "admin";
 }
 
+/**
+ * 문의 글은 쓴 거래처와 관리자만 본다. 관리자가 문의 탭에 올린 안내 글은 모두 볼 수 있다.
+ * 공지·자유 글은 로그인한 거래처 모두에게 보인다.
+ */
+function canReadPost(req: Request, post: { category: string; authorId: number | null; isAdmin: number }): boolean {
+  if (post.category !== "inquiry" || isAdminSession(req)) return true;
+  return post.isAdmin === 1 || (post.authorId !== null && post.authorId === req.session.userId);
+}
+
+/** 문의 글의 댓글은 본인이 쓴 것과 관리자가 쓴 것만 보인다. */
+async function readableComments(req: Request, storage: IStorage, post: { id: number; category: string }) {
+  const list = await storage.listComments(post.id);
+  if (post.category !== "inquiry" || isAdminSession(req)) return list;
+  return list.filter((c) => c.isAdmin === 1 || c.authorId === req.session.userId);
+}
+
 // 이미지 검증: 최대 10장, data:image/ 시작, 장당 7.5MB 이하
 function validateImages(images: unknown): string | null {
   if (images === undefined) return null;
@@ -47,7 +63,10 @@ export function registerBoardRoutes(app: Express, storage: IStorage) {
     if (category && !POST_CATEGORIES.includes(category as PostCategory)) {
       return res.status(400).json({ message: "잘못된 카테고리" });
     }
-    const posts = await storage.listPosts(category as PostCategory | undefined);
+    const posts = (await storage.listPosts(category as PostCategory | undefined)).filter((p) => canReadPost(req, p));
+    if (!isAdminSession(req))
+      for (const p of posts)
+        if (p.category === "inquiry" && p.commentCount > 0) p.commentCount = (await readableComments(req, storage, p)).length;
     res.json(posts);
   });
 
@@ -55,9 +74,9 @@ export function registerBoardRoutes(app: Express, storage: IStorage) {
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ message: "잘못된 ID" });
     const post = await storage.getPost(id);
-    if (!post) return res.status(404).json({ message: "게시글을 찾을 수 없습니다." });
+    if (!post || !canReadPost(req, post)) return res.status(404).json({ message: "게시글을 찾을 수 없습니다." });
     await storage.incrementPostView(id);
-    const comments = await storage.listComments(id);
+    const comments = await readableComments(req, storage, post);
     res.json({ ...post, comments });
   });
 
@@ -177,7 +196,7 @@ export function registerBoardRoutes(app: Express, storage: IStorage) {
     const postId = Number(req.params.id);
     if (!Number.isFinite(postId)) return res.status(400).json({ message: "잘못된 ID" });
     const post = await storage.getPost(postId);
-    if (!post) return res.status(404).json({ message: "게시글을 찾을 수 없습니다." });
+    if (!post || !canReadPost(req, post)) return res.status(404).json({ message: "게시글을 찾을 수 없습니다." });
 
     const parsed = createCommentSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: parsed.error.errors[0]?.message ?? "입력값 오류" });

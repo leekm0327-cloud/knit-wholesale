@@ -1,0 +1,17 @@
+.business-info { font-style: normal; font-size: 13px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.business-info strong { font-size: 15px; }
+.business-info p { margin: 0; display: flex; flex-wrap: wrap; column-gap: 14px; }
+.business-info a { display: inline-flex; min-height: 32px; align-items: center; text-underline-offset: 4px; }
+.business-info a:hover { text-decoration: underline; }
+.privacy-link { font-weight: 650; }
+.knit-public .privacy-note { color: var(--kp-muted); font-size: 13px; line-height: 1.7; margin-block: 14px 10px; word-break: keep-all; }
+.knit-public .privacy-note a { display: inline-block; padding-block: 6px; margin-block: -6px; color: var(--kp-ink); text-decoration: underline; text-underline-offset: 4px; }
+
+.policy { max-width: 680px; font-size: 16px; line-height: 1.8; word-break: keep-all; overflow-wrap: anywhere; }
+.policy h2 { margin: 52px 0 0; padding-top: 18px; border-top: 1px solid var(--kp-line); font-size: 21px; }
+.policy h3 { margin: 32px 0 8px; font-size: 17px; }
+.policy p { margin: 0 0 12px; }
+.policy ul { margin: 0 0 14px; padding-left: 20px; list-style: disc; }
+.policy li { margin: 0 0 8px; }
+.policy a { text-decoration: underline; text-underline-offset: 4px; }
+.policy :is(p,li) > strong:first-child { margin-right: 6px; }

@@ -23,6 +23,8 @@ import Database from "better-sqlite3";
 import bcrypt from "bcryptjs";
 import { storage, seedEquipmentCategories, seed, seedFixedCostItems, seedPersonalCategories, seedProductCategories, seedEspressoSetup, backfillPurchaseEcountSent, backfillOrderEcountSent, db, sqlite, DB_PATH } from "./storage";
 import { registerBoardRoutes } from "./board-routes";
+import { installSavedLogins, registerSavedLogins, rememberLogin } from "./saved-logins";
+import { ErasureError, eraseCustomer, eraseInquiry, erasurePreview } from "./privacy-erasure";
 import { registerStaffRoutes } from "./staff-routes";
 import { registerPopupNoticeRoutes } from "./popup-notice";
 import { registerNoticeMessageRoutes } from "./notice-message";
@@ -318,6 +320,13 @@ export async function registerRoutes(
   }
 
   registerRoasteryShipping(app, sqlite, requireAdmin, requireOwner);
+  // 문자나 다른 사이트에서 바로 연결할 수 있는 주소
+  app.get("/privacy", (_req, res) => res.redirect(302, "/#/privacy"));
+  installSavedLogins(sqlite);
+  registerSavedLogins(app, sqlite, requireAuth, {
+    blocked: (req, id) => loginBlocked(loginKey(req, id)),
+    failed: (req, id) => loginFailed(loginKey(req, id)),
+  });
   installOrderTrackingGuard(sqlite);
   registerCafe24Routes(app, sqlite, requireAdmin, requireOwner);
   registerSmartstoreRoutes(app, requireAdmin, {db:sqlite});
@@ -484,6 +493,8 @@ export async function registerRoutes(
     }
     req.session.save((err) => {
       if (err) return res.status(500).json({ message: "세션 저장 실패" });
+      // 비밀번호는 기기에 남기지 않는다. 서버가 이 기기를 기억한다 (saved-logins.ts)
+      if (parsed.data.saveAccount) rememberLogin(sqlite, req, res, customer);
       res.json(toPublic(customer));
     });
   });
@@ -1330,20 +1341,36 @@ export async function registerRoutes(
     res.json(toPublic(updated));
   });
 
-  // 거래처 삭제
+  // 삭제하면 무엇이 지워지고 무엇이 남는지 — 삭제 확인 창에서 보여 준다
+  app.get("/api/admin/customers/:id/erasure", requireAdmin, (req, res) => {
+    try {
+      res.json(erasurePreview(sqlite, Number(req.params.id)));
+    } catch (e) {
+      if (e instanceof ErasureError) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+
+  // 거래처 삭제 — 거래 기록은 남기고 개인정보는 지운다 (privacy-erasure.ts)
   app.delete("/api/admin/customers/:id", requireAdmin, async (req, res) => {
     const id = Number(req.params.id);
     const customer = await storage.getCustomer(id);
     if (customer?.role === "roastery") return res.status(403).json({message:"로스터리 계정은 대표 전용 계정 관리에서 변경하세요."});
     if (!customer) return res.status(404).json({ message: "거래처 없음" });
     const actor = await getActor(req);
-    await storage.deleteCustomer(id);
+    let kept = 0;
+    try {
+      kept = eraseCustomer(sqlite, id).orders;
+    } catch (e) {
+      if (e instanceof ErasureError) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
     await storage.logActivity({
       ...actor,
       action: "customer.delete",
       targetType: "customer",
       targetId: String(id),
-      summary: `거래처 '${customer.businessName}' 삭제`,
+      summary: `거래처 '${customer.businessName}' 삭제 (남긴 주문 ${kept}건의 연락처·배송지 삭제)`,
     });
     res.json({ ok: true });
   });
@@ -3470,6 +3497,14 @@ export async function registerRoutes(
     const updated = await storage.updateInquiry(id, patch);
     if (!updated) return res.status(404).json({ message: "문의를 찾을 수 없습니다." });
     res.json(updated);
+  });
+
+  // 관리자 삭제 (1년이 지난 문의는 자동화 '개인정보 정리'가 지운다)
+  app.delete("/api/admin/inquiries/:id", requireAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!eraseInquiry(sqlite, id)) return res.status(404).json({ message: "문의를 찾을 수 없습니다." });
+    await storage.logActivity({ ...(await getActor(req)), action: "inquiry.delete", targetType: "inquiry", targetId: String(id), summary: "문의 1건 삭제" });
+    res.json({ ok: true });
   });
 
   // ===== 방문 커피 세팅 신청 (거래처 로그인 전용) =====

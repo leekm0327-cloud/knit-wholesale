@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { PublicFooter } from "./BusinessInfo";
 import "@/pages/landing.css";
 import "@/pages/wholesale-editorial.css";
 
@@ -40,6 +41,7 @@ export function PartnerEntry({ section, title, description, children, guide, bac
         </div>
         <div className="entry-content">{children}</div>
       </main>
+      <PublicFooter />
     </div>
   );
 }

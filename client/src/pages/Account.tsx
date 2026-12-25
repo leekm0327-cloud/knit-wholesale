@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { BusinessInfo, PrivacyLink } from "@/components/BusinessInfo";
 import { errMsg, won, fmtDate } from "@/lib/format";
 import type { CustomerBalance, LedgerRow } from "@shared/schema";
 import { Loader2, Wallet } from "lucide-react";
@@ -196,6 +197,7 @@ export default function Account() {
         </Card>
 
         <PasswordCard />
+        <footer className="mt-10 space-y-3 border-t border-border pt-6 text-muted-foreground"><BusinessInfo /><p className="text-sm underline underline-offset-4"><PrivacyLink /></p></footer>
       </main>
     </div>
   );

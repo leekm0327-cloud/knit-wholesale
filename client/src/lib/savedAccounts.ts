@@ -1,76 +1,47 @@
-// #3 멀티 계정 빠른 전환
-// 한 사장님이 여러 지점(여러 상호명 계정)을 운영하는 경우, 매번 로그아웃/로그인하지
-// 않고 저장된 계정 간 빠르게 전환할 수 있도록 로그인 정보를 이 기기(브라우저)의
-// localStorage에 저장한다.
-//
-// 주의: 편의를 위해 비밀번호를 로컬에 보관한다. 본인 소유 기기 사용을 전제로 하며,
-// 공용 PC에서는 사용을 권장하지 않는다. (사장님이 명시적으로 요청한 기능)
+// 이 기기에 저장된 거래처 계정 (여러 지점 계정 전환용)
+// 목록과 로그인 상태는 서버가 기기별로 기억한다. 브라우저에는 비밀번호를 저장하지 않는다.
+import { API_BASE, queryClient } from "./queryClient";
 
 export interface SavedAccount {
+  id: number;
   businessName: string;
-  password: string;
-  managerName?: string; // 표시용 (있으면 함께 노출)
-  savedAt: number;
+  managerName: string;
 }
 
-const STORAGE_KEY = "knit_saved_accounts_v1";
+export const SAVED_ACCOUNTS_KEY = ["/api/auth/saved-accounts"];
+const OLD_KEY = "knit_saved_accounts_v1";
+let moving = false;
 
-// 저장된 계정 목록 읽기
-export function getSavedAccounts(): SavedAccount[] {
+/**
+ * 예전에는 비밀번호를 브라우저에 그대로 저장했다. 남아 있으면 한 번만 서버에 확인해 새 방식으로 옮기고 지운다.
+ * 서버가 답하지 못하면 지우지 않고 다음에 다시 시도한다.
+ */
+export async function moveOldSavedPasswords() {
+  if (moving) return;
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(OLD_KEY); } catch { return; }
+  if (raw === null) return;
+  moving = true;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (a) => a && typeof a.businessName === "string" && typeof a.password === "string",
-    );
-  } catch {
-    return [];
-  }
-}
-
-function persist(accounts: SavedAccount[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
-  } catch {
-    /* localStorage 사용 불가 환경 무시 */
-  }
-}
-
-// 계정 저장(추가 또는 갱신). 같은 상호명이면 최신 정보로 덮어씀.
-export function saveAccount(account: {
-  businessName: string;
-  password: string;
-  managerName?: string;
-}) {
-  const accounts = getSavedAccounts();
-  const idx = accounts.findIndex((a) => a.businessName === account.businessName);
-  const entry: SavedAccount = {
-    businessName: account.businessName,
-    password: account.password,
-    managerName: account.managerName,
-    savedAt: Date.now(),
-  };
-  if (idx >= 0) {
-    accounts[idx] = entry;
-  } else {
-    accounts.push(entry);
-  }
-  persist(accounts);
-}
-
-// 계정 제거
-export function removeAccount(businessName: string) {
-  const accounts = getSavedAccounts().filter((a) => a.businessName !== businessName);
-  persist(accounts);
-}
-
-// 전체 삭제 (예: 완전 로그아웃 시 사용 가능)
-export function clearSavedAccounts() {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    /* ignore */
+    let accounts: { businessName: string; password: string }[] = [];
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed))
+        accounts = parsed
+          .filter((a) => a && typeof a.businessName === "string" && a.businessName && typeof a.password === "string" && a.password)
+          .slice(-20)
+          .map((a) => ({ businessName: a.businessName, password: a.password }));
+    } catch { /* 읽을 수 없는 값은 옮기지 않고 지운다 */ }
+    if (accounts.length) {
+      const res = await fetch(`${API_BASE}/api/auth/saved-accounts/import`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accounts }),
+      });
+      if (!res.ok && res.status !== 400) return;
+    }
+    localStorage.removeItem(OLD_KEY);
+    queryClient.invalidateQueries({ queryKey: SAVED_ACCOUNTS_KEY });
+  } catch { /* 연결되지 않으면 다음에 다시 */ } finally {
+    moving = false;
   }
 }

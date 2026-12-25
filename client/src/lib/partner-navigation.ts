@@ -6,11 +6,12 @@ export const partnerLinks = {
   board: { href: "/board", label: "게시판" },
   news: { href: "/news", label: "니트커피 소식", short: "소식" },
   help: { href: "/help", label: "도움말" },
+  privacy: { href: "/privacy", label: "개인정보 처리방침" },
 };
 
 export const supportGroups = [
   { title: "문의와 신청", items: [partnerLinks.chat, partnerLinks.sample, partnerLinks.visit] },
-  { title: "소식과 안내", items: [partnerLinks.board, partnerLinks.news, partnerLinks.help] },
+  { title: "소식과 안내", items: [partnerLinks.board, partnerLinks.news, partnerLinks.help, partnerLinks.privacy] },
 ];
 
 export function isPartnerPage(location: string, href: string) {

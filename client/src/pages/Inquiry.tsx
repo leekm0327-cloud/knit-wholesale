@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { StackedLogo } from "@/components/Logo";
+import { PrivacyLink, PublicFooter } from "@/components/BusinessInfo";
 import { apiRequest } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
 import { Loader2, CheckCircle2, ArrowLeft } from "lucide-react";
@@ -200,6 +201,7 @@ export default function Inquiry() {
                 <button type="button" onClick={() => document.getElementById("inq-message")?.focus()}>문의 내용 수정</button>
               </details>}
               {error && <p className="public-error" role="alert">{error}</p>}
+              <p className="privacy-note">입력하신 정보는 답변과 상담에만 사용하며 1년 뒤 삭제합니다. <PrivacyLink /></p>
               <button type="submit" className="public-btn full" disabled={loading} data-testid="button-submit-inquiry">
                 {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{loading ? "접수 중…" : "문의 보내기"}
               </button>
@@ -208,6 +210,7 @@ export default function Inquiry() {
         )}
         <Link href="/login" className="public-back" data-testid="link-back-login"><ArrowLeft size={15} aria-hidden="true" /> 도매 소개로 돌아가기</Link>
       </div>
+      <PublicFooter />
     </main>
   );
 }

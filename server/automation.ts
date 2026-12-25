@@ -15,6 +15,7 @@ import { sqlite, DB_PATH, storage } from "./storage";
 import { sendKakaoMemo, isKakaoConfigured } from "./kakao";
 import { buildCustomerActivity } from "./customer-activity";
 import { effectiveOrderYmd } from "@shared/orderDate";
+import { cleanExpiredPrivacy } from "./privacy-erasure";
 
 const KST = 9 * 60 * 60 * 1000;
 
@@ -79,6 +80,8 @@ type JobDef = {
   description: string;
   defaultHour: number;
   defaultMinute: number;
+  /** 처음 생길 때 켜 둘지. 이미 있는 설정은 바꾸지 않는다. */
+  defaultOn?: boolean;
   /** 기본 설정값 */
   defaultConfig: JobConfig;
   /** 성공하면 사람이 읽을 결과 한 줄을 돌려준다. 실패하면 예외를 던진다. */
@@ -277,7 +280,29 @@ async function runInactiveCustomersJob(config: JobConfig): Promise<string> {
   return message.replace(/\n/g, " / ");
 }
 
+// ===== 개인정보 정리 =====
+//
+// 개인정보 처리방침에 적은 보관 기간을 지키는 작업이다. 끄면 방침과 실제가 달라진다.
+
+async function runPrivacyJob(): Promise<string> {
+  const r = cleanExpiredPrivacy(sqlite);
+  if (!r.inquiries && !r.notices && !r.activity && !r.orphaned) return "지울 기록 없음";
+  return `문의 ${r.inquiries}건 · 알림 기록 ${r.notices}건 · 업무 기록 ${r.activity}건 삭제` +
+    (r.orphaned ? ` · 예전에 삭제한 거래처 ${r.orphaned}곳의 남은 정보 정리` : "");
+}
+
 const JOBS: JobDef[] = [
+  {
+    key: "privacy_cleanup",
+    name: "개인정보 정리",
+    description:
+      "접수 후 1년이 지난 문의와 알림 기록, 2년이 지난 관리자 업무 기록을 매일 지웁니다. 주문·입금·세금계산서 기록은 지우지 않습니다. 개인정보 처리방침의 보관 기간을 지키려면 켜 두세요.",
+    defaultHour: 4,
+    defaultMinute: 30,
+    defaultOn: true,
+    defaultConfig: { notify: "fail" },
+    run: runPrivacyJob,
+  },
   {
     key: "inactive_customers",
     name: "미주문 거래처 알림",
@@ -320,11 +345,13 @@ type JobRow = {
 
 function ensureRows(): void {
   const ins = sqlite.prepare(
-    `INSERT OR IGNORE INTO automation_jobs (job_key, enabled, hour, minute, config, updated_at)
-     VALUES (?, 0, ?, ?, ?, ?)`,
+    `INSERT OR IGNORE INTO automation_jobs (job_key, enabled, hour, minute, config, last_run_date, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const j of JOBS) {
-    ins.run(j.key, j.defaultHour, j.defaultMinute, JSON.stringify(j.defaultConfig), Date.now());
+    // 처음부터 켜는 작업도 오늘은 돌지 않는다. 다음날부터 정한 시각에 돈다.
+    ins.run(j.key, j.defaultOn ? 1 : 0, j.defaultHour, j.defaultMinute, JSON.stringify(j.defaultConfig),
+      j.defaultOn ? kstToday() : "", Date.now());
   }
 }
 

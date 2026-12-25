@@ -52,7 +52,7 @@ export default function AdminBoard() {
             </h1>
           </div>
           <AdminFold id="AdminBoard.tsx-intro-0"><p className="max-w-md text-xs leading-relaxed text-muted-foreground sm:text-right">
-            공지/문의/자유 게시판을 관리합니다. 모든 글을 삭제할 수 있습니다.
+            공지/문의/자유 게시판을 관리합니다. 문의 글은 작성한 거래처와 관리자만 볼 수 있습니다. 모든 글을 삭제할 수 있습니다.
           </p></AdminFold>
         </div>
 

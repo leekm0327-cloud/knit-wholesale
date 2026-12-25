@@ -67,6 +67,20 @@ export default function AdminInquiries() {
     }
   }
 
+  async function remove(it: Inquiry) {
+    if (!confirm(`${it.businessName} 문의를 삭제할까요? 되돌릴 수 없습니다.`)) return;
+    setSaving(it.id);
+    try {
+      await apiRequest("DELETE", `/api/admin/inquiries/${it.id}`);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/inquiries"] });
+      toast({ title: "문의를 삭제했습니다" });
+    } catch (err: any) {
+      toast({ title: "삭제 실패", description: errMsg(err), variant: "destructive" });
+    } finally {
+      setSaving(null);
+    }
+  }
+
   const [typeFilter, setTypeFilter] = useState<"all" | InquiryType>("all");
   const [sort, setSort] = useState("default");
   const all = list ?? [];
@@ -90,7 +104,7 @@ export default function AdminInquiries() {
         <div className="mb-2">
           <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">납품·컨설팅 문의</h1>
           <AdminFold id="AdminInquiries.tsx-intro-0"><p className="mt-1 text-sm text-muted-foreground">
-            원두 납품 · 카페 컨설팅 문의 접수 내역입니다.
+            원두 납품 · 카페 컨설팅 문의 접수 내역입니다. 접수 후 1년이 지나면 자동으로 삭제됩니다.
           </p></AdminFold>
 
           <div className="sales-tabs">
@@ -198,6 +212,15 @@ export default function AdminInquiries() {
                         data-testid={`button-toggle-inq-${it.id}`}
                       >
                         {isNew ? "연락완료 처리" : "신규로 되돌리기"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={saving === it.id}
+                        onClick={() => remove(it)}
+                        data-testid={`button-delete-inq-${it.id}`}
+                      >
+                        삭제
                       </Button>
                     </div>
                   </div>

@@ -48,6 +48,8 @@ export default function AdminCustomers() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editCustomer, setEditCustomer] = useState<PublicCustomer | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [canDelete, setCanDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // 검색 + 정렬 상태
   const [scope,setScope] = useState("");
@@ -92,13 +94,15 @@ export default function AdminCustomers() {
   }, [customers, search, sortKey, sortDir, balanceMap, balanceData, balanceError, scope]);
 
   async function handleDelete(id: number) {
+    setDeleting(true);
     try {
       await apiRequest("DELETE", `/api/admin/customers/${id}`, {});
       qc.invalidateQueries({ queryKey: ["/api/admin/customers"] });
       qc.invalidateQueries({ queryKey: ["/api/admin/balances"] });
     } catch (e: any) {
-      alert("삭제 실패: " + (e?.message ?? ""));
+      alert("삭제 실패: " + errMsg(e));
     } finally {
+      setDeleting(false);
       setDeleteId(null);
     }
   }
@@ -418,23 +422,48 @@ export default function AdminCustomers() {
       <CreateCustomerDialog open={createOpen} onClose={() => setCreateOpen(false)} />
       <EditCustomerDialog customer={editCustomer} onClose={() => setEditCustomer(null)} />
 
-      {/* 삭제 확인 다이얼로그 */}
+      {/* 삭제 확인 다이얼로그 — 지워지는 것과 남는 것을 먼저 보여 준다 */}
       <Dialog open={deleteId != null} onOpenChange={(o) => !o && setDeleteId(null)}>
         <DialogContent className="admin-panel max-w-sm">
           <DialogHeader className="panel-head">
             <DialogTitle>거래처 삭제</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            {filtered.find((c) => c.id === deleteId)?.businessName} 거래처를 삭제하시겠습니까?<br />
-            이 작업은 되돌릴 수 없습니다.
-          </p>
+          {deleteId != null && <ErasureSummary id={deleteId} balance={balanceMap.get(deleteId)} onReady={setCanDelete} />}
           <DialogFooter className="panel-actions">
             <Button variant="outline" onClick={() => setDeleteId(null)}>취소</Button>
-            <Button variant="destructive" onClick={() => deleteId && handleDelete(deleteId)}>삭제</Button>
+            <Button variant="destructive" disabled={!canDelete || deleting} onClick={() => deleteId && handleDelete(deleteId)}>{deleting ? "삭제 중…" : "삭제"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </AdminLayout>
+  );
+}
+
+type Erasure = {
+  businessName: string; openOrders: number; recentOrders: number; keptOrders: number; keptPayments: number;
+  chats: number; visits: number; inquiries: number; posts: number;
+};
+
+function ErasureSummary({ id, balance, onReady }: { id: number; balance?: number; onReady: (ok: boolean) => void }) {
+  const { data, isError, isFetching, refetch } = useQuery<Erasure>({ queryKey: [`/api/admin/customers/${id}/erasure`], gcTime: 0 });
+  const ready = !!data && !isError && !isFetching && data.openOrders === 0;
+  useEffect(() => { onReady(ready); return () => onReady(false); }, [ready, onReady]);
+  if (isError)
+    return <p className="text-sm" role="alert">삭제할 내용을 불러오지 못했습니다. <button type="button" className="underline" onClick={() => refetch()}>다시 시도</button></p>;
+  if (!data) return <p className="text-sm text-muted-foreground" role="status">삭제할 내용을 확인하고 있습니다.</p>;
+  if (data.openOrders)
+    return <p className="break-keep text-sm" role="alert"><strong>{data.businessName}</strong>에 진행 중인 주문이 {data.openOrders}건 있습니다. 처리완료하거나 취소한 뒤 삭제해 주세요.</p>;
+  const removed = [
+    ["채팅", data.chats, "개"], ["방문 신청", data.visits, "건"], ["문의", data.inquiries, "건"], ["게시글과 댓글", data.posts, "개"],
+  ].filter(([, n]) => n).map(([label, n, unit]) => `${label} ${n}${unit}`);
+  return (
+    <div className="space-y-3 break-keep text-sm" data-testid="erasure-summary">
+      <p><strong>{data.businessName}</strong> 거래처를 삭제할까요? 되돌릴 수 없습니다.</p>
+      <p><strong>지워지는 것</strong><br />계정과 연락처, 배송지{removed.length ? `, ${removed.join(", ")}` : ""}</p>
+      <p><strong>남는 것</strong><br />주문 {data.keptOrders}건, 입금 {data.keptPayments}건, 세금계산서 기록. 주문에 적힌 담당자명, 연락처, 배송지와 요청 사항은 지웁니다.</p>
+      {(balance ? balance > 0 : false) && <p role="alert">받지 못한 금액이 <strong>{won(balance!)}</strong> 있습니다. 삭제하면 미수금 목록에서도 사라집니다.</p>}
+      {data.recentOrders > 0 && <p role="alert">최근 60일 안에 처리한 주문이 {data.recentOrders}건 있습니다. 배송과 세금계산서 발행이 끝났는지 먼저 확인해 주세요.</p>}
+    </div>
   );
 }
 

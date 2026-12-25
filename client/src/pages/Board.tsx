@@ -17,7 +17,7 @@ import { Pin, MessageCircle, Eye, ImagePlus, X, Trash2 } from "lucide-react";
 
 const TABS = [
   { key: "notice", label: "공지" },
-  { key: "inquiry", label: "공개 문의" },
+  { key: "inquiry", label: "문의" },
   { key: "free", label: "자유" },
 ] as const;
 
@@ -45,7 +45,7 @@ export default function Board() {
 
   return (
     <PartnerSupport page="board" title="거래처 게시판"
-      description={<>다른 거래처도 글과 댓글을 볼 수 있습니다. 주문·결제 관련 내용은 <Link href="/chat">1:1 문의</Link>로 보내 주세요.</>}>
+      description={<>문의 글은 작성한 거래처와 니트커피만 볼 수 있습니다. 자유 글과 댓글은 다른 거래처에도 보입니다. 주문·결제 관련 내용은 <Link href="/chat">1:1 문의</Link>로 보내 주세요.</>}>
         {/* 탭 */}
         <div className="support-board-tabs">
           <div className="flex gap-6">
@@ -70,7 +70,7 @@ export default function Board() {
               onClick={() => setWriteOpen(true)}
               data-testid="button-write-post"
             >
-              {tab === "inquiry" ? "공개 글쓰기" : "글쓰기"}
+              {tab === "inquiry" ? "문의하기" : "글쓰기"}
             </Button>
           ) : (
             <div className="py-3 text-[11px] text-muted-foreground">
@@ -274,7 +274,9 @@ function WriteDialog({
         <DialogHeader>
           <DialogTitle>{TABS.find((t) => t.key === category)?.label} 글쓰기</DialogTitle>
           <DialogDescription className="text-xs">
-            다른 거래처에도 글과 사진이 공개됩니다. 연락처와 주문 정보는 제외해 주세요. 사진은 최대 10장까지 첨부할 수 있습니다.
+            {category === "inquiry"
+              ? "글과 사진은 니트커피만 볼 수 있습니다."
+              : "다른 거래처에도 글과 사진이 공개됩니다. 연락처와 주문 정보는 제외해 주세요."} 사진은 최대 10장까지 첨부할 수 있습니다.
           </DialogDescription>
         </DialogHeader>
 
@@ -518,7 +520,7 @@ function PostDetailDialog({
                 )}
 
                 <div className="mt-4 space-y-2">
-                  <p id="public-comment-note" className="text-sm text-muted-foreground">댓글은 다른 거래처에도 공개됩니다.</p>
+                  <p id="public-comment-note" className="text-sm text-muted-foreground">{data.category === "inquiry" ? "댓글은 니트커피만 볼 수 있습니다." : "댓글은 다른 거래처에도 공개됩니다."}</p>
                   <Textarea
                     aria-describedby="public-comment-note"
                     aria-label="댓글 내용"

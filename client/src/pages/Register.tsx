@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useLocation, Link } from "wouter";
 import { PartnerEntry, EntryInput, markInquiryType } from "@/components/PartnerEntry";
+import { PrivacyLink } from "@/components/BusinessInfo";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
@@ -151,6 +152,7 @@ export default function Register() {
             </div>
           )}
           {error && <p className="public-error" role="alert">{error}</p>}
+          <p className="privacy-note">입력하신 정보는 거래처 가입, 주문과 세금계산서 발행에 사용합니다. 자세한 내용은 <PrivacyLink />에서 확인하세요.</p>
           <button type="submit" className="public-btn full" disabled={loading || pwMismatch} data-testid="button-register">
             {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{loading ? "가입 중…" : sampleIntent ? "가입하고 샘플 자격 확인" : "가입하고 원두 둘러보기"}
           </button>

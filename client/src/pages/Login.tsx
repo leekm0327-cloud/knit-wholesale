@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
-import { saveAccount } from "@/lib/savedAccounts";
+import { PublicFooter } from "@/components/BusinessInfo";
+import { SAVED_ACCOUNTS_KEY } from "@/lib/savedAccounts";
 import { ArrowDown, ArrowUpRight, Loader2 } from "lucide-react";
 import { EntryInput, markInquiryType } from "@/components/PartnerEntry";
 
@@ -93,13 +94,11 @@ export default function Login() {
     setLoading(true);
     setLoginError("");
     try {
-      const res = await apiRequest("POST", "/api/auth/login", { businessName, password, rememberMe });
+      const res = await apiRequest("POST", "/api/auth/login", { businessName, password, rememberMe, saveAccount: rememberMe || addAccount });
       const user = await res.json();
       queryClient.setQueryData(["/api/auth/me"], user);
       await queryClient.refetchQueries({ queryKey: ["/api/auth/me"] });
-      if ((rememberMe || addAccount) && user && user.role !== "admin" && user.role !== "roastery") {
-        saveAccount({ businessName, password, managerName: user.managerName });
-      }
+      queryClient.removeQueries({ queryKey: SAVED_ACCOUNTS_KEY });
       navigate(user?.role === "roastery" ? "/roastery/shipping" : "/catalog");
     } catch (err) {
       setLoginError(errMsg(err));
@@ -154,7 +153,7 @@ export default function Login() {
           </div>
           <section className="login-panel" id="partner-login" tabIndex={-1} aria-labelledby="partner-login-title">
             <h2 id="partner-login-title">{addAccount ? "거래처 계정 추가" : "거래처 로그인"}</h2>
-            <p className="panel-intro">{addAccount ? "개인 기기에서만 사용하세요. 로그인하면 이 브라우저에 계정이 저장됩니다." : "발주와 배송 조회, 거래명세서 확인이 가능합니다."}</p>
+            <p className="panel-intro">{addAccount ? "개인 기기에서만 사용하세요. 로그인하면 이 기기에 계정이 저장되며, 비밀번호는 저장하지 않습니다." : "발주와 배송 조회, 거래명세서 확인이 가능합니다."}</p>
             {loggedIn && (
               <p className="public-note">현재 <strong>{loggedIn.businessName || loggedIn.email}</strong> 계정으로 로그인되어 있습니다.</p>
             )}
@@ -295,16 +294,11 @@ export default function Login() {
           </div>
         </section>
       </main>
-      <footer className="landing-footer">
-        <div className="landing-wrap footer-row">
-          <div><strong>니트커피</strong><p>서울시 중구 소월로2길 30, 1층 · <a href="tel:07077170613">070-7717-0613</a></p></div>
-          <div className="footer-links">
-            <Link href="/inquiry" onClick={() => markInquiryType("wholesale")}>원두 납품 문의</Link>
-            <a href="https://pf.kakao.com/_xiLQFG" target="_blank" rel="noopener noreferrer">카카오톡 문의</a>
-            <Link href="/admin/login" data-testid="link-admin-login">관리자 로그인</Link>
-          </div>
-        </div>
-      </footer>
+      <PublicFooter>
+        <Link href="/inquiry" onClick={() => markInquiryType("wholesale")}>원두 납품 문의</Link>
+        <a href="https://pf.kakao.com/_xiLQFG" target="_blank" rel="noopener noreferrer">카카오톡 문의</a>
+        <Link href="/admin/login" data-testid="link-admin-login">관리자 로그인</Link>
+      </PublicFooter>
     </div>
   );
 }

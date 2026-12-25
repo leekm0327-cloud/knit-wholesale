@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, API_BASE } from "./queryClient";
 import type { PublicCustomer } from "@shared/schema";
+import { moveOldSavedPasswords } from "./savedAccounts";
 
 interface AuthState {
   user: PublicCustomer | null;
@@ -44,6 +45,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
+
+  // 예전 버전이 이 브라우저에 남긴 비밀번호를 치운다
+  useEffect(() => { void moveOldSavedPasswords(); }, []);
 
   // 휴대폰에서 화면을 껐다 켜거나 앱을 다시 열면, 잠들어 있던 화면이 그대로 살아난다.
   // 이때 한 번 다시 확인해 두면 끊긴 통신 때문에 로그아웃처럼 보이는 일이 없다.
