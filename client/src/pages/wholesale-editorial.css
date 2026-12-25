@@ -25,6 +25,8 @@
 .knit-editorial .editorial-action {display:inline-flex;align-items:center;justify-self:start;gap:5px;min-height:44px;color:var(--entry-green);font-size:14px;font-weight:590;text-decoration:underline;text-underline-offset:4px;}
 .knit-editorial .entry-note {display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;margin-top:3px;line-height:1.5;}
 .knit-editorial .entry-note button {font-size:inherit;}
+.knit-editorial .entry-partner {display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;margin-top:14px;padding-top:10px;border-top:1px solid var(--kp-line);font-size:14px;word-break:keep-all;}
+.knit-editorial .entry-partner a {display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--entry-green);font-weight:590;text-decoration:underline;text-underline-offset:4px;}
 .knit-editorial .entry-password {position:relative;min-width:0;}
 .knit-editorial .public-field .entry-password input:not([type=checkbox]) {padding-right:46px;}
 .knit-editorial .entry-password button {position:absolute;right:1px;top:1px;bottom:1px;width:44px;display:grid;place-items:center;color:var(--kp-muted);}

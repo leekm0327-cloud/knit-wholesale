@@ -137,7 +137,7 @@ export default function Login() {
           <div className="entry-intro">
             <p className="public-kicker" lang="en">KNIT COFFEE / WHOLESALE</p>
             <h1>매장에 맞는 원두를<br />먼저 맛보세요</h1>
-            <p className="entry-copy">호주 커피 문화를 지향하는 니트커피입니다.<br />원두 선택부터 매장에서의 첫 추출까지 함께합니다.</p>
+            <p className="entry-copy">니트커피와 정기 거래하는 매장의 주문 사이트입니다.<br />원두 선택부터 매장에서의 첫 추출까지 함께합니다.</p>
             <dl className="entry-terms">
               <div><dt>최소 발주량</dt><dd>5kg</dd></div>
               <div><dt>무료 샘플</dt><dd>최대 2종 <span>· 각 500g</span></dd></div>
@@ -150,6 +150,10 @@ export default function Login() {
               <span>샘플은 사업자 승인을 받은 거래처당 1회 제공됩니다.</span>
               <button type="button" className="editorial-action" onClick={() => goTo("sample-terms")}>신청 조건 <ArrowDown size={14} aria-hidden="true" /></button>
             </div>
+            <p className="entry-partner">
+              <span>필요할 때만 구매하시나요?</span>
+              <a href="https://partner.knitcoffee.co.kr/" data-testid="link-partner-site">Partner에서 구매하기 <ArrowUpRight size={16} aria-hidden="true" /></a>
+            </p>
           </div>
           <section className="login-panel" id="partner-login" tabIndex={-1} aria-labelledby="partner-login-title">
             <h2 id="partner-login-title">{addAccount ? "거래처 계정 추가" : "거래처 로그인"}</h2>

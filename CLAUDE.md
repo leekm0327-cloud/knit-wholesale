@@ -99,6 +99,13 @@
 
 ---
 
+### Wholesale 과 Partner 의 역할 (2026-12-25 확정)
+- **Wholesale(이 사이트)**: 니트커피와 정기적으로 거래하는 거래처를 위한 곳.
+- **Partner(`partner.knitcoffee.co.kr`)**: 사업자가 필요할 때 편하게 결제해서 구매하는 곳. 회원도 따로 관리합니다.
+- 첫 화면에서 필요할 때만 구매하는 분을 Partner로 안내합니다.
+
+---
+
 ## 2. 기술 스택
 
 - **백엔드:** Express.js (Node.js) · **프론트:** React + wouter(**해시 라우팅**) + TanStack Query
