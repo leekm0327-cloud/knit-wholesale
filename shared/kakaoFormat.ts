@@ -11,6 +11,7 @@
 //
 // 제품명에는 이미 중량(예: "코튼 블렌드 1kg")이 포함되어 있으므로 별도 중량 표기는 하지 않는다.
 import type { Order, OrderItem } from "./schema";
+import { isDirectShip } from "./direct-ship";
 
 interface CustomerSnapshot {
   businessName?: string;
@@ -38,6 +39,8 @@ export function orderToKakaoText(order: Pick<Order, "customerSnapshot" | "items"
     items = [];
   }
 
+  // 니트커피가 직접 보내는 잎차는 공장에 전달하지 않는다.
+  items = items.filter(it => !isDirectShip(it));
   const returns = items.filter(it => it.qty < 0);
   items = items.filter(it => it.qty > 0);
   const businessName = snap.businessName || "(상호명 없음)";

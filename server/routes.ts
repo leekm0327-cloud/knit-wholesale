@@ -21,6 +21,8 @@ import session from "express-session";
 import SqliteStoreFactory from "better-sqlite3-session-store";
 import Database from "better-sqlite3";
 import bcrypt from "bcryptjs";
+import { createTeaCatalog, TeaCatalogError } from "./tea-catalog";
+import { mixMessage, newMixShortages } from "@shared/mix-minimum";
 import { storage, seedEquipmentCategories, seed, seedFixedCostItems, seedPersonalCategories, seedProductCategories, seedEspressoSetup, backfillPurchaseEcountSent, backfillOrderEcountSent, db, sqlite, DB_PATH } from "./storage";
 import { registerBoardRoutes } from "./board-routes";
 import { installSavedLogins, registerSavedLogins, rememberLogin } from "./saved-logins";
@@ -1050,6 +1052,8 @@ export async function registerRoutes(
       true,
     );
     if (!recomputed.ok) return res.status(400).json({ message: recomputed.message });
+    const short = newMixShortages(await storage.listProductCategories(), recomputed.items, JSON.parse(order.items))[0];
+    if (short) return res.status(400).json({ message: mixMessage(short) });
 
     const updated = await storage.updateOrder(id, {
       items: JSON.stringify(recomputed.items),
@@ -2751,6 +2755,11 @@ export async function registerRoutes(
     if (typeof req.body.isBean === "boolean") patch.isBean = req.body.isBean ? 1 : 0;
     if (typeof req.body.sampleEligible === "boolean") patch.sampleEligible = req.body.sampleEligible ? 1 : 0;
     if (typeof req.body.active === "boolean") patch.active = req.body.active ? 1 : 0;
+    if (req.body.mixMinQty !== undefined) {
+      if (!Number.isInteger(req.body.mixMinQty) || req.body.mixMinQty < 0 || req.body.mixMinQty > 999)
+        return res.status(400).json({ message: "섞음 최소 수량은 0부터 999까지의 숫자로 입력해 주세요." });
+      patch.mixMinQty = req.body.mixMinQty;
+    }
     if (patch.label === "") return res.status(400).json({ message: "표시명을 입력해 주세요." });
     // 코드값(key)은 상품이 참조하므로 수정 불가
     const cat = await storage.updateProductCategory(id, patch);
@@ -2781,6 +2790,31 @@ export async function registerRoutes(
       return res.status(400).json({ message: "orderedIds 배열이 필요합니다." });
     await storage.reorderProductCategories(ids);
     res.json({ ok: true });
+  });
+
+  // ===== 테니타 잎차 등록 (소유자 전용) =====
+  const teaCatalog = createTeaCatalog(sqlite);
+  app.get("/api/admin/tea-catalog", requireOwner, (_req, res) => {
+    res.json(teaCatalog.list());
+  });
+  app.post("/api/admin/tea-catalog", requireOwner, async (req, res) => {
+    const action = req.body?.action;
+    if (action !== "register" && action !== "hide" && action !== "show")
+      return res.status(400).json({ message: "올바르지 않은 요청입니다." });
+    try {
+      const changed = teaCatalog.run(action);
+      await storage.logActivity({
+        ...(await getActor(req)),
+        action: `tea_catalog.${action}`,
+        targetType: "product",
+        targetId: "tea",
+        summary: `테니타 잎차 ${changed}개 ${action === "register" ? "등록" : action === "hide" ? "숨김" : "다시 표시"}`,
+      });
+      res.json(teaCatalog.list());
+    } catch (e) {
+      if (e instanceof TeaCatalogError) return res.status(409).json({ message: e.message });
+      throw e;
+    }
   });
 
   // ===== 매니저 관리 (#9) =====

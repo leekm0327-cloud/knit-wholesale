@@ -13,13 +13,10 @@ export function pendingBeans(myOrders: Order[] | undefined, beanKeys: ReadonlySe
       try { return !(JSON.parse(o.items) as any[]).some((i) => Number(i?.qty) < 0); } catch { return false; }
     });
   })();
-  const existingBeanQty = (() => {
-    if (!todayPending) return 0;
-    try {
-      return (JSON.parse(todayPending.items) as any[])
-        .filter((i) => beanKeys.has(i?.category))
-        .reduce((s, i) => s + (Number(i?.qty) || 0), 0);
-    } catch { return 0; }
-  })();
-  return { todayPending, existingBeanQty };
+  let existingItems: any[] = [];
+  try { existingItems = todayPending ? JSON.parse(todayPending.items) : []; } catch { /* 표시용이라 서버 확인에 맡긴다 */ }
+  const existingBeanQty = existingItems
+    .filter((i) => beanKeys.has(i?.category))
+    .reduce((s, i) => s + (Number(i?.qty) || 0), 0);
+  return { todayPending, existingItems, existingBeanQty };
 }

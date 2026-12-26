@@ -1,5 +1,6 @@
 import { PartnerFind, PartnerLinks, goToPartnerItem } from "@/components/PartnerFind";
 import { pendingBeans } from "@/lib/pendingBeans";
+import { mixShortages } from "@shared/mix-minimum";
 import { useState, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -47,13 +48,15 @@ export default function Cart() {
   // 오늘(KST) 접수 중인 내 주문 — 서버가 같은 날 주문을 합치므로, 5kg 판정도 합산 기준으로 미리 보여준다.
   // (서버 조건과 동일: pending · 오늘 생성 · 샘플 아님 · 음수 라인 없음)
   const { data: myOrders } = useQuery<Order[]>({ queryKey: ["/api/orders/mine"], staleTime: 0 });
-  const { todayPending, existingBeanQty } = pendingBeans(myOrders, beanKeys);
+  const { todayPending, existingItems, existingBeanQty } = pendingBeans(myOrders, beanKeys);
 
   // A-4: 원두 수량 합 최소 5kg(5개) 검증 (원두 = 카테고리 관리의 isBean)
   const beanQty = items
     .filter((i) => beanKeys.has(i.category))
     .reduce((s, i) => s + i.qty, 0);
   const belowMin = beanQty > 0 && beanQty + existingBeanQty < 5;
+
+  const mixShort = mixShortages(categoryRows, items, existingItems);
 
   // 상품별 최소 주문 수량 위반 목록
   const minViolations = items
@@ -317,6 +320,13 @@ export default function Cart() {
                       }}>원두 수량 수정 ↑</button>
                   </div>
                 )}
+                {mixShort.map((s) => (
+                  <div key={s.key} className="py-2 text-sm text-destructive break-keep" data-testid="text-mix-warning">
+                    {s.name} {s.have}개 · 섞어서 {s.min}개까지 {s.need}개 더 필요
+                    <button type="button" className="block min-h-11 underline underline-offset-4"
+                      onClick={() => document.getElementById(`cart-line-${items.find(i => i.category === s.key)?.productId}`)?.focus()}>수량 수정 ↑</button>
+                  </div>
+                ))}
                 {minViolations.map((v) => (
                   <div key={v.productId} className="py-2 text-sm text-destructive" data-testid="text-min-item-warning">
                     {v.name} · 최소 {v.min} EA

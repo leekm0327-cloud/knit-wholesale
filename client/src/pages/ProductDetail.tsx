@@ -105,6 +105,7 @@ function ProductDetailView({ product }: { product: Product }) {
 
   const { data: categories } = useQuery<ProductCategory[]>({ queryKey: ["/api/product-categories"] });
   const category = categories?.find(c => c.key === product.category);
+  const mixMinimum = category?.mixMinQty ?? 0;
   const kind = productDetailKind(product.category, category);
   const detail = parseDetail(product);
   const images = parseImages(product);
@@ -250,6 +251,7 @@ function ProductDetailView({ product }: { product: Product }) {
             </div>
 
             <div className="partner-quantity-note" aria-live="polite">
+              {mixMinimum > 0 && <p className="break-keep">{category!.label} 상품을 종류 상관없이 섞어 {mixMinimum}개부터 주문하실 수 있습니다.</p>}
               {minimum > 0 && <p>품목 최소 수량 {minimum} EA</p>}
               {inCart > 0 && <p>장바구니 {inCart} EA{qty > 0 && ` + 선택 ${qty} EA = ${inCart + qty} EA`}</p>}
               {qty > 0 && inCart + qty < minimum && <p className="partner-warning">최소 수량까지 {minimum - inCart - qty} EA 더 필요합니다.</p>}

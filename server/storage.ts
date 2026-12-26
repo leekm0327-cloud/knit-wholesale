@@ -736,6 +736,9 @@ for (const col of [
 if (!(sqlite.prepare("PRAGMA table_info(product_categories)").all() as any[]).some(c => c.name === "group_label")) {
   sqlite.exec("ALTER TABLE product_categories ADD COLUMN group_label TEXT NOT NULL DEFAULT ''");
 }
+if (!(sqlite.prepare("PRAGMA table_info(product_categories)").all() as any[]).some(c => c.name === "mix_min_qty")) {
+  sqlite.exec("ALTER TABLE product_categories ADD COLUMN mix_min_qty INTEGER NOT NULL DEFAULT 0");
+}
 
 // 공급처 이카운트 거래처코드 컬럼 (기존 DB 대비 멱등 ALTER)
 for (const col of ["ecount_code TEXT NOT NULL DEFAULT ''"]) {
@@ -1143,6 +1146,7 @@ export class DatabaseStorage implements IStorage {
         isBean: c.isBean === false ? 0 : 1,
         sampleEligible: c.sampleEligible ? 1 : 0,
         active: c.active === false ? 0 : 1,
+        mixMinQty: c.mixMinQty ?? 0,
         createdAt: Date.now(),
       })
       .returning()

@@ -1,6 +1,7 @@
 import { usePartnerLists, useReturnFocus } from "@/components/PartnerLists";
 import { partnerSearch } from "@/components/PartnerFind";
 import { pendingBeans } from "@/lib/pendingBeans";
+import { mixShortages } from "@shared/mix-minimum";
 import { productDetailKind } from "@shared/product-detail-kind";
 import "./catalog.css";
 import { useMemo, useState, useRef } from "react";
@@ -32,9 +33,9 @@ type NewsSummary = {
 
 // 카테고리 순서 — 서버(/api/product-categories)가 원본. 로딩 전 폴백용 기본값.
 const DEFAULT_CATEGORY_ORDER = [
-  { key: "blend", label: "블렌드", groupLabel: "" },
-  { key: "decaf", label: "디카페인", groupLabel: "" },
-  { key: "single", label: "싱글 오리진", groupLabel: "" },
+  { key: "blend", label: "블렌드", groupLabel: "", mixMinQty: 0 },
+  { key: "decaf", label: "디카페인", groupLabel: "", mixMinQty: 0 },
+  { key: "single", label: "싱글 오리진", groupLabel: "", mixMinQty: 0 },
 ];
 
 // ===== detailJson에서 컬럼별 값 추출 =====
@@ -152,7 +153,7 @@ function CatalogDesk() {
     return categoryRows
       .filter((c) => c.active !== 0)
       .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
-      .map((c) => ({ key: c.key, label: c.label, groupLabel: c.groupLabel || "" }));
+      .map((c) => ({ key: c.key, label: c.label, groupLabel: c.groupLabel || "", mixMinQty: c.mixMinQty ?? 0 }));
   }, [categoryRows]);
   // ③ 니트커피 소식 (발행분). 최신 4개만 상품 목록 아래 카드로 노출.
   const { data: newsList } = useQuery<NewsSummary[]>({ queryKey: ["/api/news"] });
@@ -224,7 +225,7 @@ function CatalogDesk() {
   const categories = useMemo(() => {
     const rows = [...CATEGORY_ORDER];
     for (const p of available) {
-      if (!rows.some(c => c.key === p.category)) rows.push({ key: p.category, label: p.category, groupLabel: "" });
+      if (!rows.some(c => c.key === p.category)) rows.push({ key: p.category, label: p.category, groupLabel: "", mixMinQty: 0 });
     }
     return rows.filter(c => available.some(p => p.category === c.key));
   }, [available, CATEGORY_ORDER]);
@@ -274,9 +275,11 @@ function CatalogDesk() {
     }, 0);
     return { total: inCart + typing, beanKeys };
   }, [available, qtyMap, cartItems, categoryRows]);
-  const { existingBeanQty } = pendingBeans(myOrders, beanProgress.beanKeys);
+  const { existingItems, existingBeanQty } = pendingBeans(myOrders, beanProgress.beanKeys);
   const beanTotal = beanProgress.total + existingBeanQty;
   const kgRemaining = Math.max(0, 5 - beanTotal);
+  const mixShort = mixShortages(categoryRows, [...cartItems,
+    ...selected.map(p => ({ category: p.category, qty: qtyMap[p.id] }))], existingItems);
 
   function addAllToCart() {
     if (advancing.current || isError || isLoading || isFetching || (!selected.length && !cartItems.length)) return;
@@ -350,6 +353,7 @@ function CatalogDesk() {
             {isLoading ? <p role="status" className="py-8 text-sm text-muted-foreground">상품 목록을 불러오고 있습니다.</p> : isError ? <LoadError compact onRetry={()=>refetch()} title="상품 목록을 불러오지 못했습니다." /> : !grouped.length ? <p className="desk-note" role="status">{activeMode === "selected" ? "수량을 입력한 품목을 여기에서 모아 볼 수 있습니다." : term || category ? "조건에 맞는 상품이 없습니다. 다른 검색어나 분류를 선택해 주세요." : "표시할 상품이 없습니다."}</p> :
               grouped.map(group=><section key={group.key} className="desk-group" aria-label={group.label}>
                 {grouped.length > 1 && <h2>{group.groupLabel ? group.groupLabel+" · " : ""}{group.label}</h2>}
+                {(group.mixMinQty ?? 0) > 0 && <p className="desk-note desk-mix">종류를 섞어 {group.mixMinQty}개부터 주문하실 수 있습니다.</p>}
                 <ul>{group.items.map(p=><ProductRow key={p.id} onOpen={rememberProduct} product={p} qty={qtyMap[p.id] ?? 0} onQtyChange={q=>setQty(p.id,q)} onToggleFavorite={()=>toggleFavorite(p)} />)}</ul>
               </section>)}
             <p className="desk-note">단가와 품목 금액은 부가세 별도입니다. 평일 12시 이전 주문은 택배 당일 출고 대상이며 주문량에 따라 지연될 수 있습니다.</p>
@@ -383,6 +387,9 @@ function CatalogDesk() {
               {beanProgress.total > 0 && <div className="desk-progress" aria-hidden="true">
                 {[1, 2, 3, 4, 5].map(n => <i key={n} data-met={beanTotal >= n} />)}
               </div>}
+              {mixShort.map(s => <p key={s.key} data-testid="text-mix-progress">
+                <b>{s.name} {s.have}개</b><span className="knit-attention">{s.need}개 더 필요</span>
+              </p>)}
               <div className="desk-grand">
                 <span>예상 합계 <small>부가세 포함</small></span>
                 <strong data-testid="text-total">{won(summaryTotal)}</strong>

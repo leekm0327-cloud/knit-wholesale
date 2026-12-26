@@ -9,3 +9,7 @@
 .shop-care .care-card ol { list-style: decimal; margin-bottom: 14px; }
 .shop-care .care-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .shop-care .care-actions > * { min-height: 44px; }
+.shop-care .tea-table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.shop-care .tea-table :is(th, td) { padding: 10px 0 10px 12px; border-top: 1px solid hsl(var(--border)); text-align: right; font-weight: 400; white-space: nowrap; }
+.shop-care .tea-table :is(th, td):first-child { padding-left: 0; text-align: left; white-space: normal; word-break: keep-all; }
+.shop-care .tea-table thead th { border-top: 0; padding-block: 0 8px; font-size: 13px; color: hsl(var(--muted-foreground)); }

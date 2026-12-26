@@ -11,6 +11,7 @@ export function OfferListDocument({ list, showPrice }: { list: OfferList; showPr
     {showPrice && <p className="offer-price-note">{OFFER_PRICE_NOTE}</p>}
     {list.groups.map((group, index) => <section key={group.key} className="offer-group">
       <h3><span>{String(index + 1).padStart(2, "0")}</span>{group.label}</h3>
+      {group.mixMinQty && <p className="offer-detail">종류를 섞어 {group.mixMinQty}개부터 주문</p>}
       <table><thead><tr><th scope="col">상품 / Coffee</th>{showPrice && <th scope="col" className="offer-price">도매가</th>}</tr></thead>
         <tbody>{group.items.map(p => <tr key={p.id} data-product-id={p.id}>
           <td><strong>{p.name}</strong>

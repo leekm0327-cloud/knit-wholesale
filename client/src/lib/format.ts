@@ -29,6 +29,8 @@ export const CATEGORY_LABEL: Record<string, string> = {
   single_espresso: "싱글 오리진 에스프레소",
   single_filter: "싱글 오리진 필터",
   dripbag: "드립백",
+  tea_200: "잎차 200g",
+  tea_30: "잎차 30g",
 };
 
 export const CATEGORY_COLOR: Record<string, string> = {

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { BeanCheckout } from "./bean-flow";
 import { desc, eq } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { mixMessage, mixShortages } from "@shared/mix-minimum";
 import { customers, products, productCategories, customerPrices, orders, createOrderSchema } from "@shared/schema";
 
 export class OrderConfirmationError extends Error {
@@ -18,7 +19,8 @@ export function confirmCustomerOrder(db: BetterSQLite3Database, customerId: numb
     const customer = tx.select().from(customers).where(eq(customers.id, customerId)).get();
     if (!customer) throw new OrderConfirmationError(401, "사용자 없음");
     const overrides = new Map(tx.select().from(customerPrices).where(eq(customerPrices.customerId, customerId)).all().map(p => [p.productId, p.price]));
-    const beanKeys = new Set(tx.select().from(productCategories).all().filter(c => c.isBean).map(c => c.key));
+    const categories = tx.select().from(productCategories).all();
+    const beanKeys = new Set(categories.filter(c => c.isBean).map(c => c.key));
     if (!beanKeys.size) ["blend", "decaf", "single"].forEach(k => beanKeys.add(k));
     const ids = new Set<number>();
     const newItems = input.items.map(it => {
@@ -44,6 +46,8 @@ export function confirmCustomerOrder(db: BetterSQLite3Database, customerId: numb
     const beanQty = newItems.filter(i => beanKeys.has(i.category)).reduce((s, i) => s + i.qty, 0);
     const existingBeanQty = existingItems.filter(i => beanKeys.has(i.category)).reduce((s, i) => s + Number(i.qty), 0);
     if (beanQty > 0 && beanQty + existingBeanQty < 5) throw new OrderConfirmationError(400, "원두는 최소 5kg(수량 5개)부터 주문 가능합니다.");
+    const [short] = mixShortages(categories, newItems, existingItems);
+    if (short) throw new OrderConfirmationError(400, mixMessage(short));
     const mergedItems = existingItems.map(i => ({ ...i }));
     for (const i of newItems) {
       // Preserve historical prices; a new price gets its own line in the same order.

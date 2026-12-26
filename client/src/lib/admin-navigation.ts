@@ -58,6 +58,12 @@ export const adminNavigation = [
     "group": "settings"
   },
   {
+    "path": "/admin/tea-catalog",
+    "label": "테니타 차 등록",
+    "owner": true,
+    "group": "settings"
+  },
+  {
     "path": "/admin/product-categories",
     "label": "상품 카테고리",
     "owner": true,

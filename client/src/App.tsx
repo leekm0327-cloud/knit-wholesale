@@ -21,6 +21,7 @@ import { PopupNoticeLayer } from "@/components/PopupNotice";
 const RoasteryShipping = lazy(() => import("@/pages/RoasteryShipping"));
 const AdminReviewAlerts = lazy(() => import("@/pages/admin/AdminReviewAlerts"));
 const AdminSmartstoreOrders = lazy(() => import("@/pages/admin/AdminSmartstoreOrders"));
+const AdminTeaCatalog = lazy(() => import("@/pages/admin/AdminTeaCatalog"));
 const AdminShopCare = lazy(() => import("@/pages/admin/AdminShopCare"));
 const AdminCafe24Orders = lazy(() => import("@/pages/admin/AdminCafe24Orders"));
 const AdminSettlementReview = lazy(() => import("@/pages/admin/AdminSettlementReview"));
@@ -235,6 +236,7 @@ function AppRouter() {
       <Route path="/admin/workspace/:group" component={AdminWorkspace} />
       <Route path="/admin/order-summary" component={Dashboard} />
       <Route path="/admin/review-alerts" component={AdminReviewAlerts} />
+      <Route path="/admin/tea-catalog" component={AdminTeaCatalog} />
       <Route path="/admin/shop-care" component={AdminShopCare} />
       <Route path="/admin/cafe24-orders" component={AdminCafe24Orders} />
       <Route path="/admin/smartstore-orders" component={AdminSmartstoreOrders} />

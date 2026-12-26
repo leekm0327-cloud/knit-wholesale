@@ -39,7 +39,7 @@ const sections: Record<string, { title: string; paths: string[] }[]> = {
   { title: "월말 정산", paths: ["settlement-review", "tax-invoices"] },
  ],
  settings: [
-  { title: "상품과 비용", paths: ["products", "product-categories", "fixed-cost-items"] },
+  { title: "상품과 비용", paths: ["products", "tea-catalog", "product-categories", "fixed-cost-items"] },
   { title: "알림과 자동화", paths: ["kakao", "alimtalk", "automation"] },
   { title: "관리 권한과 기록", paths: ["managers", "activity-logs", "backup"] },
  ],

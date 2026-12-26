@@ -1,3 +1,4 @@
+import { mixMessage, newMixShortages } from "@shared/mix-minimum";
 import { LocateRow, SectionLinks } from "@/components/AdminDeskTools";
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -192,7 +193,10 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
     : items
         .map((i) => ({ name: i.name, qty: i.qty, min: i.productId == null ? 0 : (minMap.get(i.productId) ?? 0) }))
         .filter((v) => v.min > 0 && v.qty > 0 && v.qty < v.min);
-  const blocked = belowMin || minViolations.length > 0 || discountTooBig;
+  let savedItems: any[] = [];
+  try { savedItems = JSON.parse(order.items); } catch { /* 서버에서 다시 확인한다 */ }
+  const mixShort = skipMinRules ? [] : newMixShortages(categoryRows, items, savedItems);
+  const blocked = belowMin || minViolations.length > 0 || mixShort.length > 0 || discountTooBig;
 
   async function submit() {
     if (blocked) {
@@ -512,6 +516,7 @@ export function OrderItemsEditor({ order, mode, onDone, onCancel }: Props) {
       {blocked && (
         <div className="border-t border-border pt-3 text-sm text-destructive" data-testid="text-edit-blocked">
           {belowMin && <p>원두는 최소 5kg(수량 5개)부터 주문 가능합니다. 현재 {beanQty}개 — {5 - beanQty}개 더 필요합니다.</p>}
+          {mixShort.map((s) => <p key={s.key}>{mixMessage(s)}</p>)}
           {minViolations.map((v) => (
             <p key={v.name}>‘{v.name}’은(는) 최소 {v.min}개부터 주문 가능합니다. (현재 {v.qty}개)</p>
           ))}

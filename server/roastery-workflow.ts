@@ -2,9 +2,10 @@ import {initStaffBeanOrders} from './staff-bean-orders';
 import type Database from 'better-sqlite3';
 import {dispatchCompleteSql} from './roastery-dispatch';
 import {hasValidShippingTracking} from './roastery-tracking';
+import {roasteryItemsSql} from '../shared/direct-ship';
 const eligible=`o.status='done' AND c.role='customer' AND o.is_sample=0 AND (o.is_store_order=0 OR (o.is_store_order=1 AND EXISTS(SELECT 1 FROM staff_bean_orders sbo WHERE sbo.order_id=o.id)))
  AND NOT EXISTS(SELECT 1 FROM activity_logs WHERE target_type='order' AND target_id=CAST(o.id AS TEXT) AND action='order.admin_create')
- AND json_valid(o.items) AND json_array_length(o.items)>0
+ AND json_valid(o.items) AND json_array_length(o.items)>0 AND ${roasteryItemsSql}
  AND NOT EXISTS(SELECT 1 FROM json_each(o.items) WHERE json_extract(value,'$.qty') IS NULL OR json_extract(value,'$.qty')<=0)
  AND roastery_missing_tracking(o.items,o.customer_snapshot,o.status,o.tracking_no,sh.tracking,sh.state,sh.order_fingerprint)=1`;
 const source=`FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN roastery_shipments sh ON sh.order_id=o.id`;
@@ -22,16 +23,17 @@ export function installRoasteryWorkflow(db:Database.Database){
  db.transaction(()=>{
  db.exec(`DROP TRIGGER IF EXISTS roastery_confirm_assign_v1;
  DROP TRIGGER IF EXISTS roastery_confirm_assign_v2;
- CREATE TRIGGER IF NOT EXISTS roastery_confirm_assign_v3 AFTER UPDATE OF status ON orders WHEN OLD.status='pending' AND NEW.status='done'
+ DROP TRIGGER IF EXISTS roastery_confirm_assign_v3;
+ CREATE TRIGGER IF NOT EXISTS roastery_confirm_assign_v4 AFTER UPDATE OF status ON orders WHEN OLD.status='pending' AND NEW.status='done'
  BEGIN
  INSERT OR IGNORE INTO roastery_confirmations VALUES(NEW.id,CAST(strftime('%s','now') AS INTEGER)*1000,'admin_pending_to_done');
  INSERT OR IGNORE INTO roastery_assignments(order_id,roastery_id) SELECT o.id,s.id ${source} JOIN suppliers s ON s.id=(${supplier}) WHERE o.id=NEW.id AND ${eligible};
- INSERT OR IGNORE INTO roastery_assignment_batches SELECT a.order_id,a.roastery_id,'confirmation-v3',CAST(strftime('%s','now') AS INTEGER)*1000 FROM roastery_assignments a WHERE a.order_id=NEW.id AND changes()=1;
- INSERT INTO roastery_audit(order_id,actor,action,details,created_at) SELECT NEW.id,0,'auto_assigned',json_object('source','admin_pending_to_done','batch','confirmation-v3'),CAST(strftime('%s','now') AS INTEGER)*1000 WHERE changes()=1;
+ INSERT OR IGNORE INTO roastery_assignment_batches SELECT a.order_id,a.roastery_id,'confirmation-v4',CAST(strftime('%s','now') AS INTEGER)*1000 FROM roastery_assignments a WHERE a.order_id=NEW.id AND changes()=1;
+ INSERT INTO roastery_audit(order_id,actor,action,details,created_at) SELECT NEW.id,0,'auto_assigned',json_object('source','admin_pending_to_done','batch','confirmation-v4'),CAST(strftime('%s','now') AS INTEGER)*1000 WHERE changes()=1;
  END;`);
  })();
  const recovery=backfillMissingTrackingAssignments(db);
- console.info('[roastery-workflow]',{triggerVersion:3,staffBackfilled:recovery.staffAssigned});
+ console.info('[roastery-workflow]',{triggerVersion:4,staffBackfilled:recovery.staffAssigned});
  return recovery;
 }
 /** All confirmed normal wholesale orders without effective tracking, regardless of age/physical dispatch. */

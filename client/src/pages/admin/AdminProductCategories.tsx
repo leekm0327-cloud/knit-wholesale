@@ -156,7 +156,7 @@ export default function AdminProductCategories() {
         <div className="eyebrow">Product categories</div>
         <h1 className="font-display mb-1 mt-1 text-xl font-semibold text-foreground">상품 카테고리</h1>
         <AdminFold id="AdminProductCategories.tsx-intro-0"><p className="mb-6 text-sm text-muted-foreground">
-          카탈로그에 노출되는 카테고리와 순서를 관리합니다. '원두'는 5kg 최소주문 수량에 포함되는 카테고리, '샘플'은 무료 샘플 신청이 가능한 카테고리입니다.
+          카탈로그에 노출되는 카테고리와 순서를 관리합니다. '원두'는 5kg 최소주문 수량에 포함되는 카테고리, '샘플'은 무료 샘플 신청이 가능한 카테고리입니다. '섞음 최소'는 그 카테고리의 상품을 종류 상관없이 합쳐 몇 개부터 주문받을지 정하며, 0이면 제한이 없습니다.
         </p></AdminFold>
 
         {/* 추가 폼 */}
@@ -307,6 +307,21 @@ export default function AdminProductCategories() {
                       data-testid={`check-sample-${c.id}`}
                     />
                     샘플
+                  </label>
+                  <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    섞음 최소
+                    <input
+                      key={c.mixMinQty} type="number" inputMode="numeric" min={0} max={999} defaultValue={c.mixMinQty}
+                      className="h-8 w-14 border border-border bg-background px-2 text-right text-sm text-foreground"
+                      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                      onBlur={(e) => {
+                        const value = Number(e.target.value);
+                        if (e.target.value === "" || !Number.isInteger(value) || value < 0 || value > 999) e.target.value = String(c.mixMinQty);
+                        else if (value !== c.mixMinQty) void patchCategory(c, { mixMinQty: value });
+                      }}
+                      data-testid={`input-mix-${c.id}`}
+                    />
+                    개
                   </label>
                   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <input

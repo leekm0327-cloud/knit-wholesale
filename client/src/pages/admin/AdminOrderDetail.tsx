@@ -36,6 +36,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
 import { orderToKakaoText } from "@/lib/kakaoFormat";
+import { isDirectShip } from "@shared/direct-ship";
 import type { Order } from "@shared/schema";
 import { ArrowLeft, Printer, Loader2, CheckCircle2, RotateCcw, Link2, ScrollText, Pencil, XCircle, Copy } from "lucide-react";
 
@@ -166,6 +167,11 @@ export default function AdminOrderDetail() {
     }
   }
 
+  let lines: { name: string; qty: number; category?: string }[] = [];
+  try { lines = JSON.parse(order?.items ?? "[]"); } catch { /* 품목은 아래 명세서에서 확인한다 */ }
+  const directItems = lines.filter(i => isDirectShip(i) && i.qty > 0);
+  const hasRoasteryItems = lines.some(i => !isDirectShip(i));
+
   return (
     <AdminLayout>
       <div className="flow-page admin-order-detail mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
@@ -266,7 +272,7 @@ export default function AdminOrderDetail() {
                 {handoff.data?.job===null && !handoff.isError && <Button
                   variant="outline"
                   onClick={() => copyKakao(orderToKakaoText(order))}
-                  disabled={order.status === "cancelled"}
+                  disabled={order.status === "cancelled" || (directItems.length > 0 && !hasRoasteryItems)}
                   data-testid="button-copy-kakao"
                 >
                   <Copy className="mr-1.5 h-4 w-4" /> 카톡 형식 복사
@@ -334,6 +340,10 @@ export default function AdminOrderDetail() {
               </div>
 
               <div id="flow-shipping" tabIndex={-1}>
+              {directItems.length > 0 && <p className="mb-3 text-sm break-keep" data-testid="text-direct-ship">
+                <b>니트커피에서 직접 발송</b> · {directItems.map(i => `${i.name} ${i.qty}개`).join(", ")}
+                <span className="block text-muted-foreground">{hasRoasteryItems ? "나머지 품목은 클라리멘토 출고 목록에 있습니다. 잎차 송장은 클라리멘토가 출고 완료로 넣기 전에 아래에서 부분출고로 등록해 주세요." : "클라리멘토 출고 목록에는 나오지 않습니다."}</span>
+              </p>}
               {order.dispatch && (order.dispatch.status === 'partial' || order.dispatch.status === 'open') && !order.trackingNo ? (
                 <section className="order-dispatch-editor space-y-2" aria-label="주문 출고">
                   <Label className="text-xs">출고 · 송장번호</Label>

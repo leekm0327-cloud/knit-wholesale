@@ -8,7 +8,7 @@ export type OfferItem = {
   id: number; name: string; price: number | null; origin: string;
   notes: string; process: string; variety: string; roast: string; minOrderQty: number;
 };
-export type OfferGroup = { key: string; label: string; items: OfferItem[] };
+export type OfferGroup = { key: string; label: string; items: OfferItem[]; mixMinQty?: number };
 export type OfferList = {
   generatedAt: string; groups: OfferGroup[]; count: number;
   excluded: { soldOut: number; hidden: number; unnamed: number };
@@ -26,7 +26,10 @@ export function buildOfferList(products: Product[], categories: ProductCategory[
   const ordered = (categories.length ? categories : defaults).slice()
     .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
   const groups: OfferGroup[] = ordered.filter(c => c.active === 1)
-    .map(c => ({ key: c.key, label: c.label, items: [] }));
+    .map(c => {
+      const mix = (c as Partial<ProductCategory>).mixMinQty ?? 0;
+      return { key: c.key, label: c.label, items: [], ...(mix > 0 && { mixMinQty: mix }) };
+    });
   const byKey = new Map(groups.map(g => [g.key, g]));
   const excluded = { soldOut: 0, hidden: 0, unnamed: 0 };
   for (const p of products.slice().sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)) {
@@ -65,6 +68,7 @@ export function offerText(list: OfferList, showPrice = true): string {
   if (showPrice) lines.push(OFFER_PRICE_NOTE, "");
   for (const group of list.groups) {
     lines.push(`[${group.label}]`);
+    if (group.mixMinQty) lines.push(`종류를 섞어 ${group.mixMinQty}개부터 주문`);
     for (const p of group.items) {
       lines.push(`• ${p.name}${showPrice ? ` — ${offerPrice(p.price)}` : ""}`);
       if (p.origin) lines.push(`  원산지: ${p.origin}`);

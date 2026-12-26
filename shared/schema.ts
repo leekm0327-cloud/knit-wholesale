@@ -75,6 +75,7 @@ export const productCategories = sqliteTable("product_categories", {
   isBean: integer("is_bean").notNull().default(1), // 1이면 원두 — 5kg 최소주문 수량에 포함
   sampleEligible: integer("sample_eligible").notNull().default(0), // 1이면 무료 샘플 신청 대상
   active: integer("active").notNull().default(1), // 1 노출 / 0 숨김
+  mixMinQty: integer("mix_min_qty").notNull().default(0), // 같은 분류를 섞어 채우는 최소 수량 (0이면 제한 없음)
   createdAt: integer("created_at").notNull().default(0),
 });
 
@@ -731,6 +732,7 @@ export const insertProductCategorySchema = z.object({
   isBean: z.boolean().optional().default(true),
   sampleEligible: z.boolean().optional().default(false),
   active: z.boolean().optional().default(true),
+  mixMinQty: z.number().int().min(0).max(999).optional().default(0),
 });
 export type InsertProductCategory = z.infer<typeof insertProductCategorySchema>;
 

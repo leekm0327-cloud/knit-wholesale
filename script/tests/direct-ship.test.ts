@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {randomUUID} from 'node:crypto';
+import {fixture} from './roastery-shipping.fixture';
+import {orderToKakaoText} from '../../shared/kakaoFormat';
+const {app,db}=fixture(1);
+const server=app.listen(0,'127.0.0.1');await once(server,'listening');
+const base=`http://127.0.0.1:${(server.address() as any).port}`;
+const call=async(path:string,user:number,method='GET',body?:unknown,token?:string)=>{const r=await fetch(base+path,{method,headers:{'content-type':'application/json','x-test-user':String(user),origin:base,...(token?{authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json() as any};};
+try{
+  const tea={name:'테니타 솜 SOM 30g',category:'tea_30',qty:6},bean={name:'가상 원두 1kg',category:'blend',qty:5},once_={name:'단발성 품목',category:'',qty:1};
+  const add=(id:number,items:unknown[],assign=true)=>{db.prepare("INSERT INTO orders(id,order_no,items,customer_snapshot,status,created_at) VALUES(?,?,?,'{\"businessName\":\"시험\",\"phone\":\"0\",\"defaultAddress\":\"주소\"}','done',?)").run(id,'SHIP-'+id,JSON.stringify(items),Date.now());if(assign)db.prepare('INSERT INTO roastery_assignments(order_id,roastery_id) VALUES(?,10)').run(id);};
+  add(201,[tea,bean]);add(202,[tea]);add(203,[once_]);add(204,[tea],false);
+  const partner=(await call('/api/roastery/orders',1)).data as any[];
+  assert.deepEqual(partner.find(o=>o.id===201).items.map((i:any)=>i.name),[bean.name]);
+  assert(!partner.some(o=>o.id===202));assert(partner.some(o=>o.id===203));
+  assert(!JSON.stringify(partner).includes('테니타'),'클라리멘토 화면에 잎차가 나오면 안 된다');
+  const admin=(await call('/api/admin/roastery-shipping',3)).data as any[];
+  assert.deepEqual(admin.find(o=>o.id===201).directItems,[{name:tea.name,qty:6}]);
+  const blocked=await call('/api/admin/roastery-shipping/assign',3,'POST',{orderNo:'SHIP-204',roasteryId:10,packing:'',instruction:''});
+  assert.equal(blocked.status,409);assert.match(blocked.data.message,/잎차만/);
+  const link=await call('/api/admin/roastery-links',3,'POST',{roasteryId:10,hours:1,requestKey:randomUUID()});
+  assert.equal(link.status,200);
+  const list=(await call('/api/roastery-link/orders',0,'GET',undefined,link.data.path.split('#')[1])).data.orders as any[];
+  assert.deepEqual(list.find(o=>o.id===201).items,[{name:bean.name,qty:5}]);
+  assert(!list.some(o=>o.id===202));assert(list.some(o=>o.id===203));assert(!JSON.stringify(list).includes('테니타'));
+  const text=orderToKakaoText({customerSnapshot:'{}',items:JSON.stringify([tea,bean]),note:''} as any);
+  assert(text.includes('- 품목: 가상 원두 1kg * 5')&&!text.includes('테니타'));
+  console.log('PASS 잎차는 클라리멘토 화면·링크·발주 문구에 나오지 않고, 관리자 화면에는 직접 발송 품목으로 나온다');
+}finally{server.close();db.close();}
