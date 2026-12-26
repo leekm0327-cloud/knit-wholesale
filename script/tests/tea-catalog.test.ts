@@ -22,7 +22,7 @@ try {
 
   test('조회는 아무것도 만들지 않는다', () => {
     assert.deepEqual(tea.list().items.map(i => [i.sku, i.price, i.state]), [
-      ['som-200', 55000, 'none'], ['mosi-200', 44000, 'none'], ['bidan-200', 86000, 'none'],
+      ['som-200', 52000, 'none'], ['mosi-200', 48000, 'none'], ['bidan-200', 90000, 'none'],
       ['som-30', 10500, 'none'], ['mosi-30', 9000, 'none'], ['bidan-30', 16500, 'none']]);
     assert.equal(all().length, 1);
   });
@@ -69,7 +69,7 @@ try {
   test('30g은 종류를 섞어 6개부터, 200g은 한 봉부터', () => {
     rejected(/테니타 잎차 30g.*6개부터.*현재 5개/, () => preview(line(som, 2), line(mosi, 2), line(bidan, 1)));
     assert.equal(preview(line(som, 2), line(mosi, 2), line(bidan, 2)).supplyAmount, 72000);
-    assert.equal(preview(line(bySku('bidan-200').productId!, 1)).totalAmount, 94600);
+    assert.equal(preview(line(bySku('bidan-200').productId!, 1)).totalAmount, 99000);
     rejected(/30g/, () => preview(line(bySku('som-200').productId!, 6), line(som, 1)));
   });
   test('차와 원두의 최소 수량은 서로 채워 주지 않는다', () => {

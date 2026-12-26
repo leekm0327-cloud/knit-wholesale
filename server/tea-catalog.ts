@@ -9,13 +9,13 @@ const CATEGORIES = [
   { key: "tea_30", label: "잎차 30g", mix: TEA_MIX_MINIMUM },
 ];
 const TEAS = [
-  { id: "som", name: "솜 SOM", bulk: 55000, small: 10500, base: "제주 호지차 · 고흥 유자 · 생강 · 계피",
+  { id: "som", name: "솜 SOM", bulk: 52000, small: 10500, base: "제주 호지차 · 고흥 유자 · 생강 · 계피",
     text: "호지차의 고소한 맛과 유자의 산미가 뚜렷합니다.",
     made: "호지차(국내산), 유자(국내산), 시나몬(베트남산), 생강", temperature: 80, minutes: 3 },
-  { id: "mosi", name: "모시 MOSI", bulk: 44000, small: 9000, base: "캐모마일 · 레몬버베나 · 그린 루이보스",
+  { id: "mosi", name: "모시 MOSI", bulk: 48000, small: 9000, base: "캐모마일 · 레몬버베나 · 그린 루이보스",
     text: "사과와 레몬 껍질 향이 나고 바닐라와 비슷한 단향이 남습니다.",
     made: "캐모마일(크로아티아산), 레몬버베나(파라과이산), 그린루이보스(남아공산)", temperature: 85, minutes: 4 },
-  { id: "bidan", name: "비단 BIDAN", bulk: 86000, small: 16500, base: "백모단 · 안계청향철관음",
+  { id: "bidan", name: "비단 BIDAN", bulk: 90000, small: 16500, base: "백모단 · 안계청향철관음",
     text: "난꽃 향이 나고 질감이 부드럽습니다. 감칠맛이 오래 남습니다.",
     made: "안계청향철관음(중국산), 백모단(중국산)", temperature: 90, minutes: 3 },
 ];
