@@ -19,7 +19,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { won, fmtDate } from "@/lib/format";
-import { shipsSeparately } from "@shared/direct-ship";
 import type { Order } from "@shared/schema";
 import { FileText, ClipboardList } from "lucide-react";
 
@@ -201,7 +200,7 @@ export default function Orders() {
                       </span>
                       <CustomerOrderState status={o.status} shipping={o.shipping} sample={o.isSample === 1} />
                     </div>
-                    <CustomerShipping shipping={o.shipping} compact /><div className="order-lines">{!items.length && <p>품목 정보 확인 필요</p>}{items.map((it,i)=><div key={i}><span>{it.name}</span><strong>{it.qty} EA</strong></div>)}{o.status !== "cancelled" && shipsSeparately(items) && <p className="text-xs text-muted-foreground" data-testid={`text-separate-${o.id}`}>차는 따로 보내 드립니다.</p>}</div>
+                    <CustomerShipping shipping={o.shipping} compact /><div className="order-lines">{!items.length && <p>품목 정보 확인 필요</p>}{items.map((it,i)=><div key={i}><span>{it.name}</span><strong>{it.qty} EA</strong></div>)}</div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
                       합계 <span className="font-medium text-foreground">{won(o.totalAmount)}</span>
                     </div>
