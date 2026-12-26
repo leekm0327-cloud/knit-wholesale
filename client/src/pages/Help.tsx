@@ -1,20 +1,29 @@
 import { partnerSearch } from "@/components/PartnerFind";
 import { PartnerSupport, SupportSearch } from "@/components/PartnerSupport";
-import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
-import { Download, FileText, LogIn, KeyRound, ShoppingBag, ClipboardList, Pencil, X, UserCog, HelpCircle } from "lucide-react";
+import { LogIn, ShoppingBag, Pencil, Truck, FileText, Gift, UserCog, HelpCircle } from "lucide-react";
 
 const sections = [
-  { id: "register", title: "1. 거래처 가입", icon: UserCog },
-  { id: "login", title: "2. 로그인", icon: LogIn },
-  { id: "forgot", title: "3. 비밀번호 재설정", icon: KeyRound },
-  { id: "order", title: "4. 원두 발주", icon: ShoppingBag },
-  { id: "orders", title: "5. 주문 내역 확인", icon: ClipboardList },
-  { id: "edit", title: "6. 주문 수정", icon: Pencil },
-  { id: "cancel", title: "7. 주문 취소", icon: X },
-  { id: "account", title: "8. 내 정보 변경", icon: UserCog },
-  { id: "faq", title: "9. 자주 묻는 질문", icon: HelpCircle },
+  { id: "start", title: "1. 가입과 로그인", icon: LogIn },
+  { id: "sample", title: "2. 무료 샘플", icon: Gift },
+  { id: "order", title: "3. 주문하기", icon: ShoppingBag },
+  { id: "edit", title: "4. 수정과 취소", icon: Pencil },
+  { id: "status", title: "5. 주문 상태와 배송", icon: Truck },
+  { id: "papers", title: "6. 명세서와 세금계산서", icon: FileText },
+  { id: "account", title: "7. 내 정보", icon: UserCog },
+  { id: "faq", title: "8. 자주 묻는 질문", icon: HelpCircle },
+];
+
+/** 주문 내역에 나오는 상태 이름 그대로 (CustomerShipping.tsx의 customerOrderState) */
+const states = [
+  ["접수됨", "주문을 받았습니다. 이때만 직접 수정하거나 취소하실 수 있습니다."],
+  ["출고 준비 중", "주문이 확정되어 준비하고 있습니다."],
+  ["송장 등록", "송장번호가 등록되었습니다. 주문 상세에서 배송을 조회하실 수 있습니다."],
+  ["부분 출고", "일부만 먼저 출고되었습니다. 나머지는 출고되면 추가로 표시됩니다."],
+  ["출고 등록 완료 · 발송 확인", "모두 출고되었습니다."],
+  ["배송 정보 확인 중", "니트커피에서 배송 정보를 확인하고 있습니다."],
+  ["취소됨", "취소된 주문입니다. 되돌릴 수 없으니 필요하시면 새로 주문해 주세요."],
 ];
 
 function H2({ children }: { children: React.ReactNode }) {
@@ -100,12 +109,6 @@ export default function Help() {
           <Link href="/catalog">상품 발주 →</Link>
           <Link href="/orders">주문 내역 →</Link>
           <Link href="/chat">1:1 문의 →</Link>
-          <Button asChild size="lg" className="shrink-0" data-testid="button-download-pdf">
-            <a href="/knit_wholesale_manual.pdf" download>
-              <Download className="mr-2 h-4 w-4" />
-              PDF 매뉴얼 다운로드
-            </a>
-          </Button>
         </div>
 
         <div className="help-grid">
@@ -121,219 +124,107 @@ export default function Help() {
             {!matches.length && <p>다른 단어로 검색하거나 <Link href="/chat">1:1 문의</Link>를 이용해 주세요.</p>}
           </aside>
           <article>
-            <section id="register" tabIndex={-1}>
-              <H2>1. 거래처 가입</H2>
-              <P>
-                니트커피 도매 사이트는 <b>거래처 등록 후</b> 사용하실 수 있어요. 회원가입 페이지에서 직접 등록하시거나,
-                니트커피로 연락 주시면 도와드릴게요.
-              </P>
-
-              <H3>가입 페이지에서 입력하는 정보</H3>
-              <Bullets
-                items={[
-                  <><b>상호명</b> · 카페/매장 이름 (로그인 ID로도 사용해요)</>,
-                  <><b>대표자/담당자명</b> · 실제 연락 가능한 분</>,
-                  <><b>연락처</b> · 휴대폰 번호</>,
-                  <><b>이메일</b> · 1개만 등록해요. 비밀번호 재설정 시 사용돼요</>,
-                  <><b>사업자등록번호</b> · 세금계산서 발행용 (선택)</>,
-                  <><b>기본 배송지</b> · 발주 시 자동으로 입력돼요</>,
-                  <><b>비밀번호</b> · 6자 이상</>,
-                ]}
-              />
-              <Tip>
-                결제 방식 같은 별도 설정은 없어요. 가입 후 첫 발주 시 사장님이 거래 조건을 확인해 드려요.
-              </Tip>
-              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
-            </section>
-
-            {/* 2. 로그인 */}
-            <section id="login" tabIndex={-1}>
-              <H2>2. 로그인</H2>
-              <P>로그인 페이지에서 <b>상호명</b>과 <b>비밀번호</b>를 입력하면 돼요.</P>
-              <Steps
-                items={[
-                  <>주소창에 사이트 URL 입력 → 로그인 화면 자동 표시</>,
-                  <>가입할 때 입력한 <b>상호명</b> 입력 (예: 테스트카페)</>,
-                  <><b>비밀번호</b> 입력 후 <b>로그인</b> 버튼 클릭</>,
-                  <>로그인 후 <b>발주</b>에서 상품 목록을 확인할 수 있어요</>,
-                ]}
-              />
-              <Tip variant="note">
-                상호명이 기억나지 않으면 니트커피(knitcoffee00@gmail.com)로 연락 주세요.
-              </Tip>
-              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
-            </section>
-
-            {/* 3. 비번 재설정 */}
-            <section id="forgot" tabIndex={-1}>
-              <H2>3. 비밀번호 재설정</H2>
-              <P>비밀번호를 잊으셨다면 가입할 때 등록한 이메일로 재설정할 수 있어요.</P>
-              <Steps
-                items={[
-                  <>로그인 화면에서 <b>비밀번호 찾기</b> 클릭</>,
-                  <>가입할 때 등록한 <b>이메일 주소</b> 입력 → <b>재설정 링크 요청</b></>,
-                  <>이메일 받은 편지함 확인 → 메일 안의 <b>재설정 링크</b> 클릭</>,
-                  <>새 비밀번호 입력 (6자 이상) → <b>비밀번호 변경</b></>,
-                  <>변경된 비밀번호로 다시 로그인</>,
-                ]}
-              />
-              <Tip variant="warn">
-                재설정 링크는 <b>발송 후 1시간 동안만</b> 유효해요. 메일이 안 보이면 스팸함도 확인해 보세요.
-              </Tip>
-              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
-            </section>
-
-            {/* 4. 발주 */}
-            <section id="order" tabIndex={-1}>
-              <H2>4. 원두 발주</H2>
-              <Steps items={[
-                <>모바일에서는 <b>발주</b>, PC에서는 <b>상품 발주</b>를 선택하세요. 상품명이나 향미를 검색할 수 있어요.</>,
-                <>수량을 입력하고 <b>선택 품목</b>에서 확인하세요. 검색 결과에 보이지 않는 상품도 선택한 수량이 유지돼요. <b>담고 확인</b>을 누르면 기존 장바구니에 더해져요.</>,
-                <>장바구니에서 수량과 요청사항을 확인하고 <b>주문 최종 확인</b>을 누르세요.</>,
-                <>배송지와 부가세를 포함한 금액을 확인한 뒤 <b>이 내용으로 주문</b>을 누르세요. 합산 주문은 <b>기존 주문에 추가</b>로 표시돼요.</>,
-                <>주문을 마치면 거래명세서에서 입금 계좌와 금액을 확인할 수 있어요.</>,
-              ]} />
-              <Tip>지난 주문의 <b>수량 불러오기</b>를 누르면 현재 판매 중인 상품을 기준으로 수량이 채워져요. 달라진 단가나 빠진 품목이 있는지 확인해 주세요.</Tip>
-              <Tip variant="note">
-                주문 확정 후 <b>1~2영업일 내</b> 출고돼요. 입금 확인이 늦어지면 출고도 지연될 수 있어요.
-              </Tip>
-              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
-            </section>
-
-            {/* 5. 주문 내역 */}
-            <section id="orders" tabIndex={-1}>
-              <H2>5. 주문 내역 확인</H2>
-              <P>주문번호, 상품명 또는 송장번호로 주문을 찾을 수 있어요. 송장번호는 공백이나 하이픈을 빼고 입력해도 돼요.</P>
+            <section id="start" tabIndex={-1}>
+              <H2>1. 가입과 로그인</H2>
+              <P>니트커피와 정기적으로 거래하는 카페와 매장을 위한 사이트입니다. 가입하실 때 정한 <b>상호명</b>이 로그인 아이디가 됩니다.</P>
+              <H3>가입</H3>
               <Bullets items={[
-                <>주문 상태와 기간을 함께 선택하면 원하는 주문만 볼 수 있어요.</>,
-                <><b>주문 상세</b>에서 상자별로 배송을 조회하거나 송장번호를 복사할 수 있어요.</>,
-                <>주문이 <b>접수됨</b> 상태일 때는 주문 상세에서 수정하거나 취소할 수 있어요.</>,
+                <><b>꼭 필요한 정보</b> · 상호명, 담당자명, 연락처, 이메일, 비밀번호(6자 이상)</>,
+                <><b>나중에 적어도 되는 정보</b> · 사업자등록번호, 기본 배송지</>,
               ]} />
-              <H3>거래명세서와 거래내역서</H3>
-              <P>주문 한 건의 품목과 금액은 <b>거래명세서</b>에서, 일정 기간의 주문과 입금 내역은 <b>거래내역서</b>에서 확인하세요. 두 문서 모두 인쇄하거나 PDF로 저장할 수 있어요.</P>
-              <div className="help-order-links">
-                <Link href="/orders">주문 내역 보기</Link>
-                <Link href="/statement">거래내역서 조회</Link>
-              </div>
+              <Tip>사업자등록번호는 무료 샘플 신청과 세금계산서 발행에, 기본 배송지는 주문에 필요합니다. 가입한 뒤 내 정보에서 추가하실 수 있습니다.</Tip>
+              <H3>여러 거래처를 쓰실 때</H3>
+              <P>로그인할 때 <b>개인 기기에서 로그인 유지 및 계정 기억</b>을 선택하시면 다음부터 비밀번호 없이 계정을 바꾸실 수 있습니다. 함께 쓰는 기기에서는 선택하지 마세요.</P>
+              <H3>비밀번호를 잊으셨을 때</H3>
+              <P>로그인 화면의 <b>비밀번호 찾기</b>에 가입한 이메일을 적으시면 재설정 링크를 보내 드립니다. 링크는 <b>1시간 동안</b> 쓸 수 있습니다. 메일이 보이지 않으면 스팸함도 확인해 주세요.</P>
               <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
-            {/* 6. 주문 수정 */}
+            <section id="sample" tabIndex={-1}>
+              <H2>2. 무료 샘플</H2>
+              <P>승인된 거래처에 <b>한 번</b>, 원두를 최대 2종까지 각 500g씩 무료로 보내 드립니다.</P>
+              <Steps items={[
+                <><b>샘플 신청</b> 화면을 여세요. 승인 전이라면 사업자등록번호를 입력해 바로 승인받으실 수 있습니다.</>,
+                <>받아 보실 원두를 고르고 신청해 주세요.</>,
+                <>확인한 뒤 기본 배송지로 보내 드립니다.</>,
+              ]} />
+              <div className="help-order-links"><Link href="/sample">샘플 신청하기</Link></div>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
+            </section>
+
+            <section id="order" tabIndex={-1}>
+              <H2>3. 주문하기</H2>
+              <Steps items={[
+                <><b>상품 발주</b>에서 수량을 입력하세요. 상품명, 원산지, 향미로 찾으실 수 있습니다.</>,
+                <><b>담고 확인</b>을 누르면 장바구니에 담깁니다. 이미 담아 둔 상품은 수량이 더해집니다.</>,
+                <>장바구니에서 수량과 요청사항을 확인하고 <b>주문 최종 확인</b>을 누르세요.</>,
+                <>배송지와 부가세를 포함한 금액을 확인한 뒤 주문해 주세요. 주문하면 거래명세서와 입금 계좌가 나옵니다.</>,
+              ]} />
+              <H3>최소 주문</H3>
+              <P>원두는 여러 종류를 합쳐 <b>5kg부터</b> 주문하실 수 있습니다. 상품에 따라 최소 수량이 따로 있으면 장바구니에서 알려 드립니다.</P>
+              <H3>같은 날 추가 주문</H3>
+              <P>먼저 넣은 주문이 아직 <b>접수됨</b>이면 하나로 합쳐집니다. 원두 5kg도 두 주문을 더해 계산하므로 1kg만 추가하실 수 있습니다. 배송지, 요청사항, 퀵 요청은 합쳐진 주문에 함께 적용되니 최종 확인에서 봐 주세요.</P>
+              <H3>지난번과 똑같이 주문하기</H3>
+              <P>상품 발주 화면의 <b>수량 불러오기</b>나 주문 상세의 <b>이 주문 다시 담기</b>를 누르세요. 가격은 지금 판매가로 계산합니다.</P>
+              <H3>배송지를 바꾸려면</H3>
+              <P>주문은 <b>기본 배송지</b>로 갑니다. 주문하기 전에 최종 확인의 <b>배송지 수정</b>을 눌러 바꿔 주세요. 한 번만 다른 곳으로 받으실 때도 같으며, 받으신 뒤 원래 주소로 돌려놓아 주세요.</P>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
+            </section>
+
             <section id="edit" tabIndex={-1}>
-              <H2>6. 주문 수정</H2>
-              <P><b>"접수됨" 상태</b>의 주문만 수정할 수 있어요. 출고 준비가 시작되면 수정이 막혀요.</P>
-              <Steps
-                items={[
-                  <>주문 내역에서 수정할 주문의 상세 화면 열기</>,
-                  <><b>주문 수정</b> 버튼 클릭</>,
-                  <>수량 조정 / 품목 삭제 / 요청 사항 변경</>,
-                  <><b>저장</b> 클릭 → 변경 내용 반영</>,
-                ]}
-              />
-              <Tip variant="warn">
-                상태가 <b>"준비중"</b>으로 바뀌면 수정 버튼이 사라져요. 급하게 변경이 필요하면 니트커피로 바로 연락 주세요.
-              </Tip>
+              <H2>4. 수정과 취소</H2>
+              <P><b>접수됨</b> 상태에서만 주문 상세의 <b>주문 수정</b>과 <b>주문 취소</b>를 쓰실 수 있습니다.</P>
+              <Tip variant="warn">원두 주문은 접수 후 30초 안에 자동으로 확정될 수 있습니다. 이때는 최종 확인 화면에 안내가 나옵니다. 주문하기 전에 수량과 배송지를 한 번 더 확인해 주세요.</Tip>
+              <P>확정된 뒤 바꾸실 일이 있으면 <b>1:1 문의</b>로 바로 알려 주세요. 이미 출고된 주문은 바꾸기 어려울 수 있습니다. 취소한 주문에 입금하셨다면 환불받으실 계좌도 함께 적어 주세요.</P>
+              <div className="help-order-links"><Link href="/orders">주문 내역 보기</Link><Link href="/chat">1:1 문의하기</Link></div>
               <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
-            {/* 7. 주문 취소 */}
-            <section id="cancel" tabIndex={-1}>
-              <H2>7. 주문 취소</H2>
-              <P><b>접수됨</b> 상태에서만 취소할 수 있어요. 취소한 주문은 복구할 수 없어요.</P>
-              <Steps
-                items={[
-                  <>주문 내역에서 취소할 주문의 상세 화면 열기</>,
-                  <><b>주문 취소</b> 버튼 클릭</>,
-                  <>취소할 주문이 맞는지 다시 확인한 뒤 <b>주문 취소</b> 선택</>,
-                  <>이미 입금하신 경우 환불 받을 계좌 알려주세요</>,
-                ]}
-              />
+            <section id="status" tabIndex={-1}>
+              <H2>5. 주문 상태와 배송</H2>
+              <P>주문 내역에서 주문번호, 상품명, 송장번호로 찾거나 상태와 기간으로 골라 보실 수 있습니다.</P>
+              <dl className="help-states">
+                {states.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}
+              </dl>
+              <P>주문과 입금을 확인한 뒤 보통 <b>1~2영업일 안에</b> 출고합니다. 지역에 따라 배송에 1~2일이 더 걸릴 수 있습니다.</P>
+              <H3>퀵으로 받으실 때</H3>
+              <P>장바구니에서 <b>퀵 요청</b>을 선택해 주세요. 비용은 착불입니다. 급하시면 카카오톡 채널로도 알려 주세요.</P>
               <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
-            {/* 8. 내 정보 */}
+            <section id="papers" tabIndex={-1}>
+              <H2>6. 명세서와 세금계산서</H2>
+              <Bullets items={[
+                <><b>거래명세서</b> · 주문 한 건의 품목, 금액, 입금 계좌를 보여 줍니다. 주문 상세에서 여실 수 있습니다.</>,
+                <><b>거래내역서</b> · 정한 기간의 주문과 입금, 남은 잔액을 보여 줍니다.</>,
+                <><b>세금계산서</b> · 매월 한 번 모아서 발행하며, 내 정보에 적힌 이메일로 보내 드립니다.</>,
+              ]} />
+              <P>거래명세서와 거래내역서는 인쇄하거나 PDF로 저장하실 수 있습니다.</P>
+              <div className="help-order-links"><Link href="/statement">거래내역서 보기</Link></div>
+              <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
+            </section>
+
             <section id="account" tabIndex={-1}>
-              <H2>8. 내 정보 변경</H2>
-              <P>우측 상단 <b>사람 아이콘</b> 클릭 → 내 정보 페이지로 이동해요.</P>
-
-              <H3>거래 잔액</H3>
-              <P>
-                상단에 <b>누적 청구 / 누적 입금 / 잔액</b>이 표시돼요. 금액이 궁금하시면 월별 거래내역서에서 발주와 입금 내역을 비교해 보세요.
-              </P>
-
-              <H3>기본 정보 변경 (변경 가능)</H3>
-              <Bullets
-                items={[
-                  <>상호명, 담당자명, 연락처, 사업자등록번호, 기본 배송지</>,
-                  <>비밀번호 변경 (현재 비밀번호 → 새 비밀번호)</>,
-                ]}
-              />
-
-              <Tip>
-                이메일은 세금계산서 발행·주문 알림·비밀번호 재설정 안내에 모두 사용돼요. 담당자가 바뀌면 직접 수정해주세요.
-              </Tip>
+              <H2>7. 내 정보</H2>
+              <P>내 정보에서 거래 잔액을 확인하고 상호, 담당자명, 연락처, 사업자등록번호, 이메일, 기본 배송지, 비밀번호를 바꾸실 수 있습니다.</P>
+              <Tip variant="note">상호를 바꾸면 <b>로그인 아이디도 새 상호로</b> 바뀝니다. 이메일은 주문 안내, 세금계산서, 비밀번호 재설정에 함께 쓰니 담당자가 바뀌면 수정해 주세요.</Tip>
+              <div className="help-order-links"><Link href="/account">내 정보 열기</Link></div>
               <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
 
-            {/* 9. FAQ */}
             <section id="faq" tabIndex={-1}>
-              <H2>9. 자주 묻는 질문</H2>
-
+              <H2>8. 자주 묻는 질문</H2>
               <div className="mt-5 space-y-5">
                 {[
-                  {
-                    q: "최소 주문 수량이 있나요?",
-                    a: "원두는 1kg 단위로 담되, 한 번에 총 5kg 이상부터 주문할 수 있어요. (샘플 제외)",
-                  },
-                  {
-                    q: "분쇄해서 보내주실 수 있나요?",
-                    a: "분쇄가 필요하시면 주문 전에 1:1 문의로 원두와 추출 도구를 알려주세요. 분쇄 가능 여부를 확인해 드릴게요.",
-                  },
-                  {
-                    q: "배송은 얼마나 걸리나요?",
-                    a: "주문·입금 확인 후 보통 1~2영업일 내 출고돼요. 지역에 따라 추가 1~2일 소요될 수 있어요.",
-                  },
-                  {
-                    q: "퀵 배송은 어떻게 요청하나요?",
-                    a: "장바구니에서 퀵 요청을 선택해 주세요. 퀵 배송 비용은 착불이며, 주문 최종 확인에서 수령 방법을 확인할 수 있어요.",
-                  },
-                  {
-                    q: "세금계산서는 자동 발행되나요?",
-                    a: "네, 매월 정해진 날짜에 일괄 발행돼요. 내 정보에 등록된 이메일로 받아보실 수 있어요.",
-                  },
-                  {
-                    q: "주문을 잘못했어요, 어떻게 하죠?",
-                    a: "'접수됨' 상태면 주문 상세에서 직접 수정/취소 가능해요. '준비중' 이후라면 니트커피로 바로 연락 주세요.",
-                  },
-                  {
-                    q: "비밀번호를 자주 잊어버려요.",
-                    a: "로그인 화면의 '비밀번호 찾기' 링크로 언제든 재설정할 수 있어요. 가입 이메일이 살아있어야 해요.",
-                  },
-                  {
-                    q: "여러 매장이 있는데 한 계정으로 써도 되나요?",
-                    a: "가능은 하지만, 매장별 계정 분리를 권장해요. 배송지/잔액 관리가 깔끔해져요.",
-                  },
-                  {
-                    q: "원두 외 다른 제품도 살 수 있나요?",
-                    a: "현재는 원두 위주이지만, 부자재/장비 문의는 니트커피로 직접 연락 주세요.",
-                  },
-                  {
-                    q: "문의는 어디로 하나요?",
-                    a: (
-                      <>
-                        이메일{" "}
-                        <a
-                          href="mailto:knitcoffee00@gmail.com"
-                          className="underline decoration-foreground/40 underline-offset-2 hover:decoration-foreground"
-                        >
-                          knitcoffee00@gmail.com
-                        </a>
-                        {" "}로 보내주시면 가장 빨라요.
-                      </>
-                    ),
-                  },
-                ].map((item, i) => (
-                  <details key={i}>
+                  { q: "분쇄해서 받을 수 있나요?", a: "주문하기 전에 1:1 문의로 원두와 추출 도구를 알려 주세요. 가능 여부를 확인해 드립니다." },
+                  { q: "카드로 결제할 수 있나요?", a: "이 사이트는 계좌 입금으로 거래합니다. 주문한 뒤 거래명세서에 나오는 계좌로 입금해 주세요." },
+                  { q: "입금했는데 잔액이 그대로예요.", a: "니트커피에서 입금을 확인한 뒤 반영합니다. 하루가 지나도 그대로면 입금자명과 금액을 1:1 문의로 알려 주세요." },
+                  { q: "단가가 전과 달라요.", a: "지난 주문을 다시 담아도 지금 판매가로 계산합니다. 확인이 필요하시면 주문하기 전에 1:1 문의로 알려 주세요." },
+                  { q: "매장이 여러 곳인데 한 계정으로 써도 되나요?", a: "매장마다 계정을 나누시는 편이 좋습니다. 배송지와 잔액이 매장별로 정리됩니다." },
+                  { q: "필요할 때만 가끔 사고 싶어요.", a: <><a href="https://partner.knitcoffee.co.kr" className="underline underline-offset-4">Partner</a>를 이용해 주세요. 회원 가입은 따로 하셔야 합니다.</> },
+                  { q: "어디로 문의하나요?", a: <><Link href="/chat" className="underline underline-offset-4">1:1 문의</Link>를 남겨 주세요. 이메일은 <a href="mailto:knitcoffee00@gmail.com" className="underline underline-offset-4">knitcoffee00@gmail.com</a>입니다.</> },
+                ].map(item => (
+                  <details key={item.q}>
                     <summary>{item.q}</summary>
                     <div>{item.a}</div>
                   </details>
@@ -341,29 +232,6 @@ export default function Help() {
               </div>
               <button type="button" className="help-back" onClick={() => jump("help-index")}>목차로 ↑</button>
             </section>
-
-            {/* 푸터 안내 */}
-            <footer className="help-download mt-8 border-t border-border pt-6">
-              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-muted-foreground" />
-                    <div className="font-display text-base font-semibold text-foreground">
-                      인쇄해두고 보고 싶으세요?
-                    </div>
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    PDF의 화면과 버튼 이름은 현재 사이트와 다를 수 있어요.
-                  </p>
-                </div>
-                <Button asChild variant="outline" data-testid="button-download-pdf-footer">
-                  <a href="/knit_wholesale_manual.pdf" download>
-                    <Download className="mr-2 h-4 w-4" />
-                    PDF 다운로드
-                  </a>
-                </Button>
-              </div>
-            </footer>
           </article>
         </div>
     </PartnerSupport>

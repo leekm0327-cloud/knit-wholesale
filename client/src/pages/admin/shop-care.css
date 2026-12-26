@@ -1,0 +1,11 @@
+.shop-care .care-card { border-top: 1px solid hsl(var(--border)); padding: 20px 0 24px; max-width: 720px; }
+.shop-care .care-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.shop-care .care-card h2 { font-size: 17px; font-weight: 600; }
+.shop-care .care-card header span { flex: none; font-size: 13px; color: hsl(var(--muted-foreground)); }
+.shop-care .care-card :is(p, li) { font-size: 15px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.shop-care .care-card p { margin-top: 6px; }
+.shop-care .care-card :is(ul, ol) { margin: 10px 0 0; padding-left: 18px; color: hsl(var(--muted-foreground)); }
+.shop-care .care-card ul { list-style: disc; }
+.shop-care .care-card ol { list-style: decimal; margin-bottom: 14px; }
+.shop-care .care-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.shop-care .care-actions > * { min-height: 44px; }

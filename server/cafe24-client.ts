@@ -7,6 +7,8 @@ import type {Cafe24Connection,Cafe24Order,Cafe24OrderDetail,Cafe24OrderPage} fro
 export class Cafe24Error extends Error {
  constructor(public code:string,message:string,public status=502){super(message);}
 }
+// 쇼핑몰 정비에 필요한 권한: 디자인 한 줄(상점), 소비자가·진열(상품), FAQ(게시판)
+export const careScopes=['mall.read_store','mall.write_store','mall.read_product','mall.write_product','mall.read_community','mall.write_community'];
 export type Cafe24Config = {mallId:string;shopNo:number;clientId:string;clientSecret:string;redirectUri:string;encryptionKey:Buffer;version:string};
 export function cafe24Config(env:NodeJS.ProcessEnv=process.env):Cafe24Config|null {
  const required=['CAFE24_MALL_ID','CAFE24_CLIENT_ID','CAFE24_CLIENT_SECRET','CAFE24_REDIRECT_URI','CAFE24_TOKEN_KEY'];
@@ -75,7 +77,7 @@ export function createCafe24Client(db:Database.Database,config:Cafe24Config|null
   if(!config)return {...base,state:'not_configured',message:'카페24 앱 등록과 서버 연결 설정이 필요합니다.'};
   try{const t=loadToken();if(!t)return {...base,state:'not_connected',message:'카페24에서 주문 조회 연결을 승인해 주세요.'};
    if(Date.parse(t.refresh_token_expires_at)<=now())return {...base,state:'reauthorize',message:'카페24 연결이 만료됐습니다. 다시 연결해 주세요.'};
-   return {...base,state:'connected',canWrite:t.scopes.includes('mall.write_order'),canReadReviews:t.scopes.includes('mall.read_community'),message:'카페24 주문과 배송정보를 조회할 수 있습니다.'};
+   return {...base,state:'connected',canWrite:t.scopes.includes('mall.write_order'),canReadReviews:t.scopes.includes('mall.read_community'),canCare:careScopes.every(s=>t.scopes.includes(s)),message:'카페24 주문과 배송정보를 조회할 수 있습니다.'};
   }catch{return {...base,state:'error',message:'저장된 연결 설정을 확인해 주세요.'};}
  }
  async function request(url:string,options:RequestInit):Promise<Response>{
@@ -109,14 +111,22 @@ export function createCafe24Client(db:Database.Database,config:Cafe24Config|null
   }
   try{return await r.json();}catch{throw new Cafe24Error('invalid_response','카페24 응답을 읽지 못했습니다.');}
  }
+ async function put(path:string,payload:Record<string,unknown>){
+  const token=await accessToken(),c=conf();
+  // 같은 값을 넣는 요청이지만 자동으로 다시 보내지 않는다. 결과는 화면에서 다시 읽어 확인한다.
+  const r=await request(origin()+'/api/v2/admin/'+path,{method:'PUT',headers:{Authorization:'Bearer '+token.access_token,'Content-Type':'application/json','X-Cafe24-Api-Version':c.version},body:JSON.stringify({shop_no:c.shopNo,request:payload})});
+  if(!r.ok)throw new Cafe24Error('write',r.status===403?'카페24가 이 변경을 허용하지 않았습니다. 앱 권한을 확인해 주세요.':`카페24에 저장하지 못했습니다. (HTTP ${r.status})`,r.status>=500?502:r.status===401?409:r.status);
+ }
  const client = {
+  read:get,put,
   status,
-  authorizeUrl(state:string,write=false,reviews=false){
+  authorizeUrl(state:string,write=false,reviews=false,care=false){
    const c=conf(),url=new URL('/api/v2/oauth/authorize',origin());
    const prior=loadToken()?.scopes||[];
    const scopes=['mall.read_order'];
    if(write||prior.includes('mall.write_order'))scopes.push('mall.write_order');
    if(reviews||prior.includes('mall.read_community'))scopes.push('mall.read_community');
+   if(care||careScopes.every(s=>prior.includes(s)))for(const s of careScopes)if(!scopes.includes(s))scopes.push(s);
    url.search=new URLSearchParams({response_type:'code',client_id:c.clientId,redirect_uri:c.redirectUri,scope:scopes.join(' '),state}).toString();return url.href;
   },
   async reviewSignals(){

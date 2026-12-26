@@ -51,7 +51,7 @@
   display:flex; flex-wrap:wrap; align-items:stretch; gap:0 22px;
   border-bottom:1px solid var(--erp-line);padding:0 var(--gutter);color:var(--knit-muted);
 }
-.erp-subnav a {display:inline-flex;align-items:center;white-space:nowrap;min-height:50px;border-bottom:2px solid transparent;font-size:13px}
+.erp-subnav a {display:inline-flex;align-items:center;flex:none;white-space:nowrap;min-height:50px;border-bottom:2px solid transparent;font-size:13px}
 .erp-subnav a[aria-current] {color:var(--knit-action);font-weight:640;border-bottom-color:currentColor}
 .erp-subnav b {color:var(--knit-alert)}
 .erp-page {max-width:1440px;margin:auto;padding:36px var(--gutter) 64px}

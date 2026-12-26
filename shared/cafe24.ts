@@ -1,7 +1,7 @@
 /** Read-only Cafe24 DTOs. No wholesale order IDs or financial ledger writes. */
 export type Cafe24Connection = {
   state: 'not_configured' | 'not_connected' | 'connected' | 'reauthorize' | 'error';
-  canReadReviews?:boolean; canWrite?:boolean; mallId: string; shopNo: number; message: string;
+  canReadReviews?:boolean; canWrite?:boolean; canCare?:boolean; mallId: string; shopNo: number; message: string;
 };
 export type Cafe24Item = {code:string; name:string; option:string; quantity:number|null; status:string; statusText:string; shippingCode:string};
 export type Cafe24Order = {
@@ -12,6 +12,10 @@ export type Cafe24Receiver = {shippingCode:string; name:string; phone:string; ce
 export type Cafe24Shipment = {code:string; trackingNo:string; carrierCode:string; status:string; itemCodes:string[]};
 export type Cafe24OrderPage = {orders:Cafe24Order[]; page:number; pageSize:number; hasMore:boolean; fetchedAt:string};
 export type Cafe24OrderDetail = {order:Cafe24Order; receivers:Cafe24Receiver[]; shipments:Cafe24Shipment[]; fetchedAt:string};
+/** 쇼핑몰 정비 화면. 값을 바꾸기 전 내용은 서버에 남겨 두고 되돌릴 때 쓴다. */
+export type ShopCareKey='design'|'price'|'old'|'faq';
+export type ShopCareItem={key:ShopCareKey;state:'todo'|'preview'|'done';lines:string[];undo:boolean;error?:string};
+export type ShopCare={connection:Cafe24Connection;items:ShopCareItem[]};
 export const cafe24StatusNames: Record<string,string> = {
  N00:'입금 전',N10:'상품 준비 중',N20:'배송 준비 중',N21:'배송 대기',N22:'배송 보류',N30:'배송 중',N40:'배송 완료',N50:'구매 확정',
  C00:'취소 신청',C10:'취소 접수',C34:'취소 처리 중',C40:'취소 완료',C47:'입금 전 취소',C48:'입금 전 자동 취소',C49:'입금 전 관리자 취소',

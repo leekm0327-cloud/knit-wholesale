@@ -11,6 +11,7 @@ const sections: Record<string, { title: string; paths: string[] }[]> = {
  online: [
   { title: "채널별 주문", paths: ["smartstore-orders", "cafe24-orders"] },
   { title: "리뷰와 방문", paths: ["review-alerts", "web-analytics"] },
+  { title: "쇼핑몰 관리", paths: ["shop-care"] },
  ],
  purchase: [
   { title: "발주와 출고", paths: ["purchases", "roastery-shipping/manage"] },

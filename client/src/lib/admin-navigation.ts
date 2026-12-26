@@ -34,6 +34,7 @@ export const adminNavigation = [
  {path:"/admin/review-alerts",label:"새 리뷰",owner:false,group:"online"},
  {path:"/admin/smartstore-orders",label:"스마트스토어 주문",owner:false,group:"online"},
  {path:"/admin/cafe24-orders",label:"자사몰 주문",owner:false,group:"online"},
+ {path:"/admin/shop-care",label:"쇼핑몰 정비",owner:true,group:"online"},
  {path:"/admin/web-analytics",label:"사이트 방문 통계",owner:true,group:"online"},
  {path:"/admin/operations-calendar",label:"운영 캘린더",owner:false,group:"store"},
  {path:"/admin/manuals",label:"레시피·매뉴얼",owner:false,group:"store"},

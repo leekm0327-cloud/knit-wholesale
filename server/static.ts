@@ -15,6 +15,8 @@ export function serveStatic(app: Express) {
 
   app.use(express.static(distPath, {setHeaders(res, filePath) {
     if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-store');
+    // 자사몰(knitcoffee.co.kr)이 불러 가는 디자인 파일. 주소 끝의 v 값이 바뀌면 새로 받는다.
+    else if (filePath.startsWith(path.join(distPath, 'shop') + path.sep)) res.setHeader('Cache-Control', 'public, max-age=3600');
   }}));
 
   // fall through to index.html if the file doesn't exist

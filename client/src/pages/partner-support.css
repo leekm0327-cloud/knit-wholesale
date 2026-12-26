@@ -329,7 +329,6 @@
   /* Help index and reading column */
   .help-actions { justify-content: flex-start; padding-bottom: 16px; border-bottom: 1px solid var(--knit-rule); margin-bottom: 18px; }
   .help-actions a { display: inline-flex; align-items: center; color: var(--knit-action); font-size: 15px; }
-  .help-actions a:last-child { margin-left: auto; }
   .help-grid aside { position: sticky; top: 120px; align-self: start; max-height: calc(100dvh - 135px); overflow: auto; }
   .help-grid aside button { outline-offset: -2px; }
   .help-grid aside nav { margin-top: 12px; }
@@ -349,11 +348,13 @@
   .help-grid section h3 { font-size: 17px; margin-top: 24px; }
   .help-grid section :is(p, li) { line-height: 1.72; font-size: 16px; }
   .help-grid ol li > span:first-child {color:var(--knit-action); font-variant-numeric:tabular-nums}
+  .help-states { margin: 14px 0 0; }
+  .help-states > div { padding: 10px 0; border-top: 1px solid var(--knit-rule); }
+  .help-states dt { font-size: 15px; font-weight: 580; }
+  .help-states dd { margin: 2px 0 0; font-size: 15px; line-height: 1.65; color: var(--knit-muted); word-break: keep-all; }
   .help-order-links {display:flex;flex-wrap:wrap;gap:0 20px;margin:8px 0}
   .help-order-links a {display:inline-flex;min-height:44px;align-items:center;font-size:15px;font-weight:580;
     color:var(--knit-action);text-decoration:underline;text-underline-offset:4px}
-  .help-grid .help-download {border-top:0; padding-top:0}
-  .help-grid .help-download [data-knit-button] {min-height:44px}
   .support-tip { margin-top: 16px; padding-left: 14px; border-left: 1px solid var(--knit-action); font-size: 15px; line-height: 1.7; }
   .support-tip strong { color: var(--knit-action); padding-right: 10px; }
   .support-tip[data-tip=warn] { border-color: var(--knit-alert); }

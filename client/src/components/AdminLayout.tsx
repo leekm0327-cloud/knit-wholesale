@@ -55,7 +55,8 @@ export const menuTerms: Record<string, string> = {
   "/admin/manuals": "제조 업무 지침",
   "/admin/pos-sales": "포스 메뉴 판매량",
   "/admin/smartstore-orders": "네이버 스마트 스토어 발송 배송",
-  "/admin/cafe24-orders": "카페24 cafe24 자사몰 발송 배송"
+  "/admin/cafe24-orders": "카페24 cafe24 자사몰 발송 배송",
+  "/admin/shop-care": "카페24 cafe24 자사몰 디자인 FAQ 진열"
 };
 const normalize = (s: string) => s.toLowerCase().replace(/[·\s]/g, "");
 
