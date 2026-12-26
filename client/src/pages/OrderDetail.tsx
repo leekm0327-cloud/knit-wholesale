@@ -1,6 +1,8 @@
 import { CopyOrderNumber, PartnerFind, PartnerLinks } from "@/components/PartnerFind";
 import {CustomerShipping, CustomerOrderState} from '@/components/CustomerShipping';
 import type {CustomerShipping as Shipping} from '@shared/shipping';
+import { shipsSeparately } from "@shared/direct-ship";
+import { SeparateShippingNotice } from "@/components/SeparateShippingNotice";
 import "./order-history.css";
 import { LoadError } from "@/components/LoadError";
 import { fmtDate, won } from "@/lib/format";
@@ -165,6 +167,7 @@ export default function OrderDetail() {
             {!order.shipping && order.status !== "cancelled" && <p className="mb-5 text-sm text-muted-foreground">
               {order.status === "pending" ? "주문을 받았습니다. 준비가 시작되기 전까지 주문 내역을 수정하거나 취소할 수 있습니다." : "배송 정보가 등록되면 이곳에서 확인할 수 있습니다."}
             </p>}
+            {order.status !== "cancelled" && shipsSeparately(lines) && <div className="mb-5"><SeparateShippingNotice /></div>}
             {editing ? (
               <OrderItemsEditor
                 order={order}

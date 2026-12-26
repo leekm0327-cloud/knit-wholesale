@@ -5,3 +5,9 @@ export const isDirectShip = (item: { category?: unknown } | null | undefined): b
 
 /** 주문 o에 클라리멘토가 보낼 품목이 하나라도 있는지 묻는 SQL 조건 */
 export const roasteryItemsSql = `EXISTS(SELECT 1 FROM json_each(o.items) WHERE substr(COALESCE(json_extract(value,'$.category'),''),1,${PREFIX.length})<>'${PREFIX}')`;
+
+/** 잎차와 다른 상품이 함께 있어 따로 도착하는 주문인지. 차감(음수) 줄은 보낼 물건이 아니므로 세지 않는다. */
+export const shipsSeparately = (items: readonly { category?: unknown; qty?: unknown }[]): boolean => {
+  const sent = items.filter(i => Number(i?.qty) > 0);
+  return sent.some(isDirectShip) && sent.some(i => !isDirectShip(i));
+};

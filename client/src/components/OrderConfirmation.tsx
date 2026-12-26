@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { won } from "@/lib/format";
+import { shipsSeparately } from "@shared/direct-ship";
+import { SeparateShippingNotice } from "@/components/SeparateShippingNotice";
 import type { confirmCustomerOrder } from "../../../server/order-confirmation";
 
 export type OrderQuote = ReturnType<typeof confirmCustomerOrder>["quote"];
@@ -31,6 +33,7 @@ export function OrderConfirmation({ quote, loading, onBack, onConfirm, onRecheck
       <Card className="space-y-5 p-5 text-sm sm:p-6">
         <div><h2 className="mb-2 font-medium">배송지</h2><p>{quote.delivery.businessName}</p><p className="mt-1 text-muted-foreground">{quote.delivery.defaultAddress || "등록된 배송지가 없습니다."}</p>
           <button className="mt-2 inline-flex min-h-11 items-center underline underline-offset-4" onClick={onAccount}>배송지 수정 →</button></div>
+        {shipsSeparately(quote.finalItems) && <SeparateShippingNotice />}
         <div><h2 className="mb-2 font-medium">연락처</h2><p className="text-muted-foreground">{quote.delivery.managerName} · {quote.delivery.phone || "연락처 미등록"}</p></div>
         <div><h2 className="mb-2 font-medium">요청사항</h2><p className="whitespace-pre-wrap text-muted-foreground">{quote.note || "없음"}</p></div>
         <div><h2 className="mb-2 font-medium">수령 방법</h2><p>{finalQuick ? "퀵 요청 · 비용 착불" : "퀵 요청 없음"}</p></div>

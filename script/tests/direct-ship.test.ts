@@ -3,6 +3,7 @@ import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {fixture} from './roastery-shipping.fixture';
 import {orderToKakaoText} from '../../shared/kakaoFormat';
+import {shipsSeparately} from '../../shared/direct-ship';
 const {app,db}=fixture(1);
 const server=app.listen(0,'127.0.0.1');await once(server,'listening');
 const base=`http://127.0.0.1:${(server.address() as any).port}`;
@@ -11,6 +12,10 @@ try{
   const tea={name:'테니타 솜 SOM 30g',category:'tea_30',qty:6},bean={name:'가상 원두 1kg',category:'blend',qty:5},once_={name:'단발성 품목',category:'',qty:1};
   const add=(id:number,items:unknown[],assign=true)=>{db.prepare("INSERT INTO orders(id,order_no,items,customer_snapshot,status,created_at) VALUES(?,?,?,'{\"businessName\":\"시험\",\"phone\":\"0\",\"defaultAddress\":\"주소\"}','done',?)").run(id,'SHIP-'+id,JSON.stringify(items),Date.now());if(assign)db.prepare('INSERT INTO roastery_assignments(order_id,roastery_id) VALUES(?,10)').run(id);};
   add(201,[tea,bean]);add(202,[tea]);add(203,[once_]);add(204,[tea],false);
+  assert.equal(shipsSeparately([tea,bean]),true);
+  assert.equal(shipsSeparately([tea,once_]),true);
+  assert.equal(shipsSeparately([tea]),false);assert.equal(shipsSeparately([bean,once_]),false);assert.equal(shipsSeparately([]),false);
+  assert.equal(shipsSeparately([bean,{...tea,qty:-1}]),false,'반품 차감 줄은 보낼 물건이 아니다');
   const partner=(await call('/api/roastery/orders',1)).data as any[];
   assert.deepEqual(partner.find(o=>o.id===201).items.map((i:any)=>i.name),[bean.name]);
   assert(!partner.some(o=>o.id===202));assert(partner.some(o=>o.id===203));
