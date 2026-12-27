@@ -211,6 +211,30 @@ await call("POST", `/cost/actions/${act("문구점").id}/undo`, {}); assert(db.p
   const one = spend("2026-12-25", "소모품", 8900, "메모"), a1 = bank("2026-12-25", 8900, "가게A"), b1 = bank("2026-12-25", 8900, "가게B");
   assert.equal((await pick(a1, { kind: "link", expenseId: one, seen: 8900 })).status, 200); assert.equal((await pick(b1, { kind: "link", expenseId: one, seen: 8900 })).status, 409);
 }
+// 가게별로 나누기: 고른 것만 바뀌고, 규칙과 금액은 그대로다
+{
+  rule("쇼핑몰", "소모품"); cards = [11000, 12000, 13000, 14000].map((n, i) => card(`2026-12-2${i + 1}`, n, "쇼핑몰")); c = await check("cost");
+  const mall = () => c.places.find((p: any) => p.name === "쇼핑몰"), of = (n: number) => mall().items.find((i: any) => i.amount === n), row = (n: number) => db.prepare("SELECT category AS c,sector AS s FROM expenses WHERE amount=? AND memo='쇼핑몰'").get(n);
+  const home = (n: number) => db.prepare("SELECT COUNT(*) AS n FROM personal_ledger WHERE amount=? AND memo='쇼핑몰'").get(n).n, move = async (body: object) => { const r = await call("POST", "/cost/places/move", body); if (r.status === 200) c = r.body.cost; return r; };
+  assert.equal(mall().items.length, 4); assert(mall().items.every((i: any) => i.auto && i.category === "소모품")); assert.equal(mall().ask, false);
+  assert.equal((await move({ ids: [], kind: "keep" })).status, 400); assert.equal((await move({ ids: [of(11000).id], kind: "expense", category: "없는 항목" })).status, 409);
+  assert.equal((await move({ ids: [of(11000).id, 999999], kind: "personal" })).status, 409); assert.deepEqual([home(11000), row(11000)], [0, { c: "소모품", s: "common" }], "하나라도 어긋나면 모두 그대로다");
+  assert.equal((await move({ ids: [of(11000).id, of(12000).id], kind: "expense", category: "식자재", sector: "store" })).status, 200);
+  assert.deepEqual([row(11000), row(12000), row(13000)], [{ c: "식자재", s: "store" }, { c: "식자재", s: "store" }, { c: "소모품", s: "common" }]); assert.deepEqual([of(11000).auto, of(13000).auto], [false, true]);
+  const old = of(13000).id; await move({ ids: [old], kind: "personal" }); assert.deepEqual([row(13000), home(13000), of(13000).kind], [undefined, 1, "personal"]); assert.equal((await move({ ids: [old], kind: "keep" })).status, 409, "옛 화면에서 누르면 막힌다");
+  await move({ ids: [of(13000).id], kind: "expense", category: "소모품", sector: "popup" }); assert.deepEqual([row(13000), home(13000)], [{ c: "소모품", s: "popup" }, 0]);
+  await move({ ids: [of(14000).id], kind: "keep" }); assert.equal(of(14000).auto, false); assert.deepEqual(row(14000), { c: "소모품", s: "common" });
+  await check("cost"); assert.equal(ledger().filter((e) => e.m === "쇼핑몰").length, 4, "다시 확인해도 두 번 들어가지 않는다"); assert.equal(rules("쇼핑몰").category, "소모품");
+  assert(!c.places.some((p: any) => p.items.some((i: any) => i.id === c.recent.find((a: any) => a.source === "bank")?.id)), "통장 것은 섞이지 않는다");
+  // 매번 묻기
+  assert.equal((await call("POST", "/cost/places/ask", { id: of(11000).id, on: true })).status, 200); cards = [card("2026-12-26", 15000, "쇼핑몰")]; c = await check("cost"); assert.equal(mall().ask, true);
+  assert.match(c.asks.find((a: any) => a.name === "쇼핑몰").reason, /매번/); assert.equal(row(15000), undefined);
+  await call("POST", "/cost/places/ask", { id: of(11000).id, on: false }); c = await check("cost"); assert.deepEqual(row(15000), { c: "소모품", s: "common" });
+  // 달러 결제를 카드사가 원화라고 알려 줘도 그대로 믿지 않는다
+  rule("openai *chatgpt subscr san francisco usa", "소모품"); cards = [card("2026-12-21", 204, "OPENAI *CHATGPT SUBSCR SAN FRANCISCO USA"), card("2026-12-21", 78100, "Adobe Adobe")]; c = await check("cost");
+  const gpt = c.asks.find((a: any) => a.name.startsWith("OPENAI")); assert.equal(gpt.foreign, "외화"); assert.equal(c.asks.find((a: any) => a.name === "Adobe Adobe").foreign, "");
+  assert.equal((await pick(gpt.id, { seen: 204 }, "card")).status, 409); assert.equal((await pick(gpt.id, { seen: 204, amount: 290000 }, "card")).status, 200); assert.equal(ledger().at(-1)!.a, 290000);
+}
 // 한쪽을 못 읽어도 다른 쪽은 넣고, 실패는 알린다
 cardError = "카드 끊김"; bank("2026-12-26", 52000, "우유상회"); c = await check("cost"); assert.equal(c.lastStatus, "fail"); assert.match(c.lastMessage, /카드 끊김/); assert(ledger().some((e) => e.a === 52000)); cardError = "";
 cardCount = 0; c = await check("cost"); assert.match(c.lastMessage, /등록된 카드가 없습니다/); cardCount = 1;
@@ -245,7 +269,7 @@ assert(o.autoChannels.includes("store")); assert(!JSON.stringify(logs).includes(
 assert.equal((await call("POST", "/manage/card", {})).body.url, "https://www.barobill.co.kr/card"); assert.equal((await call("POST", "/manage/other", {}).catch(() => ({ status: 404 }))).status, 404);
 { const x = await call("POST", "/manage/bank", {}); assert.equal(x.status, 409); assert(!x.body.message.includes("secret")); }
 await call("PUT", "/cost", { enabled: false, from: "2026-12-15", sources: ["bank"] }); bank("2026-12-26", 53000, "우유상회"); await check("cost"); assert(!ledger().some((e) => e.a === 53000), "끄면 넣지 않는다");
-session.adminRole = "manager"; for (const [m, p] of [["GET", ""], ["POST", "/cost/check"], ["PUT", "/cost"], ["POST", "/manage/card"], ["POST", `/cost/bank/${kim}`]]) assert.equal((await call(m, p, m === "GET" ? undefined : {})).status, 403);
+session.adminRole = "manager"; for (const [m, p] of [["GET", ""], ["POST", "/cost/check"], ["PUT", "/cost"], ["POST", "/manage/card"], ["POST", "/cost/places/move"], ["POST", "/cost/places/ask"], ["POST", `/cost/bank/${kim}`]]) assert.equal((await call(m, p, m === "GET" ? undefined : {})).status, 403);
 server.close();
 console.log("PASS auto ledger: toss totals, card parsing, store days, cost rules, duplicates, refunds, undo, failures, permissions");
 process.exit(0);

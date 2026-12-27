@@ -8,7 +8,7 @@ import type { Express, RequestHandler } from "express";
 import type { CostAutoStatus, CostReaderStatus } from "../shared/auto-ledger";
 import { kstYmdFromTs } from "../shared/orderDate";
 import { safeRoute, ymd } from "./auto-job";
-import { takenExpenses } from "./cost-auto";
+import { cardCurrency, takenExpenses } from "./cost-auto";
 
 const DAY = 86400000, LIFE = 30 * DAY, MAX_DAYS = 93;
 const PEOPLE = /급여|인건비|상여|퇴직|월급|알바|4대/;
@@ -21,7 +21,7 @@ export function readCosts(db: Database.Database, status: CostAutoStatus, from: s
   const expenses = db.prepare("SELECT id,expense_date AS date,category,sector,amount,memo FROM expenses WHERE expense_date BETWEEN ? AND ? ORDER BY expense_date,id").all(from, to) as any[];
   return {
     from, to, enabled: status.enabled, startedFrom: status.from,
-    card: card.map((c) => ({ at: c.at, name: c.merchant, amount: c.amount, currency: c.currency, type: c.type, state: c.state, category: c.category ?? "", sector: c.sector ?? "", by: c.actor === null ? "" : c.actor === 0 ? "auto" : "hand" })),
+    card: card.map((c) => ({ at: c.at, name: c.merchant, amount: c.amount, currency: cardCurrency(c), type: c.type, state: c.state, category: c.category ?? "", sector: c.sector ?? "", by: c.actor === null ? "" : c.actor === 0 ? "auto" : "hand" })),
     expenses: expenses.map(({ id, memo, ...e }) => { const source = taken.get(id) ?? "hand"; return { ...e, source, memo: source === "bank" || PEOPLE.test(e.category) ? "" : memo }; }),
     asks: status.asks.filter((a) => a.source === "card" && a.date >= from && a.date <= to).map((a) => ({ date: a.date, name: a.name, amount: a.amount, foreign: a.foreign, refund: a.refund, reason: a.reason, category: a.category, suggest: a.suggest })),
     categories: status.categories,

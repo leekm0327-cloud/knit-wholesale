@@ -5,10 +5,10 @@
 //  3) 사람이 적은 지출은 고치거나 지우지 않는다. 자동으로 넣은 것만 되돌린다.
 import type Database from "better-sqlite3";
 import { z } from "zod";
-import { COST_SOURCES, LEDGER_START_LIMIT, type CostAction, type CostActionKind, type CostAsk, type CostAutoStatus, type CostSource } from "../shared/auto-ledger";
+import { COST_SOURCES, LEDGER_START_LIMIT, type CostAction, type CostActionKind, type CostAsk, type CostAutoStatus, type CostPlace, type CostSource } from "../shared/auto-ledger";
 import { isSupplierSettlement } from "../shared/bank-supplier-settlement";
 import { kstYmdFromTs } from "../shared/orderDate";
-import { sectorSchema, type Sector } from "../shared/schema";
+import { SECTOR_LABEL, sectorSchema, type Sector } from "../shared/schema";
 import { dayPlus } from "../shared/staff-alerts";
 import { Conflict, hasTable, once, readJob, saveJob, startError } from "./auto-job";
 import type { CardLine } from "./barobill-card";
@@ -41,6 +41,9 @@ export function initCostAuto(db: DB) {
 const readState = (db: DB, key: string) => (db.prepare("SELECT value FROM cost_sync_state WHERE key=?").get(key) as { value: string } | undefined)?.value ?? "";
 const writeState = (db: DB, key: string, value: string) => { db.prepare("INSERT INTO cost_sync_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(key, value); };
 
+/** 해외 가맹점은 이름이 'SAN FRANCISCO USA'처럼 나라 부호로 끝난다. 카드사가 통화를 원화로 잘못 주면 달러가 원으로 적히므로 원화로 믿지 않는다. */
+export const cardCurrency = (r: { currency: string; merchant: string }) => (r.currency === "KRW" && !/[가-힣]/.test(r.merchant) && /\s(USA|GBR|IRL|SGP|HKG|JPN|NLD|DEU|FRA|LUX|CAN|AUS|CHN|TWN|EST|SWE|CHE)\s*$/i.test(r.merchant) ? "외화" : r.currency);
+const cardLine = (r: any): Line => ({ source: "card", id: r.id, at: r.at, date: dayOf(r.at), amount: r.amount, name: r.merchant, tail: r.tail, card: r.card, type: r.type, currency: cardCurrency(r), approvalNo: r.approval_no, debit: !!r.debit });
 function pendingLines(db: DB, from: string, sources: CostSource[]): Line[] {
   const since = from.replaceAll("-", ""), out: Line[] = [];
   if (sources.includes("bank"))
@@ -49,7 +52,7 @@ function pendingLines(db: DB, from: string, sources: CostSource[]): Line[] {
       if (!isSupplierSettlement(r)) out.push({ source: "bank", id: r.id, at: r.at, date: dayOf(r.at), amount: r.withdraw, name: r.remark || "적요 없음", tail: String(r.account).slice(-4), card: "", type: "spend", currency: "KRW", approvalNo: "", debit: false });
   if (sources.includes("card"))
     for (const r of db.prepare("SELECT * FROM card_lines WHERE state='pending' AND substr(at,1,8)>=?").all(since) as any[])
-      out.push({ source: "card", id: r.id, at: r.at, date: dayOf(r.at), amount: r.amount, name: r.merchant, tail: r.tail, card: r.card, type: r.type, currency: r.currency, approvalNo: r.approval_no, debit: !!r.debit });
+      out.push(cardLine(r));
   return out.sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
 }
 
@@ -97,7 +100,7 @@ export function judge(db: DB, from: string, sources: CostSource[]): Judged[] {
     const go = (choice: Choice): Judged => { if (choice.kind !== "exclude") planned.push({ source: l.source, date: l.date, amount: l.amount, name: l.name }); return { line: l, choice, ask: null }; };
 
     if (held.has(`${l.source}:${l.id}`)) return ask("되돌린 내역입니다. 다시 정해 주세요", true, free[0]);
-    if (foreign) return ask(`${foreign} 결제입니다. 청구된 원화 금액을 적어 주세요`, true);
+    if (foreign) return ask(`${foreign === "외화" ? "해외" : foreign} 결제입니다. 청구된 원화 금액을 적어 주세요`, true);
     if (l.type === "unknown") return ask("승인인지 취소인지 알 수 없는 카드 내역입니다", true);
     if (refund && g.excluded && g.confidence === "high") return go({ kind: "exclude", category: "", sector: "common" });
     if (refund) return ask("카드 취소입니다. 원래 결제가 지출에 적혀 있다면 지출로 넣어 주세요. 그만큼 뺍니다", true);
@@ -239,6 +242,52 @@ export function createCostAuto(db: DB, clients: CostClients, now = () => Date.no
     return parts.join(" · ");
   });
 
+  /** 카드로 넣은 지출과 개인 지출을 가게별로 묶는다. 금액과 항목은 지금 장부에 적힌 대로 보여 준다. */
+  function places(from: string): CostPlace[] {
+    const rows = db.prepare(`SELECT a.id,c.at,c.merchant,a.kind,a.actor,COALESCE(e.amount,p.amount) AS amount,COALESCE(e.category,'') AS category,COALESCE(e.sector,'') AS sector FROM cost_actions a JOIN card_lines c ON c.id=a.line_id
+      LEFT JOIN expenses e ON a.kind='expense' AND e.id=a.target_id LEFT JOIN personal_ledger p ON a.kind='personal' AND p.id=a.target_id
+      WHERE a.source='card' AND a.undone_at IS NULL AND a.kind IN ('expense','personal') AND COALESCE(e.id,p.id) IS NOT NULL AND substr(c.at,1,8)>=? ORDER BY c.at DESC,a.id DESC`).all(from.replaceAll("-", "")) as any[];
+    const asks = new Set((db.prepare("SELECT merchant_key AS k FROM expense_rules WHERE ask=1").all() as { k: string }[]).map((r) => r.k)), found = new Map<string, CostPlace>();
+    for (const r of rows) {
+      const key = merchantKey(r.merchant) || r.merchant, place: CostPlace = found.get(key) ?? { name: r.merchant, ask: asks.has(key), items: [] };
+      place.items.push({ id: r.id, at: r.at, amount: r.amount, kind: r.kind, category: r.category, sector: r.sector, auto: r.actor === 0 }); found.set(key, place);
+    }
+    // 금액이 큰 곳부터. 나누는 도중에 자리가 바뀌지 않도록 확인 여부는 순서에 넣지 않는다.
+    const weight = (p: CostPlace) => p.items.reduce((n, i) => n + Math.abs(i.amount), 0);
+    return Array.from(found.values()).sort((a, b) => weight(b) - weight(a));
+  }
+  const moveInput = z.object({ ids: z.array(z.number().int().positive()).min(1, "바꿀 내역을 골라 주세요.").max(500), kind: z.enum(["expense", "personal", "keep"]), category: z.string().trim().max(100).default(""), sector: sectorSchema.default("common") });
+  /** 카드로 넣은 여러 건을 한꺼번에 다시 정한다. 규칙은 바꾸지 않는다. keep은 지금 분류가 맞다는 뜻이다. */
+  function move(body: unknown, actor: number) {
+    const p = moveInput.parse(body), ids = Array.from(new Set(p.ids));
+    if (job.busy()) throw new Conflict("확인하는 중입니다. 끝난 뒤 눌러 주세요.");
+    if (p.kind === "expense" && !costCategories(db).some((c) => c.name === p.category)) throw new Conflict("비용 항목을 골라 주세요.");
+    const total = db.transaction(() => ids.reduce((sum, id) => {
+      const a = db.prepare("SELECT * FROM cost_actions WHERE id=? AND source='card' AND kind IN ('expense','personal') AND undone_at IS NULL").get(id) as any;
+      const now = a && db.prepare(`SELECT amount FROM ${a.kind === "expense" ? "expenses" : "personal_ledger"} WHERE id=?`).get(a.target_id) as { amount: number } | undefined;
+      if (!now) throw new Conflict("그사이 바뀐 내역이 있습니다. 새로 고쳐 주세요.");
+      if (p.kind === "keep" || (p.kind === "personal" && a.kind === "personal")) db.prepare("UPDATE cost_actions SET actor=? WHERE id=?").run(actor, id);
+      else if (p.kind === "expense" && a.kind === "expense") {
+        db.prepare("UPDATE expenses SET category=?,sector=? WHERE id=?").run(p.category, p.sector, a.target_id);
+        db.prepare("UPDATE cost_actions SET category=?,sector=?,actor=? WHERE id=?").run(p.category, p.sector, actor, id);
+      } else {
+        const line = cardLine(db.prepare("SELECT * FROM card_lines WHERE id=?").get(a.line_id));
+        revert(a, actor);
+        settle(line, { kind: p.kind, category: p.kind === "expense" ? p.category : "", sector: p.sector }, actor, Math.abs(now.amount));
+      }
+      return sum + now.amount;
+    }, 0))();
+    return `카드 지출 ${ids.length}건 ${total.toLocaleString("ko-KR")}원 → ${p.kind === "keep" ? "지금 분류 그대로 확인" : p.kind === "personal" ? "개인 지출" : `${p.category} (${SECTOR_LABEL[p.sector]})`}`;
+  }
+  /** 살 때마다 용도가 다른 곳은 저절로 넣지 않고 매번 묻는다. 이미 넣은 것은 그대로 둔다. */
+  function askAlways(body: unknown) {
+    const p = z.object({ id: z.number().int().positive(), on: z.boolean() }).parse(body);
+    const a = db.prepare("SELECT c.merchant AS name,a.kind,a.category,a.sector FROM cost_actions a JOIN card_lines c ON c.id=a.line_id WHERE a.id=? AND a.source='card' AND a.undone_at IS NULL").get(p.id) as any, key = a && merchantKey(a.name);
+    if (!key) throw new Conflict("그사이 바뀐 내역이 있습니다. 새로 고쳐 주세요.");
+    if (!db.prepare("UPDATE expense_rules SET ask=?,updated_at=? WHERE merchant_key=?").run(p.on ? 1 : 0, now(), key).changes) rememberRule(a.name, a.category, sectorOf(a.sector), a.kind === "personal", false, p.on);
+    return `${a.name} ${p.on ? "매번 묻기" : "저절로 넣기"}`;
+  }
+
   function status(): CostAutoStatus {
     const { config, ...s } = costJob(db), t = today(), on = s.enabled && !!s.from, from = on ? s.from : dayPlus(t, -30);
     const judged = judge(db, from, s.sources), ready = judged.filter((j) => j.choice?.kind === "expense" || j.choice?.kind === "personal"), taken = takenExpenses(db);
@@ -255,6 +304,7 @@ export function createCostAuto(db: DB, clients: CostClients, now = () => Date.no
     return { ...s, connected, running: job.busy(), checkError: job.error(), today: t, cards: cards ? Number(cards) : null,
       asks: judged.filter((j) => j.ask).map((j) => j.ask!).reverse(), ready: { count: ready.length, amount: ready.reduce((n, j) => n + j.line.amount, 0) },
       recent: actions.map((a): CostAction => ({ id: a.id, source: a.source, date: dayOf(a.line_at), amount: a.amount, name: a.name, tail: a.tail, kind: a.kind, category: a.category, sector: a.sector, auto: a.actor === 0, at: a.at })),
+      places: on ? places(from) : [],
       written: Array.from(written.values()), categories: costCategories(db) };
   }
   function save(body: unknown) {
@@ -301,5 +351,5 @@ export function createCostAuto(db: DB, clients: CostClients, now = () => Date.no
     db.transaction(() => revert(a, actor))();
     return `비용 자동 반영 되돌림 #${id} ${a.category || a.kind} ${a.amount.toLocaleString("ko-KR")}원`;
   }
-  return { run: job.run, busy: job.busy, status, save, decide, undo };
+  return { run: job.run, busy: job.busy, status, save, decide, undo, move, askAlways };
 }
