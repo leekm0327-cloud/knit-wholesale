@@ -1,3 +1,4 @@
+import { revertPersonal } from "./owner-money";
 import { registerSettlementRules } from './bank-settlement-rules';
 import { registerBankOnline } from './bank-online';
 import { bankCustomerSuggestions } from './bank-customer-suggestions';
@@ -129,7 +130,7 @@ export function registerBankReview(app:Express,db:Database.Database,owner:Reques
    // 비용 자동 반영이 처리한 줄을 여기서 바꾸면 그 처리를 닫는다. 가계부에 넣은 개인 지출도 함께 뺀다.
    if(environment==='production'&&(p.state!==row.state||p.targetId!==row.target_id)&&db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cost_actions'").get()){
     const auto=db.prepare("SELECT id,kind,target_id FROM cost_actions WHERE source='bank' AND line_id=? AND undone_at IS NULL").get(id) as any;
-    if(auto?.kind==='personal')db.prepare('DELETE FROM personal_ledger WHERE id=?').run(auto.target_id);
+    if(auto)revertPersonal(db,auto);
     if(auto)db.prepare('UPDATE cost_actions SET undone_at=?,undone_by=? WHERE id=?').run(Date.now(),req.session.userId,auto.id);
    }
    settlement.manualChange(id,req.session.userId);

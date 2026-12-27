@@ -11,6 +11,7 @@ import { readTodayTasks } from "./today-tasks";
 import { onlineSalesSummary } from "./online-sales";
 import { storeAutoSummary } from "./store-auto";
 import { costAutoSummary } from "./cost-auto";
+import { ownerMoneySummary } from "./owner-money";
 
 type DB = Database.Database;
 type Finance = {
@@ -23,7 +24,7 @@ const hasTable = (db: DB, name: string) => !!db.prepare("SELECT 1 FROM sqlite_ma
 const one = <T,>(db: DB, sql: string, ...args: unknown[]) => db.prepare(sql).get(...args) as T;
 
 // 손익은 재무제표와 같은 함수로만 계산한다. 여기서 매출이나 비용을 다시 더하지 않는다.
-async function readMoney(finance: Finance, today: string): Promise<OverviewMoney> {
+async function readMoney(db: DB, finance: Finance, today: string): Promise<OverviewMoney> {
   const p = overviewPeriods(today);
   const current = await finance.getFinancialStatement(p.from, p.to);
   const previous = await finance.getFinancialStatement(p.previousFrom, p.previousTo);
@@ -42,6 +43,7 @@ async function readMoney(finance: Finance, today: string): Promise<OverviewMoney
     current: figures(current.totals), previous: figures(previous.totals), sectors,
     months: months.map((m) => ({ month: m.month, ...figures(m), partial: m.month === today.slice(0, 7) })),
     receivables: current.workingCapital.receivables, payables: current.workingCapital.payables,
+    owner: ownerMoneySummary(db, p.from, p.to),
   };
 }
 
@@ -148,7 +150,7 @@ export async function readOwnerOverview(db: DB, finance: Finance, now = Date.now
   };
   return {
     checkedAt: now, today,
-    money: await section("money", () => readMoney(finance, today)),
+    money: await section("money", () => readMoney(db, finance, today)),
     tasks: await section("tasks", () => readTasks(db, finance, today, now)),
     inputs: await section("inputs", () => readInputs(db, today)),
     now: await section("now", () => readNow(db, today)),

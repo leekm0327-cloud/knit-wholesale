@@ -6,6 +6,7 @@
 //  3) 확신이 없으면 비워서 올린다. 억지로 채우면 틀린 채로 저장되어 나중에 더 큰 일이 된다.
 //  4) 중복은 반드시 걸러낸다. 같은 명세서를 두 번 올리면 지출이 두 배가 된다.
 
+import { personalCategoryFor } from "./owner-money";
 import type { Express, Request, Response, NextFunction } from "express";
 import { sqlite, storage } from "./storage";
 import { SECTORS, type Sector } from "@shared/schema";
@@ -435,16 +436,6 @@ export function registerExpenseImportRoutes(app: Express) {
       const raw: CommitRow[] = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, MAX_ROWS) : [];
       if (raw.length === 0) return res.status(400).json({ message: "저장할 내역이 없습니다." });
 
-      // 개인 지출을 담을 가계부 분류 — 없으면 하나 만들어 둔다
-      let personalCategoryId = 0;
-      if (raw.some((r) => r.personal)) {
-        const cats = await storage.listPersonalCategories();
-        const found = cats.find((c) => c.type === "expense" && c.name === "카드");
-        personalCategoryId = found
-          ? found.id
-          : (await storage.createPersonalCategory({ name: "카드", type: "expense" })).id;
-      }
-
       let savedExpense = 0;
       let savedPersonal = 0;
       let skippedExcluded = 0;
@@ -469,7 +460,7 @@ export function registerExpenseImportRoutes(app: Express) {
             await storage.createPersonalLedger({
               date,
               type: "expense",
-              categoryId: personalCategoryId,
+              categoryId: personalCategoryFor(sqlite, merchant),
               amount,
               memo: merchant,
             });
@@ -635,8 +626,9 @@ export function registerExpenseImportRoutes(app: Express) {
         if (r) detail.push(`지출#${id} ${r.d} ${r.amount}원 ${r.memo ?? ""}`);
       }
       for (const id of ledgerIds) {
-        const r = sqlite.prepare("SELECT date AS d, amount, memo FROM personal_ledger WHERE id = ?").get(id) as any;
-        if (r) detail.push(`가계부#${id} ${r.d} ${r.amount}원 ${r.memo ?? ""}`);
+        const r = sqlite.prepare("SELECT 1 FROM personal_ledger WHERE id = ?").get(id) as any;
+        // 활동 기록은 매니저도 본다. 개인 지출은 번호만 남긴다.
+        if (r) detail.push(`가계부#${id}`);
       }
 
       let removed = 0;

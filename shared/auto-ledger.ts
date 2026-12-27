@@ -30,7 +30,8 @@ export type CostAsk = {
   remember: boolean | null;                          // '다음부터 이대로'의 처음 값. null이면 이 한 건의 일이라 기억하지 않는다
   similar: { id: number; date: string; memo: string; category: string } | null; // 이미 적은 것으로 보이는 지출
 };
-export type CostActionKind = "expense" | "personal" | "exclude" | "link";
+/** draw: 대표가 생활비로 가져간 돈. repay: 대표가 대신 낸 돈을 돌려준 것. 둘 다 비용이 아니다. */
+export type CostActionKind = "expense" | "personal" | "exclude" | "link" | "draw" | "repay";
 export type CostAction = {
   id: number; source: CostSource; date: string; amount: number; name: string; tail: string;
   kind: CostActionKind; category: string; sector: string; auto: boolean; at: number;

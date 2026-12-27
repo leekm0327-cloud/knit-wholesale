@@ -2920,7 +2920,9 @@ export async function registerRoutes(
     const from = req.query.from ? Number(req.query.from) : undefined;
     const to = req.query.to ? Number(req.query.to) : undefined;
 
-    const result = await storage.listActivityLogs({ action, actorEmail, targetType, from, to, page, limit });
+    const result = await storage.listActivityLogs({ action, actorEmail, targetType, from, to, page, limit,
+      // 지출과 비용 기록은 대표만 본다. 예전 기록에는 개인 지출의 상호와 금액이 들어 있다.
+      hide: req.session.adminRole === "owner" ? [] : ["auto_ledger.", "expense", "cost_sides."] });
     res.json(result);
   });
 

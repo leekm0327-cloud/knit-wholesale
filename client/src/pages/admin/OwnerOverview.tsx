@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { adminNavigation } from "@/lib/admin-navigation";
 import { won, wonNum } from "@/lib/format";
 import { apiRequest } from "@/lib/queryClient";
+import { HideMoney, useHideMoney } from "@/lib/hide-money";
 import { Recent } from "./RecentOrders";
 import { CHANNEL_LINK, channelGroups, improvementSteps, otherPlaces, type StepState } from "@shared/sales-channels";
 import { overviewParts, partNotes, type OverviewPart, type PartNote } from "@shared/overview-parts";
@@ -70,13 +71,13 @@ function Detail({ part, d }: { part: OverviewPart; d: Overview }) {
   const inputs = (d.inputs ?? []).filter((i) => part.inputs.includes(i.key));
   const channels = channelGroups.find((g) => g.sector === part.sector)?.channels ?? [];
   return <>
-    {(channels.length > 1 || tasks.length > 0 || inputs.length > 0 || part.id === "supply" || part.id === "people") && <dl>
+    {(channels.length > 1 || tasks.length > 0 || inputs.length > 0 || part.id === "supply" || part.id === "people" || part.id === "finance") && <dl>
       {tasks.map((t) => <div key={t.key}><dt><a href={t.href}>{t.title}</a></dt><dd data-loss={t.urgent || undefined}>{t.count}건</dd><dd>{t.reason}</dd></div>)}
       {channels.length > 1 && channels.map((c) => {
         const link = d.autoChannels.includes(c.id) ? "auto" as const : c.link;
         return <div key={c.id}><dt><Go href={c.manage.href}>{c.name}</Go></dt>
           <dd>{c.live ? <Link href="/admin/online-sales">{CHANNEL_LINK[link].label}</Link> : CHANNEL_LINK[link].label}</dd>
-          <dd>{c.live ? <Recent kind={c.live} today={d.today} /> : c.note}</dd></div>;
+          <dd>{c.live ? <span className="om-won"><Recent kind={c.live} today={d.today} /></span> : c.note}</dd></div>;
       })}
       {part.id === "supply" && d.now && <>
         <div><dt><Link href="/admin">부족한 원두</Link></dt><dd data-loss={d.now.lowStock.length > 0 || undefined}>{d.now.lowStock.length}종</dd><dd>{d.now.lowStock.join(", ")}</dd></div>
@@ -84,6 +85,9 @@ function Detail({ part, d }: { part: OverviewPart; d: Overview }) {
       {part.id === "people" && d.now && <>
         <div><dt><Link href="/admin/staff/schedule">오늘 근무</Link></dt><dd>{d.now.staff.length}명</dd><dd>{d.now.staff.join(", ")}</dd></div>
         {d.now.events.map((e, i) => <div key={i}><dt><Link href={e.href}>{e.title}</Link></dt><dd>{day(e.date)}</dd></div>)}</>}
+      {part.id === "finance" && d.money && <>
+        <div><dt><Link href="/admin/personal">대표가 가져간 돈</Link></dt><dd><span className="om-won">{won(d.money.owner.taken)}</span></dd><dd>비용이 아니라 이익에서 빼지 않음</dd></div>
+        <div><dt><Link href="/admin/personal">대표에게 돌려줄 돈</Link></dt><dd><span className="om-won">{won(d.money.owner.owed)}</span></dd><dd>대표가 대신 낸 회사 비용</dd></div></>}
       {inputs.map((i) => <div key={i.key}><dt><Link href={i.href}>{i.label} 입력</Link></dt>
         <dd data-loss={i.late || undefined}>{i.date ? ago(i.days!) : "기록 없음"}</dd><dd>{i.date && `${day(i.date)}까지`}</dd></div>)}
     </dl>}
@@ -149,12 +153,12 @@ function Board({ d }: { d: Overview }) {
 }
 
 export default function OwnerOverview() {
-  const { user } = useAuth();
+  const { user } = useAuth(), hide = useHideMoney();
   const owner = user?.role === "admin" && (user as any)?.adminRole === "owner";
   const q = useQuery<Overview>({ queryKey: ["/api/admin/overview"], enabled: owner, staleTime: 0, gcTime: 0, refetchOnWindowFocus: true, refetchInterval: 120000 });
   const d = q.isError ? undefined : q.data;
-  return <AdminLayout><div className="flow-page erp-page ov-page pt-page">
-    <div className="erp-page-heading"><div><h1>토탈 대시보드</h1>{d && <time dateTime={d.today}>{day(d.today)}</time>}</div></div>
+  return <AdminLayout><div className="flow-page erp-page ov-page pt-page" data-hide-money={hide.on || undefined}>
+    <div className="erp-page-heading"><div><h1>토탈 대시보드</h1>{d && <time dateTime={d.today}>{day(d.today)}</time>}</div>{owner && <HideMoney {...hide} />}</div>
     {user && !owner ? <p className="ov-quiet">대표 계정에서 볼 수 있습니다.</p>
       : q.isError ? <div className="erp-error" role="alert">경영 현황을 불러오지 못했습니다.<button onClick={() => q.refetch()}>다시 시도</button></div>
       : !d ? <p className="erp-empty" role="status">불러오는 중…</p> : <Board d={d} />}

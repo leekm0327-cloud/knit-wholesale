@@ -15,7 +15,7 @@ const API = "/api/admin/auto-ledger";
 const day = (ymd: string) => `${Number(ymd.slice(5, 7))}월 ${Number(ymd.slice(8, 10))}일`;
 const clock = (h: number, m: number) => `${h < 12 ? "오전" : "오후"} ${h % 12 || 12}시${m ? ` ${m}분` : ""}`;
 const when = (at: number) => new Date(at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-const kindText: Record<CostActionKind, string> = { expense: "지출", personal: "개인 지출", exclude: "비용 아님", link: "이미 적은 지출" };
+const kindText: Record<CostActionKind, string> = { expense: "지출", personal: "개인 지출", exclude: "비용 아님", link: "이미 적은 지출", draw: "생활비로 가져옴", repay: "대신 낸 돈 돌려받음" };
 type Send = (method: string, path: string, body?: object) => void;
 
 function Flow({ name, from, state, on, children }: { name: string; from: string; state: string; on: boolean | "wait"; children?: ReactNode }) {
@@ -70,7 +70,7 @@ function Store({ s, busy, send }: { s: StoreAutoStatus; busy: boolean; send: Sen
 }
 
 /** 비용 항목과 부문 고르기. keep이면 고르지 않은 쪽은 바꾸지 않는다. 매장 전용 항목을 고르면 부문도 따라간다. */
-function Pick({ label, value, categories, onChange, keep }: { keep?: boolean; label: string; value: { category: string; sector: string }; categories: CostAutoStatus["categories"]; onChange: (v: { category: string; sector: string }) => void }) {
+export function Pick({ label, value, categories, onChange, keep }: { keep?: boolean; label: string; value: { category: string; sector: string }; categories: CostAutoStatus["categories"]; onChange: (v: { category: string; sector: string }) => void }) {
   return <>
     <select aria-label={`${label} 비용 항목`} value={value.category} onChange={(e) => { const c = categories.find((x) => x.name === e.target.value); onChange({ category: e.target.value, sector: c && c.sector !== "common" ? c.sector : value.sector }); }}>
       <option value="">{keep ? "항목 그대로" : "비용 항목"}</option>{categories.map((c) => <option key={c.name}>{c.name}</option>)}</select>
@@ -137,6 +137,7 @@ function Ask({ a, categories, busy, send }: { a: CostAsk; categories: CostAutoSt
         <button type="button" disabled={busy || !to.category || short} onClick={() => go("expense")}>지출로 넣기</button>
         <button type="button" disabled={busy} data-hint={a.suggest === "exclude" || undefined} onClick={() => go("exclude")}>비용 아님</button>
         <button type="button" disabled={busy || short} onClick={() => go("personal")}>개인 지출</button>
+        {a.source === "bank" && !a.refund && <button type="button" disabled={busy} onClick={() => go("draw")}>생활비로 가져옴</button>}
       </span>
       {a.remember !== null && <label className="al-keep"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />다음부터 이대로</label>}
     </div>

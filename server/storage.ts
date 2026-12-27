@@ -74,7 +74,7 @@ import { SECTORS, SECTOR_LABEL } from "@shared/schema";
 import { effectiveOrderYmd } from "@shared/orderDate";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
-import { eq, desc, gt, and, asc, gte, lte, like } from "drizzle-orm";
+import { eq, desc, gt, and, asc, gte, lte, like, notLike } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import path from "node:path";
 import fs from "node:fs";
@@ -935,7 +935,7 @@ export interface IStorage {
   removeFavorite(customerId: number, productId: number): Promise<void>;
   // 활동 로그 (#10)
   logActivity(input: LogActivityInput): Promise<ActivityLog>;
-  listActivityLogs(filter?: { action?: string; actorEmail?: string; targetType?: string; from?: number; to?: number; page?: number; limit?: number }): Promise<{ logs: ActivityLog[]; total: number }>;
+  listActivityLogs(filter?: { action?: string; actorEmail?: string; targetType?: string; from?: number; to?: number; page?: number; limit?: number; hide?: string[] }): Promise<{ logs: ActivityLog[]; total: number }>;
   // 비밀번호 재설정 토큰 (#26)
   createPasswordResetToken(customerId: number, token: string, expiresAt: number): Promise<PasswordResetToken>;
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
@@ -3197,6 +3197,7 @@ export class DatabaseStorage implements IStorage {
     to?: number;
     page?: number;
     limit?: number;
+    hide?: string[]; // 이 말로 시작하는 기록은 뺀다
   }): Promise<{ logs: ActivityLog[]; total: number }> {
     const limit = filter?.limit ?? 50;
     const offset = ((filter?.page ?? 1) - 1) * limit;
@@ -3207,6 +3208,8 @@ export class DatabaseStorage implements IStorage {
     if (filter?.targetType) conds.push(eq(activityLogs.targetType, filter.targetType));
     if (filter?.from) conds.push(gte(activityLogs.createdAt, filter.from));
     if (filter?.to) conds.push(lte(activityLogs.createdAt, filter.to));
+
+    for (const prefix of filter?.hide ?? []) conds.push(notLike(activityLogs.action, prefix + "%"));
 
     let q: any = db.select().from(activityLogs);
     if (conds.length === 1) q = q.where(conds[0]);

@@ -8,6 +8,7 @@ export type OverviewMoney = {
   current: OverviewFigures; previous: OverviewFigures;
   sectors: OverviewSector[]; months: OverviewMonth[];
   receivables: number; payables: number;
+  owner: { taken: number; owed: number }; // 대표가 가져간 돈과 대표에게 돌려줄 돈. 손익에 넣지 않는다
 };
 export type OverviewTask = { key: string; title: string; reason: string; count: number; href: string; urgent: boolean };
 export type OverviewInput = { key: string; label: string; date: string | null; days: number | null; late: boolean; href: string };

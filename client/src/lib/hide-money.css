@@ -1,0 +1,4 @@
+.ov-page .hide-money {background:none; padding:0; min-height:44px; font-size:13px; color:var(--knit-muted); text-decoration:underline; text-underline-offset:4px; white-space:nowrap}
+.ov-page .hide-money:hover {color:var(--knit-action)}
+[data-hide-money] :is(.om-won,.pt-num,.pt-fact b,.ov-table td) {-webkit-text-security:disc; user-select:none}
+[data-hide-money] .pt-detail .ov-quiet {-webkit-text-security:disc}

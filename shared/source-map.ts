@@ -34,6 +34,8 @@ export const sourceAreas: SourceArea[] = [
     { id: "expense", title: "지출과 고정비", terms: "비용 카드 구독료 임대료", origin: { label: "지출·가계부", href: "/admin/money" },
       rule: "영수증과 카드 명세가 근거이고, 합계는 여기에 적힌 것으로 봅니다.",
       also: [{ label: "매출·비용 자동 반영", href: "/admin/auto-ledger" }, { label: "고정비 항목", href: "/admin/fixed-cost-items" }, { label: "업무 메일 ‘은행·결제’" }] },
+    { id: "personal", title: "대표 개인 돈", terms: "가계부 생활비 개인 지출", origin: { label: "개인 가계부", href: "/admin/personal" },
+      rule: "사업 손익과 따로 적습니다. 회사에서 가져온 돈은 비용이 아니고, 대표가 대신 낸 돈만 지출에 들어갑니다." },
     { id: "tax", title: "세금계산서와 신고", terms: "부가세 세무사 홈택스", origin: { label: "세금계산서", href: "/admin/tax-invoices" },
       rule: "보낸 계산서는 여기, 받은 계산서와 신고 자료는 메일이 원본입니다.",
       also: [{ label: "업무 메일 ‘세무·회계’" }, { label: "개인 메일 ‘세무·회계’" }] },

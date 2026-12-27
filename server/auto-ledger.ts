@@ -5,6 +5,7 @@ import type { AutoLedgerStatus, CostSource } from "../shared/auto-ledger";
 import { kstYmdFromTs } from "../shared/orderDate";
 import { safeRoute, ymd } from "./auto-job";
 import { COST_JOB, costJob, createCostAuto, type CostClients } from "./cost-auto";
+import { registerOwnerMoney } from "./owner-money";
 import { registerCostReader } from "./cost-reader";
 import { STORE_JOB, createStoreAuto, storeJob } from "./store-auto";
 import { onlineSalesSummary } from "./online-sales";
@@ -24,8 +25,11 @@ export function registerAutoLedger(app: Express, db: Database.Database, owner: R
     const online = onlineSalesSummary(db, kstYmdFromTs(now()));
     return { store: s.status(), cost: c.status(), online: { enabled: !!online, failed: !!online?.failed, until: online?.until ?? null } };
   };
-  const done = async (req: any, res: any, action: string, summary: string) => { await log(req, "auto_ledger." + action, summary); res.json({ message: summary, ...status() }); };
+  const done = async (req: any, res: any, action: string, result: string | { message: string; log: string }) => {
+    const { message, log: summary } = typeof result === "string" ? { message: result, log: result } : result;
+    await log(req, "auto_ledger." + action, summary); res.json({ message, ...status() }); };
   app.get(base, owner, safeRoute((_req, res) => res.json(status())));
+  registerOwnerMoney(app, db, owner, c, now);
   registerCostReader(app, db, owner, c.status, log, now);
   // 읽는 데 시간이 걸리므로 시작만 하고 돌려준다. 진행은 화면이 다시 물어본다.
   app.post(base + "/store/check", owner, safeRoute((_req, res) => {
