@@ -226,6 +226,12 @@ await call("POST", `/cost/actions/${act("문구점").id}/undo`, {}); assert(db.p
   await move({ ids: [of(14000).id], kind: "keep" }); assert.equal(of(14000).auto, false); assert.deepEqual(row(14000), { c: "소모품", s: "common" });
   await check("cost"); assert.equal(ledger().filter((e) => e.m === "쇼핑몰").length, 4, "다시 확인해도 두 번 들어가지 않는다"); assert.equal(rules("쇼핑몰").category, "소모품");
   assert(!c.places.some((p: any) => p.items.some((i: any) => i.id === c.recent.find((a: any) => a.source === "bank")?.id)), "통장 것은 섞이지 않는다");
+  // 직원 발주 기록과 맞추기
+  await import("../../server/staff-storage"); (await import("../../server/supply-workflow")).initSupplyWorkflow(db);
+  const supply = (date: string, vendor: string, amount: number, body: string, status = "received") => { const id = Number(db.prepare("INSERT INTO supply_orders(order_date,vendor,body,amount,staff_id,staff_name,created_at,updated_at) VALUES(?,?,?,?,1,'직원이름',1,1)").run(date, vendor, body, amount).lastInsertRowid); db.prepare("INSERT INTO supply_order_meta(order_id,status,destination) VALUES(?,?,'매장')").run(id, status); };
+  supply("2026-12-20", "쇼핑몰", 11000, "종이컵 2"); supply("2026-12-22", "다른곳", 12000, "다른 데서 산 것"); supply("2026-12-23", "", 13000, "취소한 것", "cancelled"); supply("2026-12-10", "쇼핑몰", 14000, "너무 먼 날");
+  c = (await state()).cost; assert.deepEqual([of(11000).supply, of(12000).supply, of(13000).supply, of(14000).supply], [{ date: "2026-12-20", vendor: "쇼핑몰", body: "종이컵 2", destination: "매장" }, null, null, null]);
+  supply("2026-12-21", "쇼핑몰", 14000, "휴지"); supply("2026-12-22", "쇼핑몰", 14000, "휴지 또"); c = (await state()).cost; assert.equal(of(14000).supply.body, "휴지 또", "더 가까운 날과 맞춘다");
   // 매번 묻기
   assert.equal((await call("POST", "/cost/places/ask", { id: of(11000).id, on: true })).status, 200); cards = [card("2026-12-26", 15000, "쇼핑몰")]; c = await check("cost"); assert.equal(mall().ask, true);
   assert.match(c.asks.find((a: any) => a.name === "쇼핑몰").reason, /매번/); assert.equal(row(15000), undefined);
@@ -251,7 +257,8 @@ cardCount = 0; c = await check("cost"); assert.match(c.lastMessage, /등록된 �
   const before = db.prepare("SELECT (SELECT COUNT(*) FROM expenses) e,(SELECT COUNT(*) FROM cost_actions) a,(SELECT group_concat(state) FROM card_lines) c").get();
   const ok = await read(key, "?from=2026-12-01&to=2026-12-31"); assert.equal(ok.status, 200); const out = JSON.parse(ok.text);
   assert(out.card.length > 0 && out.expenses.length > 0); assert(!ok.text.includes("홍길동")); assert(ok.text.includes("손으로 적음")); assert(out.expenses.every((e: any) => e.source !== "bank" || e.memo === ""));
-  for (const c of out.card) assert.deepEqual(Object.keys(c).sort(), ["amount", "at", "by", "category", "currency", "name", "sector", "state", "type"]);
+  for (const c of out.card) assert.deepEqual(Object.keys(c).sort(), ["amount", "at", "by", "category", "currency", "name", "sector", "state", "supply", "type"]);
+  assert(!ok.text.includes("직원이름")); assert(out.supplies.some((x: any) => x.matched) && out.supplies.some((x: any) => !x.matched)); for (const x of out.supplies) assert.deepEqual(Object.keys(x).sort(), ["amount", "body", "date", "destination", "matched", "status", "vendor"]);
   assert(out.asks.every((a: any) => !("tail" in a)));
   assert.deepEqual(db.prepare("SELECT (SELECT COUNT(*) FROM expenses) e,(SELECT COUNT(*) FROM cost_actions) a,(SELECT group_concat(state) FROM card_lines) c").get(), before);
   assert.equal((await read(key, "?from=2026-01-01&to=2026-12-31")).status, 400); assert.equal((await read(key, "?from=x")).status, 400); for (const m of ["POST", "PUT", "DELETE"]) assert.equal((await read(key, "", m)).status, 404);

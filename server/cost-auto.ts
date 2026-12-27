@@ -13,6 +13,7 @@ import { dayPlus } from "../shared/staff-alerts";
 import { Conflict, hasTable, once, readJob, saveJob, startError } from "./auto-job";
 import type { CardLine } from "./barobill-card";
 import type { BankLive } from "./bank-review";
+import { matchSupplies } from "./supply-match";
 import { classifyRows, merchantKey, rememberRule, type ClassifiedRow } from "./expense-import";
 
 type DB = Database.Database;
@@ -244,13 +245,13 @@ export function createCostAuto(db: DB, clients: CostClients, now = () => Date.no
 
   /** 카드로 넣은 지출과 개인 지출을 가게별로 묶는다. 금액과 항목은 지금 장부에 적힌 대로 보여 준다. */
   function places(from: string): CostPlace[] {
-    const rows = db.prepare(`SELECT a.id,c.at,c.merchant,a.kind,a.actor,COALESCE(e.amount,p.amount) AS amount,COALESCE(e.category,'') AS category,COALESCE(e.sector,'') AS sector FROM cost_actions a JOIN card_lines c ON c.id=a.line_id
+    const rows = db.prepare(`SELECT a.id,c.id AS line,c.at,c.merchant,a.kind,a.actor,COALESCE(e.amount,p.amount) AS amount,COALESCE(e.category,'') AS category,COALESCE(e.sector,'') AS sector FROM cost_actions a JOIN card_lines c ON c.id=a.line_id
       LEFT JOIN expenses e ON a.kind='expense' AND e.id=a.target_id LEFT JOIN personal_ledger p ON a.kind='personal' AND p.id=a.target_id
       WHERE a.source='card' AND a.undone_at IS NULL AND a.kind IN ('expense','personal') AND COALESCE(e.id,p.id) IS NOT NULL AND substr(c.at,1,8)>=? ORDER BY c.at DESC,a.id DESC`).all(from.replaceAll("-", "")) as any[];
-    const asks = new Set((db.prepare("SELECT merchant_key AS k FROM expense_rules WHERE ask=1").all() as { k: string }[]).map((r) => r.k)), found = new Map<string, CostPlace>();
+    const asks = new Set((db.prepare("SELECT merchant_key AS k FROM expense_rules WHERE ask=1").all() as { k: string }[]).map((r) => r.k)), found = new Map<string, CostPlace>(), supplies = matchSupplies(db, from, today()).found;
     for (const r of rows) {
       const key = merchantKey(r.merchant) || r.merchant, place: CostPlace = found.get(key) ?? { name: r.merchant, ask: asks.has(key), items: [] };
-      place.items.push({ id: r.id, at: r.at, amount: r.amount, kind: r.kind, category: r.category, sector: r.sector, auto: r.actor === 0 }); found.set(key, place);
+      place.items.push({ id: r.id, at: r.at, amount: r.amount, kind: r.kind, category: r.category, sector: r.sector, auto: r.actor === 0, supply: supplies.get(r.line) ?? null }); found.set(key, place);
     }
     // 금액이 큰 곳부터. 나누는 도중에 자리가 바뀌지 않도록 확인 여부는 순서에 넣지 않는다.
     const weight = (p: CostPlace) => p.items.reduce((n, i) => n + Math.abs(i.amount), 0);

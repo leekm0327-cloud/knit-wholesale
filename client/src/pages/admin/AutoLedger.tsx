@@ -81,13 +81,14 @@ function Pick({ label, value, categories, onChange }: { label: string; value: { 
 /** 저절로 넣은 것을 가게별로 나누는 곳. 고른 것만 바뀌고 나머지는 그대로다. */
 function Place({ p, categories, busy, send }: { p: CostPlace; categories: CostAutoStatus["categories"]; busy: boolean; send: Send }) {
   const [picked, setPicked] = useState<number[]>([]), [to, setTo] = useState({ category: "", sector: "common" });
-  const ids = picked.filter((id) => p.items.some((i) => i.id === id)), every = ids.length === p.items.length, unseen = p.items.filter((i) => i.auto).length;
+  const ids = picked.filter((id) => p.items.some((i) => i.id === id)), every = ids.length === p.items.length, ordered = p.items.filter((i) => i.supply).map((i) => i.id), unseen = p.items.filter((i) => i.auto).length;
   const sum = p.items.reduce((n, i) => n + (ids.includes(i.id) ? i.amount : 0), 0);
   const go = (kind: "expense" | "personal" | "keep") => { send("POST", "/cost/places/move", { ids, kind, ...(kind === "expense" ? to : {}) }); setPicked([]); };
-  return <li><details className="al-place"><summary><b>{p.name}</b><span>{won(p.items.reduce((n, i) => n + i.amount, 0))}</span><small>{p.items.length}건 · {unseen ? `아직 안 본 것 ${unseen}건` : "모두 확인함"}{p.ask ? " · 매번 묻기" : ""}</small></summary>
+  return <li><details className="al-place"><summary><b>{p.name}</b><span>{won(p.items.reduce((n, i) => n + i.amount, 0))}</span><small>{p.items.length}건 · {unseen ? `아직 안 본 것 ${unseen}건` : "모두 확인함"}{p.ask ? " · 매번 묻기" : ""}{ordered.length ? ` · 발주 기록과 맞음 ${ordered.length}건` : ""}</small></summary>
     <label className="al-keep"><input type="checkbox" checked={every} disabled={busy} onChange={() => setPicked(every ? [] : p.items.map((i) => i.id))} />모두 고르기</label>
+    {ordered.length > 0 && <span className="os-acts al-ordered"><button type="button" disabled={busy} onClick={() => setPicked(ordered)}>발주 기록과 맞는 {ordered.length}건 고르기</button></span>}
     <ul className="al-items">{p.items.map((i) => <li key={i.id}><label><input type="checkbox" checked={ids.includes(i.id)} disabled={busy} onChange={() => setPicked(ids.includes(i.id) ? ids.filter((x) => x !== i.id) : [...ids, i.id])} />
-      <span>{Number(i.at.slice(4, 6))}월 {Number(i.at.slice(6, 8))}일 {i.at.slice(8, 10)}:{i.at.slice(10, 12)}<small>{i.kind === "personal" ? "개인 지출" : `${i.category} · ${SECTOR_LABEL[i.sector as keyof typeof SECTOR_LABEL] ?? i.sector}`}{i.auto ? "" : " · 확인함"}</small></span><b>{wonNum(i.amount)}</b></label></li>)}</ul>
+      <span>{Number(i.at.slice(4, 6))}월 {Number(i.at.slice(6, 8))}일 {i.at.slice(8, 10)}:{i.at.slice(10, 12)}<small>{i.kind === "personal" ? "개인 지출" : `${i.category} · ${SECTOR_LABEL[i.sector as keyof typeof SECTOR_LABEL] ?? i.sector}`}{i.auto ? "" : " · 확인함"}</small>{i.supply && <small className="al-supply">발주 {i.supply.body.replace(/\s*\n\s*/g, ", ")}{i.supply.destination ? ` · ${i.supply.destination}` : ""}</small>}</span><b>{wonNum(i.amount)}</b></label></li>)}</ul>
     {ids.length > 0 && <div className="al-pick al-move" role="group" aria-label={`${p.name} 고른 것 바꾸기`}><span>{ids.length}건 {won(sum)}</span>
       <Pick label={`${p.name} 고른 것`} value={to} categories={categories} onChange={setTo} />
       <span className="os-acts"><button type="button" disabled={busy || !to.category} onClick={() => go("expense")}>이 항목으로 바꾸기</button>
@@ -99,7 +100,7 @@ function Places({ s, busy, send }: { s: CostAutoStatus; busy: boolean; send: Sen
   const [all, setAll] = useState(false);
   if (!s.places.length) return null;
   return <div className="al-list"><h3>카드로 넣은 것 나누기</h3>
-    <p className="ov-quiet">쿠팡처럼 살 때마다 용도가 다른 곳은 여기서 여러 건을 골라 한 번에 바꿀 수 있습니다.</p>
+    <p className="ov-quiet">쿠팡처럼 살 때마다 용도가 다른 곳은 여기서 여러 건을 골라 한 번에 바꿀 수 있습니다. 직원 발주 기록과 금액이 같고 날짜가 가까우면 품목을 함께 보여 줍니다.</p>
     <ul>{(all ? s.places : s.places.slice(0, 8)).map((p) => <Place key={p.name} p={p} categories={s.categories} busy={busy} send={send} />)}</ul>
     {s.places.length > 8 && <button type="button" className="os-check" onClick={() => setAll(!all)}>{all ? "8곳만 보기" : `나머지 ${s.places.length - 8}곳 보기`}</button>}</div>;
 }
@@ -182,7 +183,7 @@ function Reader() {
   const key = act.data?.key, live = !!q.data?.expiresAt;
   const copy = async () => { try { await navigator.clipboard.writeText(key!); setCopied(true); } catch { setCopied(false); } };
   return <section className="ov-block" aria-labelledby="al-reader"><h2 id="al-reader">Claude 읽기 열쇠</h2>
-    <p className="ov-quiet al-line">카드 내역과 지출을 읽기만 합니다. 고치거나 지울 수 없고, 카드번호와 급여 받는 사람 이름은 보내지 않습니다.</p>
+    <p className="ov-quiet al-line">카드 내역, 지출, 직원 발주 기록을 읽기만 합니다. 고치거나 지울 수 없고, 카드번호, 급여 받는 사람과 발주한 직원 이름은 보내지 않습니다.</p>
     <p className="os-acts al-register">
       <button type="button" disabled={act.isPending} onClick={() => (!live || confirm("새로 만들면 지금 열쇠는 바로 끊깁니다. 계속할까요?")) && act.mutate("POST")}>{live ? "새로 만들기" : "열쇠 만들기"}</button>
       {live && <button type="button" disabled={act.isPending} onClick={() => act.mutate("DELETE")}>끊기</button>}</p>
