@@ -20,6 +20,7 @@
 .pt-row[data-total] .pt-line {min-height:78px}
 .pt-row[data-total] .pt-num {font-size:clamp(19px,1.7vw,23px); font-weight:620; letter-spacing:-.03em}
 .pt-label {display:none}
+.pt-loss {font-size:13px; font-weight:400; letter-spacing:0; margin-right:3px}
 .pt-quiet {font-size:13px; color:var(--knit-muted)}
 .pt-fact {grid-column:2 / span 3}
 .pt-fact b {font-weight:400; margin-left:4px}
@@ -55,6 +56,8 @@
 .pt-foot li button {font-size:12px; text-decoration:underline; text-underline-offset:4px}
 @media (prefers-reduced-motion:reduce) {.pt-row h2 svg {transition:none}}
 
+@media (min-width:768px) and (max-width:1300px) {.pt-loss {display:block; line-height:1.3}}
+
 @media (max-width:1100px) {
   .pt-page {--pt-cols:minmax(96px,.7fr) minmax(112px,1fr) minmax(112px,1fr) minmax(0,1.6fr)}
   .pt-head span:nth-child(4), .pt-line>.pt-quiet {display:none}
@@ -71,6 +74,7 @@
   .pt-line>.pt-num[data-loss] {color:var(--knit-alert)}
   .pt-line>.pt-quiet {text-align:right}
   .pt-label {display:inline}
+  .pt-loss {font-size:inherit; font-weight:inherit; margin-right:0}
   .pt-fact {grid-column:1/-1; font-size:13px}
   .pt-line>.pt-notes {grid-column:1/-1}
   .pt-notes:not(:empty) {margin-top:4px}

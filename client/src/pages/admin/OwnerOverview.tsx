@@ -47,7 +47,7 @@ function Row({ id, label, open, toggle, cells, notes, children }: {
 function Money({ revenue, previous, profit }: { revenue: number; previous: number; profit: number }) {
   return <>
     <p className="pt-num"><span className="sr-only">매출 </span>{won(revenue)}</p>
-    <p className="pt-num" data-loss={profit < 0 || undefined}><span className="pt-label">{profit < 0 ? "손실 " : "이익 "}</span>{won(Math.abs(profit))}</p>
+    <p className="pt-num" data-loss={profit < 0 || undefined}><span className={profit < 0 ? "pt-loss" : "pt-label"}>{profit < 0 ? "손실 " : "이익 "}</span>{won(Math.abs(profit))}</p>
     {(revenue !== 0 || previous !== 0) && <p className="pt-quiet"><span className="pt-label">매출 </span>{change(revenue, previous)}</p>}
   </>;
 }
