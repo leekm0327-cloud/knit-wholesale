@@ -91,6 +91,15 @@ export default function AdminStaff() {
     }
   }
 
+  function changeRole(s: PublicStaff) {
+    const toLead = s.staffRole !== "lead";
+    const question = toLead
+      ? `'${s.name}' 직원을 매니저로 지정할까요? 직원 화면에서 도매 상품을 새로 등록할 수 있게 됩니다.`
+      : `'${s.name}' 직원의 매니저 권한을 해제할까요? 더 이상 도매 상품을 등록할 수 없습니다.`;
+    if (!confirm(question)) return;
+    void patch(s.id, { staffRole: toLead ? "lead" : "staff" }, toLead ? "매니저로 지정했습니다." : "매니저 권한을 해제했습니다.");
+  }
+
   async function resetPassword(id: number) {
     if (pw.length < 6) {
       toast({ variant: "destructive", title: "비밀번호는 6자 이상이어야 합니다." });
@@ -278,6 +287,11 @@ export default function AdminStaff() {
                         <Button variant="outline" size="sm" onClick={() => patch(s.id, { leaveEnabled: s.leaveEnabled === 1 ? 0 : 1 })}>
                           연차 {s.leaveEnabled === 1 ? "해제" : "적용"}
                         </Button>
+                        {s.staffRole !== "owner" && (
+                          <Button variant="outline" size="sm" onClick={() => changeRole(s)} data-testid={`button-role-${s.id}`}>
+                            {s.staffRole === "lead" ? "매니저 해제" : "매니저 지정"}
+                          </Button>
+                        )}
                         <Button variant="outline" size="sm" aria-expanded={pwFor === s.id}
                           onClick={() => { setPwFor(pwFor === s.id ? null : s.id); setPw(""); }}>
                           <KeyRound />비밀번호
