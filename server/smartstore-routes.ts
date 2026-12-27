@@ -14,4 +14,5 @@ export function registerSmartstoreRoutes(app:Express,admin:RequestHandler,option
  app.get('/api/admin/smartstore/orders/:id/history',admin,safe((r,s)=>s.json(actions?.history('smartstore',String(r.params.id))||[])));
  app.post('/api/admin/smartstore/orders/:id/action',admin,safe(async(r,s)=>{if(!actions)throw new OrderActionError('처리 저장소가 준비되지 않았습니다.',503);s.json(await actions.run(r,'smartstore',String(r.params.id),()=>client.action(r.params.id,r.body)));}));
  app.get('/api/admin/smartstore/orders/:id',admin,safe(async(r,s)=>s.json(await client.detail(r.params.id))));
+ return client;
 }

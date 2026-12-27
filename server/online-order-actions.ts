@@ -3,6 +3,7 @@ import type {Request} from 'express';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import type {OrderActionResult} from '../shared/smartstore';
+import {fromAdmin} from './sites';
 
 export class OrderActionError extends Error {constructor(message:string,public status=409){super(message);}}
 /** Records contain operation IDs and digests only, never addresses, phones or raw tracking numbers. */
@@ -16,8 +17,7 @@ export function createOrderActionStore(db:Database.Database){
   history(channel:string,id:string){return db.prepare('SELECT action,outcome,message,created_at AS createdAt FROM online_order_actions WHERE channel=? AND order_id=? ORDER BY created_at DESC LIMIT 30').all(channel,id);},
   async run(req:Request,channel:string,id:string,fn:()=>Promise<OrderActionResult>){
    const allowed=process.env.PUBLIC_URL;
-   const origin=req.get('Origin');
-   if(!origin||origin!==(allowed?new URL(allowed).origin:`${req.protocol}://${req.get('Host')}`))throw new OrderActionError('관리자 화면에서 처리해 주세요.',403);
+   if(!fromAdmin(req,allowed?new URL(allowed).origin:`${req.protocol}://${req.get('Host')}`))throw new OrderActionError('관리자 화면에서 처리해 주세요.',403);
    const key=z.string().uuid().parse(req.get('X-Order-Action-Key'));
    if(req.body?.confirmed!==true)throw new OrderActionError('처리할 주문과 내용을 먼저 확인해 주세요.',400);
    const action=z.enum(['confirm','dispatch']).parse(req.body.action);

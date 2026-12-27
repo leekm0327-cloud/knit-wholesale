@@ -3,7 +3,10 @@ import { matchesSearch, ResetFilters } from "@/components/AdminListTools";
 import { Link, useRoute } from 'wouter';
 import { ArrowUpRight } from 'lucide-react';
 import { AdminLayout, menuTerms } from '@/components/AdminLayout';
-import { adminModules, adminNavigation } from '@/lib/admin-navigation';
+import { navigationFor } from '@/lib/admin-navigation';
+import { site } from '@/lib/site';
+
+const { modules: adminModules, items: adminNavigation } = navigationFor(site);
 import { useAuth } from '@/lib/auth';
 import "./admin-finance.css";
 
@@ -41,7 +44,7 @@ const sections: Record<string, { title: string; paths: string[] }[]> = {
  settings: [
   { title: "상품과 비용", paths: ["products", "tea-catalog", "product-categories", "fixed-cost-items"] },
   { title: "알림과 자동화", paths: ["kakao", "alimtalk", "automation"] },
-  { title: "관리 권한과 기록", paths: ["managers", "activity-logs", "backup"] },
+  { title: "관리 권한과 기록", paths: ["managers", "activity-logs", "backup", "sites"] },
  ],
 };
 
@@ -53,7 +56,8 @@ export default function AdminWorkspace() {
  useEffect(() => setTerm(""), [group?.id]);
  const allowed=adminNavigation.filter(i=>i.group===group?.id&&(!i.owner||(user as any)?.adminRole==='owner'));
  const items=allowed.filter(item=>matchesSearch(term,[item.label,menuTerms[item.path],group?.label]));
- const groups=sections[group?.id ?? ""];
+ // 도매사이트의 묶음은 본사와 달라서 소제목 없이 그대로 늘어놓는다.
+ const groups=site==="wholesale"?undefined:sections[group?.id ?? ""];
  const listed=groups?.flatMap(section=>section.paths) ?? [];
  const other=items.filter(i=>!listed.includes(i.path.replace("/admin/","")));
  const link=(i:typeof items[number])=>(

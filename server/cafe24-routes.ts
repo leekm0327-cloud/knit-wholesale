@@ -5,6 +5,8 @@ import type Database from 'better-sqlite3';
 import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
 import {createShopCare} from './shop-care';
+import {fromAdmin} from './sites';
+import {HQ_ORIGIN} from '../shared/sites';
 import {cafe24Config,Cafe24Error,createCafe24Client,type Cafe24Config} from './cafe24-client';
 declare module 'express-session' {
  interface SessionData {cafe24OAuth?:{state:string;expires:number;userId:number;mallId:string;reviews?:boolean;care?:boolean};}
@@ -26,17 +28,27 @@ export function registerCafe24Routes(app:Express,db:Database.Database,admin:Requ
    res.status(500).json({code:'internal',message:'자사몰 주문 조회를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.'});
   }
  };
+ const hqStates=new Map<string,number>();
  const saveSession=(req:Request)=>new Promise<void>((resolve,reject)=>req.session.save(e=>e?reject(e):resolve()));
  app.get(prefix+'/status',admin,safe((_req,res)=>res.json(invalid?{state:'error',mallId:'',shopNo:1,message:invalid}:client.status())));
  app.post(prefix+'/connect',owner,safe(async(req,res)=>{
   if(!config)throw new Cafe24Error('not_configured','카페24 앱 등록과 서버 연결 설정을 먼저 완료해 주세요.',503);
   // A credential-bearing connection can only be started from our own admin UI.
-  if(req.get('Origin')!==new URL(config.redirectUri).origin)throw new Cafe24Error('origin','관리자 화면에서 연결을 시작해 주세요.',403);
+  if(!fromAdmin(req,new URL(config.redirectUri).origin))throw new Cafe24Error('origin','관리자 화면에서 연결을 시작해 주세요.',403);
   const state=randomBytes(32).toString('hex');
   req.session.cafe24OAuth={state,expires:now()+10*60000,userId:req.session.userId!,mallId:config.mallId,reviews:req.body?.reviews===true,care:req.body?.care===true};
+  if(req.get('Origin')===HQ_ORIGIN){hqStates.forEach((t,k)=>{if(t<now())hqStates.delete(k);});hqStates.set(state,now()+10*60000);}
   await saveSession(req);res.json({url:client.authorizeUrl(state,req.body?.write===true,req.body?.reviews===true,req.body?.care===true)});
  }));
- app.get(prefix+'/callback',owner,safe(async(req,res)=>{
+ // 카페24에 등록한 돌아올 주소는 도매 하나다. 본사에서 시작한 연결은 로그인과 확인값이 있는 본사로 넘긴다.
+ const toHq:RequestHandler=(req,res,next)=>{
+  const state=String(req.query.state??''),until=hqStates.get(state);
+  if(until===undefined||req.get('host')===new URL(HQ_ORIGIN).host)return next();
+  hqStates.delete(state);
+  if(until<now())return next();
+  res.redirect(HQ_ORIGIN+req.originalUrl);
+ };
+ app.get(prefix+'/callback',toHq,owner,safe(async(req,res)=>{
   const state=typeof req.query.state==='string'?req.query.state:'';
   const saved=req.session.cafe24OAuth;
   if(!/^[a-f0-9]{64}$/.test(state)||!saved||saved.expires<now()||saved.userId!==req.session.userId||saved.mallId!==config?.mallId||state.length!==saved.state.length||!timingSafeEqual(Buffer.from(state),Buffer.from(saved.state)))
@@ -54,18 +66,19 @@ export function registerCafe24Routes(app:Express,db:Database.Database,admin:Requ
   res.json(await reviews.refresh());
  }));
  app.post(prefix+'/reviews/acknowledge',admin,safe((req,res)=>{
-  if(!config||req.get('Origin')!==new URL(config.redirectUri).origin)throw new Cafe24Error('origin','관리자 화면에서 확인해 주세요.',403);
+  if(!config||!fromAdmin(req,new URL(config.redirectUri).origin))throw new Cafe24Error('origin','관리자 화면에서 확인해 주세요.',403);
   const through=z.number().int().nonnegative().parse(req.body?.through);
   if(through>reviews.status().through)throw new Cafe24Error('invalid_input','새 리뷰를 다시 조회해 주세요.',400);
   res.json(reviews.acknowledge(through));
  }));
  app.get(prefix+'/care',owner,safe(async(_req,res)=>res.json(await care.status())));
  app.post(prefix+'/care/:key',owner,safe(async(req,res)=>{
-  if(!config||req.get('Origin')!==new URL(config.redirectUri).origin)throw new Cafe24Error('origin','관리자 화면에서 눌러 주세요.',403);
+  if(!config||!fromAdmin(req,new URL(config.redirectUri).origin))throw new Cafe24Error('origin','관리자 화면에서 눌러 주세요.',403);
   res.json(await care.run(req.params.key,req.body?.action));
  }));
  app.get(prefix+'/orders',admin,safe(async(req,res)=>res.json(await client.list(req.query))));
  app.get(prefix+'/orders/:id/history',admin,safe((r,s)=>s.json(actions.history('cafe24',String(r.params.id)))));
  app.post(prefix+'/orders/:id/action',admin,safe(async(r,s)=>s.json(await actions.run(r,'cafe24',String(r.params.id),()=>client.action(r.params.id,r.body)))));
  app.get(prefix+'/orders/:id',admin,safe(async(req,res)=>res.json(await client.detail(req.params.id))));
+ return client;
 }

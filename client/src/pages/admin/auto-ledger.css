@@ -1,0 +1,36 @@
+.al-flows {border-top:1px solid var(--knit-ink); margin-bottom:40px}
+.al-flow {display:grid; grid-template-columns:minmax(150px,1fr) minmax(160px,1.2fr) 90px minmax(90px,1fr); gap:0 24px; align-items:center; min-height:44px; border-bottom:1px solid var(--knit-rule)}
+.al-flow dt {font-weight:600; font-size:14px}
+.al-flow dd {color:var(--knit-muted)}
+.al-flow [data-on] {color:var(--knit-ink); font-weight:540}
+.al-flow dd:last-child {text-align:right}
+.al-page :is(.al-flow a,.al-note a) {text-decoration:underline; text-underline-offset:4px; color:var(--knit-ink)}
+.al-line {margin-top:10px}
+.al-count.al-count {color:var(--knit-muted)}
+.al-list {margin-top:28px}
+.al-list ul {margin-top:10px; border-top:1px solid var(--knit-rule)}
+.al-ask {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:8px 32px; padding:14px 0; border-bottom:1px solid var(--knit-rule)}
+.al-what {display:flex; flex-wrap:wrap; gap:0 12px; align-items:baseline; align-content:flex-start}
+.al-what b {font-weight:600; font-size:14px}
+.al-what span {font-variant-numeric:tabular-nums}
+.al-what small {flex-basis:100%; font-size:12px; color:var(--knit-muted)}
+.al-pick {display:flex; flex-wrap:wrap; gap:4px 18px; align-items:center}
+body .al-page .al-pick :is(select,input:not([type=checkbox])) {font-size:13px; height:32px; width:auto; max-width:150px; padding:0 18px 0 0; background-color:transparent; border:0; border-bottom:1px solid var(--knit-rule); border-radius:0; color:var(--knit-ink)}
+body .al-page .al-pick input:not([type=checkbox]) {width:100px; padding:0}
+.al-pick [data-hint] {font-weight:600}
+.al-keep {display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--knit-muted); cursor:pointer}
+.al-keep input {width:14px; height:14px; accent-color:var(--knit-action)}
+.al-done {margin-top:24px}
+.al-done summary {cursor:pointer; font-size:14px; font-weight:600; padding:6px 0}
+.al-recent tbody th {white-space:normal}
+.al-note {max-width:760px}
+@media (max-width:767px) {
+  .al-flow {grid-template-columns:minmax(0,1fr) auto; gap:0 12px; padding:9px 0}
+  .al-flow dd:nth-of-type(1) {grid-row:2; font-size:12px}
+  .al-flow dd:nth-of-type(2) {text-align:right}
+  .al-flow dd:last-child {font-size:12px}
+  .al-ask {grid-template-columns:minmax(0,1fr); gap:10px}
+  .al-ask :is(.os-acts button,.al-keep) {min-height:44px}
+  body .al-page .al-pick :is(select,input:not([type=checkbox])) {font-size:16px; height:44px; max-width:46%}
+  .al-page .al-days :is(th,td):last-child {white-space:normal; width:34%}
+}

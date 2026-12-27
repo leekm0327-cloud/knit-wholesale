@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { errMsg } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
+import { adminHome, site } from "@/lib/site";
 import { Loader2, ArrowRight } from "lucide-react";
 
 export default function AdminLogin() {
@@ -20,7 +21,7 @@ export default function AdminLogin() {
   // 홈 화면 아이콘처럼 로그인 주소로 바로 들어오는 경우, 이게 없으면 세션이 멀쩡한데도
   // 매번 로그인 화면이 떠서 "로그인이 풀렸다"고 느끼게 된다.
   useEffect(() => {
-    if (!authLoading && user && user.role === "admin") navigate("/admin");
+    if (!authLoading && user && user.role === "admin") navigate(adminHome((user as any).adminRole === "owner"));
   }, [authLoading, user, navigate]);
   const [email, setEmail] = useState("");
   const [reveal, setReveal] = useState(false);
@@ -40,8 +41,8 @@ export default function AdminLogin() {
         return;
       }
       queryClient.setQueryData(["/api/auth/me"], user);
+      // 이동은 위의 useEffect 한 곳에서만 한다. 여기서도 옮기면 보려던 화면을 첫 화면이 덮는다.
       await queryClient.refetchQueries({ queryKey: ["/api/auth/me"] });
-      navigate("/admin");
     } catch (err: any) {
       toast({ title: "로그인 실패", description: errMsg(err), variant: "destructive" });
     } finally {
@@ -52,8 +53,8 @@ export default function AdminLogin() {
   return (
     <main className="admin-entry">
       <div className="admin-entry-inner">
-        <header><Wordmark size={32} /><span>ADMIN</span></header>
-        <h1>관리자 로그인</h1>
+        <header><Wordmark size={32} /><span>{site === "hq" ? "본사" : site === "wholesale" ? "도매" : "ADMIN"}</span></header>
+        <h1>{site === "hq" ? "본사 로그인" : "관리자 로그인"}</h1>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">이메일</Label>
@@ -72,9 +73,9 @@ export default function AdminLogin() {
             {loading ? "로그인 중" : "로그인"} <ArrowRight aria-hidden="true" />
           </Button>
         </form>
-        <Link href="/login" data-testid="link-customer-login">
+        {site !== "hq" && <Link href="/login" data-testid="link-customer-login">
           거래처 로그인 <ArrowRight size={15} aria-hidden="true" />
-        </Link>
+        </Link>}
       </div>
     </main>
   );

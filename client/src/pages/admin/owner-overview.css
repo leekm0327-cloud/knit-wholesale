@@ -1,0 +1,70 @@
+/* 대표 화면 공통 · 자료 지도. 채운 버튼 없이 글자와 얇은 선으로만 나눈다. */
+.ov-page {word-break:keep-all; overflow-wrap:anywhere; font-size:13px; line-height:1.6}
+.ov-page h2 {font-size:16px; font-weight:620; letter-spacing:-.02em; line-height:1.4}
+.ov-page h3 {font-size:14px; font-weight:600; line-height:1.5}
+.ov-quiet {color:var(--knit-muted); font-size:12px; line-height:1.6}
+.ov-caution, .ov-page [data-loss] {color:var(--knit-alert)}
+.ov-caution {font-size:12px; margin-top:12px}
+.ov-page :is(.ov-head,.ov-rest,.src-origin,.src-items) a:hover {color:var(--knit-action); text-decoration:underline; text-underline-offset:4px}
+.ov-page :is(a,button,summary,input,select,textarea):focus-visible, .src-dialog :is(button,input,select):focus-visible {outline:2px solid var(--knit-action); outline-offset:3px}
+.ov-page .ov-quiet button, .src-add, .src-items button, .src-import>button, .src-actions button {
+  background:none; padding:0; min-height:32px; font-size:12px; text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:1px;
+}
+.ov-page button:disabled, .src-actions button:disabled {color:var(--knit-muted); text-decoration:none}
+
+.ov-rest {display:flex; flex-wrap:wrap; gap:4px 18px; font-size:12px; margin-top:8px}
+.ov-rest>span:first-child {color:var(--knit-muted)}
+.ov-rest a {text-decoration:underline; text-decoration-color:var(--knit-rule); text-underline-offset:4px}
+.ov-block {border-top:1px solid var(--knit-ink); padding-top:16px; margin-bottom:38px}
+.ov-head {display:flex; justify-content:space-between; align-items:baseline; gap:12px}
+.ov-head a {font-size:12px; white-space:nowrap; padding:4px 0}
+.ov-table {width:100%; margin:16px 0 8px; border-collapse:collapse; font-variant-numeric:tabular-nums}
+.ov-table :is(th,td) {padding:9px 0 9px 16px; text-align:right; font-weight:400; vertical-align:middle; border-top:1px solid var(--knit-rule); white-space:nowrap}
+.ov-table thead th {border-top:0; color:var(--knit-muted); font-size:12px; padding-block:4px}
+.ov-table :is(th,td):first-child {text-align:left; padding-left:0}
+.ov-table tbody th {font-weight:540}
+.ov-table small {display:block; color:var(--knit-muted); font-size:11px}
+.ov-table .ov-bar-cell {width:42%; text-align:left}
+.ov-bar-cell i {display:block; height:8px; min-width:1px; background:var(--knit-action); border-radius:0 4px 4px 0}
+.ov-bar-cell i[data-partial] {opacity:.5}
+
+.src-tools {margin-bottom:32px}
+body .ov-page .src-tools input {width:min(100%,420px); font-size:14px; background:none; border:0; border-bottom:1px solid var(--knit-ink); border-radius:0; padding:8px 0}
+.src-tools nav {display:flex; flex-wrap:wrap; gap:0 20px; margin-top:12px}
+.src-tools nav a {padding:7px 0; color:var(--knit-muted)}
+.src-tools nav [aria-current] {color:var(--knit-ink); font-weight:600; text-decoration:underline; text-underline-offset:5px}
+.src-area {display:grid; grid-template-columns:minmax(120px,20%) minmax(0,1fr); gap:0 32px}
+.src-area-head {grid-row:1 / span 20}
+.src-topic {grid-column:2; display:grid; grid-template-columns:minmax(120px,26%) minmax(0,1fr); gap:0 24px; padding:0 0 14px; margin-bottom:14px; border-bottom:1px solid var(--knit-rule)}
+.src-topic:last-child {border-bottom:0; margin-bottom:0}
+.src-origin {display:flex; gap:10px; align-items:baseline; font-weight:540}
+.src-origin small, .src-items small {flex:none; width:48px; font-size:11px; font-weight:400; color:var(--knit-muted)}
+.src-rule {color:var(--knit-muted); font-size:12px; margin-top:2px}
+.src-items {margin-top:8px}
+.src-items li {display:flex; gap:10px; align-items:baseline; padding:4px 0}
+.src-items li>div {flex:1; min-width:0}
+.src-items p {color:var(--knit-muted); font-size:12px}
+.src-items button {flex:none; color:var(--knit-muted)}
+.src-old summary, .src-import summary {cursor:pointer; font-size:12px; padding:6px 0}
+.src-import summary {font-size:14px; font-weight:600}
+.src-import input[type=file] {display:block; margin:12px 0; font-size:12px; max-width:100%}
+body .ov-page .src-import textarea {display:block; width:100%; font-size:12px; line-height:1.6; border:1px solid var(--knit-rule); border-radius:0; padding:10px; background:none; white-space:pre; overflow:auto}
+.src-dialog form {display:grid; gap:14px; margin-top:6px}
+.src-dialog label {display:grid; gap:4px; font-size:12px; color:var(--knit-muted)}
+.src-dialog :is(input,select) {font-size:16px; color:var(--knit-ink); background:none; border:0; border-bottom:1px solid var(--knit-rule); border-radius:0; padding:6px 0; width:100%}
+.src-actions {display:flex; flex-wrap:wrap; gap:4px 24px}
+.src-actions button {font-size:14px; min-height:44px}
+
+@media (max-width:1100px) {
+}
+@media (max-width:767px) {
+  .ov-table .ov-bar-cell {width:24%}
+  .ov-table :is(th,td) {padding-left:10px}
+  .ov-table tbody th {white-space:normal}
+  .src-area, .src-topic {grid-template-columns:minmax(0,1fr)}
+  .src-area-head {margin-bottom:14px}
+  .src-topic {grid-column:1; gap:6px}
+  .src-tools nav a {padding:10px 0}
+  body .ov-page .src-tools input {font-size:16px}
+  .src-items button, .src-add {min-height:40px}
+}

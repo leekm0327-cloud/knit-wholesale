@@ -3,9 +3,9 @@ import { RefreshCw } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE } from '@/lib/queryClient';
 import { won } from '@/lib/format';
-import type { TodayCategory, TodayTasksResponse } from '@shared/today-tasks';
+import type { TodayCategory, TodayTaskKind, TodayTasksResponse } from '@shared/today-tasks';
 
-export default function TodayTasks({ userId, owner }: { userId: number; owner: boolean }) {
+export default function TodayTasks({ userId, owner, only }: { userId: number; owner: boolean; only?: TodayTaskKind[] }) {
   const [filter, setFilter] = useState<TodayCategory | '전체'>('전체');
   const query = useQuery<TodayTasksResponse>({
     queryKey: ['/api/admin/operations/tasks', userId, owner],
@@ -21,8 +21,9 @@ export default function TodayTasks({ userId, owner }: { userId: number; owner: b
     refetchInterval: 30000,
   });
   const groups = (query.data?.groups ?? []).filter(group =>
-    owner || group.category === "주문" || group.category === "구매");
-  const categories: (TodayCategory | '전체')[] = ['전체', '주문', ...(owner ? ['정산', '직원'] as const : []), '구매'];
+    (owner || group.category === "주문" || group.category === "구매") && (!only || only.includes(group.key)));
+  const categories = (['전체', '주문', ...(owner ? ['정산', '직원'] as const : []), '구매'] as (TodayCategory | '전체')[])
+    .filter(category => !only || category === '전체' || groups.some(group => group.category === category));
   const visible = groups.filter(group => filter === '전체' || group.category === filter);
   const pending = visible.filter(group => group.count > 0);
   const cleared = visible.filter(group => group.count === 0);

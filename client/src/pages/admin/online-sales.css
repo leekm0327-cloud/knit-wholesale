@@ -1,0 +1,37 @@
+.os-form {display:flex; flex-wrap:wrap; align-items:flex-end; gap:14px 36px; margin-top:16px}
+.os-form fieldset {display:flex; flex-wrap:wrap; gap:4px 18px}
+.os-form :is(legend,.os-from span) {display:block; font-size:12px; color:var(--knit-muted); margin-bottom:4px}
+.os-form legend {margin-bottom:-4px}
+.os-form fieldset label {display:inline-flex; align-items:center; gap:7px; min-height:32px; cursor:pointer}
+.os-form fieldset input {width:15px; height:15px; accent-color:var(--knit-action)}
+.os-form small {margin-left:6px; font-size:11px; color:var(--knit-alert)}
+body .ov-page .os-from input {font-size:14px; background:none; border:0; border-bottom:1px solid var(--knit-rule); border-radius:0; padding:5px 0; color:var(--knit-ink)}
+.os-acts {display:inline-flex; flex-wrap:wrap; gap:2px 16px}
+.ov-page :is(.os-acts button,.os-check) {background:none; padding:0; min-height:32px; font-size:13px; text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:1px; white-space:nowrap}
+.ov-page :is(.os-acts button,.os-check):hover:not(:disabled) {color:var(--knit-action)}
+.ov-page .ov-caution a {text-decoration:underline; text-underline-offset:4px; margin-left:8px}
+.os-error {margin:-20px 0 30px}
+.os-sums {display:flex; flex-wrap:wrap; gap:12px 40px; margin:16px 0 4px}
+.os-sums dt {font-size:12px; color:var(--knit-muted)}
+.os-sums dd {font-size:18px; font-weight:600; letter-spacing:-.03em}
+.os-table :is(th,td):last-child {text-align:left; padding-left:32px; width:36%; white-space:normal}
+.os-table tbody small {display:inline; margin-left:4px}
+.os-table td:last-child {font-size:12px; color:var(--knit-muted)}
+.os-table [data-differs] td:last-child>span:first-child {color:var(--knit-alert)}
+.os-table .os-acts {margin-left:14px}
+.os-table .os-acts button {font-size:12px; min-height:24px; color:var(--knit-ink)}
+.os-note {margin-top:14px; max-width:760px}
+.os-note a {text-decoration:underline; text-underline-offset:4px}
+@media (max-width:767px) {
+  .os-table thead {display:none}
+  .os-table tbody tr {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 20px; padding:12px 0; border-top:1px solid var(--knit-rule)}
+  .os-table tbody :is(th,td), .os-table tbody td:last-child {display:flex; justify-content:space-between; gap:8px; padding:0; border:0; width:auto; text-align:right; font-size:13px}
+  .os-table tbody th, .os-table tbody td:last-child {grid-column:1/-1}
+  .os-table tbody th {justify-content:flex-start}
+  .os-table tbody td::before {content:attr(data-label); color:var(--knit-muted); font-size:12px}
+  .os-table tbody td:last-child {flex-wrap:wrap; justify-content:flex-start; text-align:left; font-size:12px}
+  .os-table tbody td:last-child::before {content:none}
+  .os-table .os-acts {margin-left:0; width:100%}
+  .ov-page :is(.os-acts button,.os-check), .os-form fieldset label {min-height:44px}
+  body .ov-page .os-from input {font-size:16px}
+}

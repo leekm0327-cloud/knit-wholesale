@@ -113,8 +113,8 @@ export default function AdminStoreSales() {
         <details className="desk-fold">
           <summary>일별 매출 등록</summary>
         <p className="desk-note mb-4">
-          <strong className="text-foreground">매장 매출은 입력하지 않으셔도 됩니다.</strong> POS 매출 분석에서 엑셀을 올리시면 일자별 매장 매출이 자동으로 반영됩니다.
-          도매 매출도 주문에서 자동 집계됩니다. 매장 값을 직접 고쳐야 할 때만 부문에서 ‘매장(보정용)’을 선택하세요 —
+          <strong className="text-foreground">매장 매출은 입력하지 않으셔도 됩니다.</strong> <a className="fin-link" href="#/admin/auto-ledger">매출·비용 자동 반영</a>을 켜면 토스포스에서 매일 들어오고, 켜지 않았다면 POS 매출 분석에서 엑셀을 올리시면 됩니다.
+          도매 매출도 주문에서 자동 집계됩니다. 온라인몰과 스마트스토어는 <a className="fin-link" href="#/admin/online-sales">온라인 매출 반영</a>을 켜면 매일 저절로 들어옵니다. 매장 값을 직접 고쳐야 할 때만 부문에서 ‘매장(보정용)’을 선택하세요 —
           같은 기간 POS를 다시 올리면 그 값으로 덮어써집니다.
         </p>
 

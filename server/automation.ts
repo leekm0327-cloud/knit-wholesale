@@ -16,6 +16,8 @@ import { sendKakaoMemo, isKakaoConfigured } from "./kakao";
 import { buildCustomerActivity } from "./customer-activity";
 import { effectiveOrderYmd } from "@shared/orderDate";
 import { cleanExpiredPrivacy } from "./privacy-erasure";
+import { ONLINE_JOB, runOnlineSalesJob } from "./online-sales";
+import { COST_JOB, STORE_JOB, runCostJob, runStoreJob } from "./auto-ledger";
 
 const KST = 9 * 60 * 60 * 1000;
 
@@ -312,6 +314,36 @@ const JOBS: JobDef[] = [
     defaultMinute: 0,
     defaultConfig: { weekday: "1", days: 14, beanOnly: true, notify: "fail" },
     run: runInactiveCustomersJob,
+  },
+  {
+    key: ONLINE_JOB,
+    name: "온라인 매출 자동 반영",
+    description:
+      "온라인몰과 스마트스토어의 어제까지 매출을 읽어 기타매출의 온라인 매출에 넣습니다. 최근 30일은 매일 다시 확인해 취소와 환불을 뺍니다. 직접 적은 금액은 바꾸지 않습니다. 시작일은 '온라인 매출 반영' 화면에서 정합니다.",
+    defaultHour: 6,
+    defaultMinute: 10,
+    defaultConfig: { from: "", channels: ["cafe24", "smartstore"], notify: "fail" },
+    run: runOnlineSalesJob,
+  },
+  {
+    key: STORE_JOB,
+    name: "매장 매출 자동 반영",
+    description:
+      "토스포스의 어제까지 주문을 읽어 매장 매출과 상품별 판매에 넣습니다. 최근 14일은 매일 다시 확인해 취소를 뺍니다. 직접 적은 금액은 바꾸지 않습니다. 시작일은 '매출·비용 자동 반영' 화면에서 정합니다.",
+    defaultHour: 6,
+    defaultMinute: 20,
+    defaultConfig: { from: "", notify: "fail" },
+    run: runStoreJob,
+  },
+  {
+    key: COST_JOB,
+    name: "비용 자동 반영",
+    description:
+      "통장 출금과 카드 사용을 읽어 분류를 아는 곳은 지출에 넣고, 처음 보는 곳만 물어봅니다. 직접 적은 지출은 바꾸지 않습니다. 시작일은 '매출·비용 자동 반영' 화면에서 정합니다.",
+    defaultHour: 6,
+    defaultMinute: 40,
+    defaultConfig: { from: "", sources: ["bank"], notify: "fail" },
+    run: runCostJob,
   },
   {
     key: "backup",

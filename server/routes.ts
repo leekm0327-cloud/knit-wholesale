@@ -14,7 +14,7 @@ import { registerCafe24Routes } from "./cafe24-routes";
 import { purchaseDuplicateCheck } from './purchase-duplicates';
 import { registerSettlements } from './settlement-review';
 import { registerPurchaseLinks, applyPurchasePlan, syncManagedPurchase, purchaseLocked } from "./purchase-link";
-import { registerBankReview } from "./bank-review";
+import { bankLive, registerBankReview } from "./bank-review";
 import type { Express, Request, Response, NextFunction } from "express";
 import type { Server } from "node:http";
 import session from "express-session";
@@ -32,7 +32,12 @@ import { registerPopupNoticeRoutes } from "./popup-notice";
 import { registerNoticeMessageRoutes } from "./notice-message";
 import { registerOfferListRoutes } from "./offer-list";
 import { registerCustomerActivityRoutes } from "./customer-activity";
-import { registerAutomationRoutes, startAutomation, createBackupFile } from "./automation";
+import { registerAutomationRoutes, startAutomation, createBackupFile, runJob } from "./automation";
+import { ONLINE_JOB, registerOnlineSales } from "./online-sales";
+import { registerAutoLedger } from "./auto-ledger";
+import { readCardLines } from "./barobill-card";
+import { createTossClient } from "./tossplace-client";
+import { registerSites } from "./sites";
 import { registerAlimtalkRoutes, sendOrderReceived, sendOrderAlertSms, sendOwnerSms } from "./alimtalk";
 import { registerExpenseImportRoutes } from "./expense-import";
 import { mailStatus, sendNewOrderEmail, sendOrderProcessedEmail, sendOrderUpdatedEmail, sendOrderMergedEmail, sendPasswordResetEmail, sendWholesaleInquiryEmail, sendVisitRequestEmail, sendNewCustomerEmail, sendOrderAcceptedEmail, sendInquiryConfirmationEmail, sendWelcomeEmail, sendApprovedEmail } from "./email";
@@ -322,6 +327,8 @@ export async function registerRoutes(
   }
 
   registerRoasteryShipping(app, sqlite, requireAdmin, requireOwner);
+  registerSites(app, sqlite, requireAdmin, requireOwner, async (req, split) => storage.logActivity({ ...(await getActor(req)),
+    action: "update", targetType: "site", targetId: "split", summary: split ? "본사와 도매 사이트 나눔" : "본사와 도매 사이트를 하나로 되돌림" }));
   // 문자나 다른 사이트에서 바로 연결할 수 있는 주소
   app.get("/privacy", (_req, res) => res.redirect(302, "/#/privacy"));
   installSavedLogins(sqlite);
@@ -330,9 +337,14 @@ export async function registerRoutes(
     failed: (req, id) => loginFailed(loginKey(req, id)),
   });
   installOrderTrackingGuard(sqlite);
-  registerCafe24Routes(app, sqlite, requireAdmin, requireOwner);
-  registerSmartstoreRoutes(app, requireAdmin, {db:sqlite});
+  const cafe24 = registerCafe24Routes(app, sqlite, requireAdmin, requireOwner);
+  const smartstore = registerSmartstoreRoutes(app, requireAdmin, {db:sqlite});
+  // 같은 연결을 함께 쓴다. 따로 만들면 카페24 인증 갱신과 네이버 조회 간격이 어긋난다.
+  registerOnlineSales(app, sqlite, requireOwner, { cafe24, smartstore }, () => runJob(ONLINE_JOB, "manual"),
+    async (req, action, targetId, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "online_sales", targetId, summary }));
   const bankConnection = registerBankReview(app, sqlite, requireOwner);
+  registerAutoLedger(app, sqlite, requireOwner, { toss: createTossClient(), bank: bankLive, cards: async (from, to) => readCardLines(from, to, bankConnection("production")) },
+    (key) => runJob(key, "manual"), async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "auto_ledger", targetId: "", summary }));
   registerPurchaseLinks(app, sqlite, requireAdmin);
   const beanFlow = registerBeanFlow(app, sqlite, requireAdmin, requireOwner, {
     credentials: bankConnection, notifyCustomer: notifyProcessed, smsTarget: completionSmsTarget,

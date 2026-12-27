@@ -1,4 +1,7 @@
+import { WHOLESALE_GROUPS, homeOf, type Site } from "@shared/sites";
+
 export const adminModules = [
+  {id:"overview",label:"토탈 대시보드"},
   {id:"online",label:"온라인몰 관리"},
   {
     "id": "today",
@@ -30,6 +33,10 @@ export const adminModules = [
   }
 ];
 export const adminNavigation = [
+ {path:"/admin/overview",label:"전체 현황",owner:true,group:"overview"},
+ {path:"/admin/sources",label:"자료 지도",owner:true,group:"overview"},
+ {path:"/admin/online-sales",label:"온라인 매출 반영",owner:true,group:"online"},
+ {path:"/admin/auto-ledger",label:"매출·비용 자동 반영",owner:true,group:"finance"},
  {path:"/admin/dessert-items",label:"디저트 목록",owner:false,group:"store"},
  {path:"/admin/review-alerts",label:"새 리뷰",owner:false,group:"online"},
  {path:"/admin/smartstore-orders",label:"스마트스토어 주문",owner:false,group:"online"},
@@ -322,9 +329,20 @@ export const adminNavigation = [
     "label": "백업",
     "owner": true,
     "group": "settings"
-  }
+  },
+ {path:"/admin/sites",label:"사이트 나누기",owner:true,group:"settings"},
 ];
+
+/** 그 사이트에서 보여 줄 메뉴. 도매사이트는 도매 일에 맞춰 묶음을 다시 짠다. */
+export function navigationFor(site: Site) {
+  if (site === "all") return { modules: adminModules, items: adminNavigation };
+  if (site === "hq") return { modules: adminModules.filter(m => m.id !== "sales"), items: adminNavigation.filter(i => homeOf(i.path) !== "wholesale") };
+  return {
+    modules: [{ id: "today", label: "오늘" }, ...WHOLESALE_GROUPS.map(({ id, label }) => ({ id, label }))],
+    items: WHOLESALE_GROUPS.flatMap(g => g.paths.map(p => ({ ...adminNavigation.find(i => i.path === "/admin/" + p)!, group: g.id }))),
+  };
+}
 export function activeAdminItem(location: string) {
   return [...adminNavigation].sort((a,b)=>b.path.length-a.path.length).find(i=>location===i.path || location.startsWith(i.path+'/'));
 }
-export const moduleHref = (id: string) => id === 'today' ? '/admin' : id === 'online' ? '/admin/smartstore-orders' : '/admin/workspace/'+id;
+export const moduleHref = (id: string) => id === 'today' ? '/admin' : id === 'overview' ? '/admin/overview' : id === 'online' ? '/admin/smartstore-orders' : '/admin/workspace/'+id;

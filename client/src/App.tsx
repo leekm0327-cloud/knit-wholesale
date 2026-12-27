@@ -13,11 +13,13 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { CartProvider } from "@/lib/cart";
 import { Loader2 } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { movedTo, site } from "@/lib/site";
 
 import Login from "@/pages/Login";
 import { PopupNoticeLayer } from "@/components/PopupNotice";
 
 // Load each workflow on demand so public visitors do not download the ERP.
+const AdminSites = lazy(() => import("@/pages/admin/AdminSites"));
 const RoasteryShipping = lazy(() => import("@/pages/RoasteryShipping"));
 const AdminReviewAlerts = lazy(() => import("@/pages/admin/AdminReviewAlerts"));
 const AdminSmartstoreOrders = lazy(() => import("@/pages/admin/AdminSmartstoreOrders"));
@@ -51,6 +53,10 @@ const QuoteView = lazy(() => import("@/pages/QuoteView"));
 const Help = lazy(() => import("@/pages/Help"));
 const Statement = lazy(() => import("@/pages/Statement"));
 const AdminLogin = lazy(() => import("@/pages/admin/AdminLogin"));
+const OwnerOverview = lazy(() => import("@/pages/admin/OwnerOverview"));
+const OwnerSources = lazy(() => import("@/pages/admin/OwnerSources"));
+const OnlineSales = lazy(() => import("@/pages/admin/OnlineSales"));
+const AutoLedger = lazy(() => import("@/pages/admin/AutoLedger"));
 const OperationsHome = lazy(() => import("@/pages/admin/OperationsHome"));
 const AdminWorkspace = lazy(() => import("@/pages/admin/AdminWorkspace"));
 const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
@@ -151,15 +157,21 @@ function AppRouter() {
     return () => { delete document.body.dataset.knitSurface; };
   }, [surface]);
 
+  // 본사와 도매로 나눈 뒤, 옛 즐겨찾기나 알림 링크로 들어와도 화면이 있는 사이트로 이어 준다.
+  const moved = movedTo(path);
+  useEffect(() => { if (moved) window.location.replace(moved); }, [moved]);
+
   // 루트 진입 시 적절한 페이지로 분기
   useEffect(() => {
     if (isLoading) return;
     const hash = window.location.hash.replace(/^#/, "");
     if (hash === "/" || hash === "") {
+      if (site === "hq") { navigate("/admin/login", { replace: true }); return; }
       navigate(user?.role === "roastery" ? "/roastery/shipping" : user ? "/catalog" : "/login");
     }
-  }, [isLoading, user, navigate]);
+  }, [isLoading, user, navigate, path]);
 
+  if (moved || (site === "hq" && path === "/")) return null;
   if (user?.role === "roastery") return <RoasteryShipping />;
   return (
     <Switch>
@@ -224,6 +236,9 @@ function AppRouter() {
       {/* 관리자 */}
       <Route path="/admin/login" component={AdminLogin} />
       <Route path="/admin" component={OperationsHome} />
+      <Route path="/admin/overview/:part?" component={OwnerOverview} />
+      <Route path="/admin/sources/:area?" component={OwnerSources} />
+      <Route path="/admin/sites" component={AdminSites} />
       <Route path="/admin/manuals"><Manuals /></Route>
       <Route path="/admin/operations-calendar"><OperationsCalendar /></Route>
       <Route path="/admin/store-performance"><StorePerformance /></Route>
@@ -276,6 +291,8 @@ function AppRouter() {
       <Route path="/admin/expense-import" component={AdminExpenseImport} />
       <Route path="/admin/espresso" component={AdminEspresso} />
       <Route path="/admin/store-sales" component={AdminStoreSales} />
+      <Route path="/admin/online-sales" component={OnlineSales} />
+      <Route path="/admin/auto-ledger" component={AutoLedger} />
       <Route path="/admin/money" component={AdminMoneyEntry} />
       {/* 통합 이전 경로 — 북마크 호환을 위해 통합 페이지로 연결 */}
       <Route path="/admin/expenses" component={AdminMoneyEntry} />

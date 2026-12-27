@@ -31,6 +31,13 @@ try {
   /* 이미 있음 */
 }
 
+// 매번 물어볼 곳. 쇼핑몰처럼 살 때마다 용도가 다른 곳은 자동으로 넣지 않는다.
+try {
+  sqlite.exec("ALTER TABLE expense_rules ADD COLUMN ask INTEGER NOT NULL DEFAULT 0");
+} catch {
+  /* 이미 있음 */
+}
+
 const ETC = "기타";
 
 /** 화면에서 넘어온 부문 값이 정해진 목록 안에 있는지 확인한다 */
@@ -126,7 +133,7 @@ function buildExcludeHinter(): (name: string) => ExcludeHint {
 
 // ===== 분류에 쓸 재료 =====
 
-type Rule = { merchantKey: string; category: string; sector: string; personal: number; excluded: number };
+type Rule = { merchantKey: string; category: string; sector: string; personal: number; excluded: number; ask: number };
 
 function loadRules(): Map<string, Rule> {
   const rows = sqlite.prepare("SELECT * FROM expense_rules").all() as any[];
@@ -138,6 +145,7 @@ function loadRules(): Map<string, Rule> {
       sector: r.sector,
       personal: r.personal,
       excluded: r.excluded ?? 0,
+      ask: r.ask ?? 0,
     });
   return m;
 }
@@ -208,6 +216,8 @@ export type ClassifiedRow = ImportRow & {
   confidence: "high" | "low";
   reason: string;
   duplicate: boolean;
+  /** 과거 지출로 분류했을 때 그 근거가 된 건수. 정해 둔 분류면 없다. */
+  seen?: number;
 };
 
 /**
@@ -241,6 +251,10 @@ export function classifyRows(rows: ImportRow[]): ClassifiedRow[] {
     seenInFile.add(dupKey);
 
     const rule = rules.get(key);
+    if (rule?.ask) {
+      return { ...r, key, category: rule.category, sector: rule.sector, personal: rule.personal === 1, excluded: false,
+        confidence: "low", reason: "매번 확인하기로 한 곳입니다", duplicate };
+    }
     if (rule) {
       return {
         ...r,
@@ -283,6 +297,7 @@ export function classifyRows(rows: ImportRow[]): ClassifiedRow[] {
         confidence: "high",
         reason: `과거 지출 ${hist.n}건과 같은 곳`,
         duplicate,
+        seen: hist.n,
       };
     }
 
@@ -315,28 +330,30 @@ export type CommitRow = {
   remember?: boolean;
 };
 
-function rememberRule(
+export function rememberRule(
   merchant: string,
   category: string,
   sector: string,
   personal: boolean,
   isExcluded: boolean,
+  ask = false,
 ): void {
   const key = merchantKey(merchant);
   if (!key) return;
   sqlite
     .prepare(
-      `INSERT INTO expense_rules (merchant_key, sample_name, category, sector, personal, excluded, hits, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+      `INSERT INTO expense_rules (merchant_key, sample_name, category, sector, personal, excluded, hits, updated_at, ask)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
        ON CONFLICT(merchant_key) DO UPDATE SET
          category = excluded.category,
          sector = excluded.sector,
          personal = excluded.personal,
          excluded = excluded.excluded,
          hits = expense_rules.hits + 1,
-         updated_at = excluded.updated_at`,
+         updated_at = excluded.updated_at,
+         ask = excluded.ask`,
     )
-    .run(key, merchant.slice(0, 60), category, sector, personal ? 1 : 0, isExcluded ? 1 : 0, Date.now());
+    .run(key, merchant.slice(0, 60), category, sector, personal ? 1 : 0, isExcluded ? 1 : 0, Date.now(), ask ? 1 : 0);
 }
 
 // ===== 라우트 =====
@@ -436,7 +453,7 @@ export function registerExpenseImportRoutes(app: Express) {
       for (const r of raw) {
         // 제외로 표시된 건은 저장하지 않는다. 다만 그 판단은 기억해 다음부터 자동으로 걸러준다.
         if (r.excluded) {
-          rememberRule(String(r.merchant ?? ""), "", "common", false, true);
+          rememberRule(String(r.merchant ?? ""), "", "common", false, true, loadRules().get(merchantKey(String(r.merchant ?? "")))?.ask === 1);
           skippedExcluded += 1;
           continue;
         }
@@ -468,7 +485,7 @@ export function registerExpenseImportRoutes(app: Express) {
             savedExpense += 1;
           }
           if (r.remember !== false)
-            rememberRule(merchant, r.category || ETC, r.sector || "common", !!r.personal, false);
+            rememberRule(merchant, r.category || ETC, r.sector || "common", !!r.personal, false, loadRules().get(merchantKey(merchant))?.ask === 1);
         } catch (e: any) {
           failed.push(`${merchant}: ${e?.message ?? e}`);
         }

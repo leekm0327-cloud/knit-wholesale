@@ -42,8 +42,12 @@ function readRows(value:unknown){const parsed=rows.safeParse(value);if(!parsed.s
 function normalizeOrder(o:Record<string,unknown>):Cafe24Order {
  if(!text(o.order_id))throw new Cafe24Error('invalid_response','카페24 주문번호를 확인하지 못했습니다.');
  const buyer=record.safeParse(o.buyer);const items=readRows(o.items);
- const amount=o.payment_amount;
- return {id:text(o.order_id),orderedAt:text(o.order_date),currency:text(o.currency)||'KRW',amount:amount!==null&&amount!==undefined&&/^\d+(\.\d+)?$/.test(text(amount))?text(amount):null,
+ const money=(v:unknown)=>v!==null&&v!==undefined&&/^\d+(\.\d+)?$/.test(text(v))?text(v):null;
+ const amount=money(o.payment_amount),current=record.safeParse(o.actual_order_amount),now=current.success?current.data.payment_amount:null;
+ // 지금 금액이 없을 때는 취소·반품이 전혀 없는 주문만 처음 금액으로 본다. 그 밖에는 모르는 금액으로 둔다.
+ const untouched=text(o.canceled)==='F'&&!items.some(i=>/^[CR]/.test(text(i.order_status)));
+ return {currentAmount:now===null||now===undefined||now===''?(untouched?amount:null):money(now),paidAt:text(o.payment_date),place:text(o.order_place_id),marketOrderNo:text(o.market_order_no),
+ otherPaid:(current.success?Number(money(current.data.credits_spent_amount)??0):0)+Number(money(o.naver_point)??0),id:text(o.order_id),orderedAt:text(o.order_date),currency:text(o.currency)||'KRW',amount,
  paid:text(o.paid),cancelled:text(o.canceled),buyerName:buyer.success?text(buyer.data.name):'',
  items:items.map(i=>({code:text(i.order_item_code),name:text(i.product_name),option:text(i.option_value),quantity:i.quantity!=null&&Number.isFinite(Number(i.quantity))?Number(i.quantity):null,status:text(i.order_status),statusText:text(i.order_status_text),shippingCode:text(i.shipping_code)}))};
 }
@@ -151,6 +155,16 @@ export function createCafe24Client(db:Database.Database,config:Cafe24Config|null
    const result=await get('orders',{start_date:q.start+'T00:00:00+09:00',end_date:q.end+'T23:59:59+09:00',date_type:'order_date',limit:String(pageSize),offset:String((q.page-1)*pageSize),embed:'items,buyer',...(q.orderId?{order_id:q.orderId}:{}),...(q.status?{order_status:q.status}:{})});
    const orders=readRows(result?.orders).map(normalizeOrder);
    return {orders,page:q.page,pageSize,hasMore:orders.length===pageSize,fetchedAt:new Date(now()).toISOString()};
+  },
+  /** 결제일 기준 전체 주문. 매출 반영용이라 구매자 정보는 요청하지 않는다. */
+  async paidOrders(start:string,end:string):Promise<Cafe24Order[]>{
+   const q=cafe24Query.parse({start,end}),orders:Cafe24Order[]=[];
+   for(let offset=0;offset<10000;offset+=100){
+    const result=await get('orders',{start_date:q.start+'T00:00:00+09:00',end_date:q.end+'T23:59:59+09:00',date_type:'pay_date',limit:'100',offset:String(offset),embed:'items'});
+    const rows=readRows(result?.orders).map(normalizeOrder);orders.push(...rows);
+    if(rows.length<100)return orders;
+   }
+   throw new Cafe24Error('limit','주문이 많아 전체 조회를 완료하지 못했습니다.',409);
   },
   async action(idInput:unknown,input:unknown){
    const id=cafe24OrderId.parse(idInput);

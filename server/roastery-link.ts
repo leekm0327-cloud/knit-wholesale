@@ -11,6 +11,7 @@ import express,{type Express,type RequestHandler,type ErrorRequestHandler} from 
 import type Database from 'better-sqlite3';
 import {z} from 'zod';
 import {roasteryLinkPage} from './roastery-link-page';
+import {requestSite,siteHtml} from './sites';
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
 const hours=z.number().int().min(1).max(MAX_ROASTERY_LINK_HOURS);
 const issueSchema=z.object({roasteryId:z.number().int().positive(),hours,requestKey:z.string().uuid()}).strict();
@@ -26,7 +27,7 @@ export function registerRoasteryLinks(app:Express,db:Database.Database,owner:Req
  const safe=(fn:(req:any,res:any)=>unknown):RequestHandler=>(req,res)=>{try{fn(req,res);}catch(e){res.status(e instanceof LinkError||e instanceof DispatchError?e.status:e instanceof z.ZodError?400:409).json({message:e instanceof LinkError||e instanceof DispatchError?e.message:e instanceof z.ZodError?'입력 형식을 확인하세요.':'요청을 처리하지 못했습니다. 목록을 확인하고 다시 시도하세요.'});}};
  function limit(bucket:string,max:number){const now=Date.now();run(()=>{db.prepare('DELETE FROM roastery_link_limits WHERE reset_at<=?').run(now);const row:any=db.prepare('SELECT n FROM roastery_link_limits WHERE bucket=?').get(bucket);if(row?.n>=max)throw new LinkError(429,'요청이 많습니다. 1분 뒤 다시 시도하세요.');db.prepare('INSERT INTO roastery_link_limits(bucket,n,reset_at) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET n=n+1').run(bucket,now+60000);});}
  const noStore:RequestHandler=(_req,res,next)=>{res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');next();};
- app.get('/shipping-link-management',owner,noStore,(_req,res)=>{res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");const html=readFileSync(resolve('dist/public/index.html'),'utf8').replace(/<script\b[^>]*src=['"]https?:[^>]*><\/script>/gi,'');res.type('html').send(html);});
+ app.get('/shipping-link-management',owner,noStore,(req,res)=>{res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");const html=readFileSync(resolve('dist/public/index.html'),'utf8').replace(/<script\b[^>]*src=['"]https?:[^>]*><\/script>/gi,'');res.type('html').send(siteHtml(html,requestSite(req,db)));});
  app.get('/shipping-link',noStore,(_req,res)=>{const p=roasteryLinkPage();res.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'sha256-${digestBase64(p.script)}'; style-src 'sha256-${digestBase64(p.style)}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`);res.type('html').send(p.html);});
  // These bearer credentials never grant access to customer, admin or financial APIs.
  app.use('/api',(req,res,next)=>{if(req.headers.authorization?.startsWith('Bearer rsl_')&&!req.path.startsWith('/roastery-link/'))return res.status(403).json({message:'전용 송장 입력 API만 사용할 수 있습니다.'});next();});

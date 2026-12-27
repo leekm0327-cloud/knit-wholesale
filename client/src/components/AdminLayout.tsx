@@ -9,9 +9,11 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { useChatAlert } from "@/hooks/use-chat-alert";
-import { adminModules, adminNavigation, activeAdminItem, moduleHref } from "@/lib/admin-navigation";
+import { adminNavigation, activeAdminItem, moduleHref, navigationFor } from "@/lib/admin-navigation";
+import { forgetOpened, movedTo, site } from "@/lib/site";
+import { HQ_ORIGIN, WHOLESALE_ORIGIN } from "@shared/sites";
 import type { Order } from "@shared/schema";
-import { LayoutDashboard, ShoppingBag, ShoppingCart, Package, Store, Users, Wallet, Settings, Search, Menu, LogOut, Loader2, ExternalLink } from "lucide-react";
+import { LayoutDashboard, Compass, ShoppingBag, ShoppingCart, Package, Store, Users, Building2, Tag, Wallet, Settings, Search, Menu, LogOut, Loader2, ExternalLink } from "lucide-react";
 import "./admin-erp.css";
 import "./admin-coverage.css";
 import "./admin-lists.css";
@@ -21,6 +23,11 @@ import "./admin-panels.css";
 import "@/pages/admin/admin-operations.css";
 
 export const menuTerms: Record<string, string> = {
+  "/admin/overview": "토탈 대시보드 한눈에 대표 경영 현황 매출 이익 판매처 사이트",
+  "/admin/online-sales": "온라인몰 스마트스토어 매출 자동 입력 취소 환불",
+  "/admin/auto-ledger": "토스포스 매장 매출 통장 카드 비용 지출 자동 입력 분류",
+  "/admin/sites": "본사 도매 사이트 분리 주소 hq",
+  "/admin/sources": "자료 위치 원본 드라이브 메일 캘린더 문서 링크",
   "/admin/purchases": "매입 공장 원두 OEM",
   "/admin/suppliers": "공장 거래처",
   "/admin/supplier-balances": "미지급 원장",
@@ -59,13 +66,16 @@ export const menuTerms: Record<string, string> = {
   "/admin/tea-catalog": "테니타 잎차 솜 모시 비단 차 등록",
   "/admin/shop-care": "카페24 cafe24 자사몰 디자인 FAQ 진열"
 };
+const { modules: adminModules, items: siteItems } = navigationFor(site);
 const normalize = (s: string) => s.toLowerCase().replace(/[·\s]/g, "");
 
 const icons: Record<string, typeof LayoutDashboard> = {
- today: LayoutDashboard, online: ShoppingBag, sales: ShoppingCart, purchase: Package,
- store: Store, people: Users, finance: Wallet, settings: Settings,
+ overview: Compass, today: LayoutDashboard, online: ShoppingBag, sales: ShoppingCart, purchase: Package,
+ store: Store, people: Users, finance: Wallet, settings: Settings, clients: Building2, settle: Wallet, catalog: Tag,
 };
-const sections = [...adminModules.filter(g => g.id === 'today'), ...adminModules.filter(g => g.id !== 'today')];
+export const SITE_NAME = site === 'hq' ? '본사' : site === 'wholesale' ? '도매' : 'ADMIN';
+const leading = ['overview', 'today'];
+const sections = [...adminModules.filter(g => leading.includes(g.id)), ...adminModules.filter(g => !leading.includes(g.id))];
 export function AdminLayout({ children }: { children: React.ReactNode }) {
  const { user, isLoading, authUnknown, logout } = useAuth();
  const [location, navigate] = useLocation();
@@ -88,12 +98,14 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
  const reviewAlert=useReviewAlert();
  const newReviews=!reviewAlert.isError&&reviewAlert.data?.state==='ready'?reviewAlert.data.unread:0;
  const isOwner = (user as any)?.adminRole === 'owner';
- const items = adminNavigation.filter(i=>!i.owner || isOwner);
- const active = activeAdminItem(location);
+ const items = siteItems.filter(i=>!i.owner || isOwner);
+ // 다른 사이트로 옮긴 메뉴도 이름으로 찾으면 나온다.
+ const movedItems = adminNavigation.filter(i=>(!i.owner || isOwner) && !siteItems.some(s=>s.path === i.path));
+ const active = items.find(i=>i.path === activeAdminItem(location)?.path);
  const groupId = location === '/admin' ? 'today' : location.startsWith('/admin/workspace/') ? location.split('/').pop() : active?.group;
  const group = adminModules.find(g=>g.id===groupId);
  const browseGroups = sections.filter(section => items.some(item => item.group === section.id));
- const matches = items.filter(item => {
+ const matches = [...items, ...(search.trim() && !searchGroup ? movedItems : [])].filter(item => {
    if (searchGroup && item.group !== searchGroup) return false;
    const groupLabel = sections.find(section => section.id === item.group)?.label ?? "";
    const target = normalize([groupLabel, item.label, menuTerms[item.path] ?? ""].join(" "));
@@ -184,7 +196,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoading && !authUnknown && (!user || user.role !== "admin")) {
       navigate("/admin/login");
-    }
+    } else if (user?.role === "admin") forgetOpened();
   }, [isLoading, authUnknown, user, navigate]);
 
   // 미처리 주문 수 (배지)
@@ -206,7 +218,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   // 연차 승인 대기 건수 (배지)
   const { data: leavePending } = useQuery<{ count: number }>({
     queryKey: ["/api/admin/staff/leave/pending-count"],
-    enabled: !!user && user.role === "admin",
+    enabled: !!user && user.role === "admin" && site !== "wholesale",
     refetchInterval: 60000,
   });
   const leavePendingCount = leavePending?.count ?? 0;
@@ -243,18 +255,20 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
  const navigation = (
   <nav aria-label="업무 메뉴" className="erp-nav">
-    {sections.map(g => {
+    {sections.filter(g => g.id !== 'overview' || isOwner).map(g => {
       const Icon = icons[g.id] ?? LayoutDashboard;
-      const badge = g.id === 'online' ? newReviews : g.id === 'sales' ? pendingCount + chatUnreadCount : g.id === 'people' ? leavePendingCount : 0;
+      const badge = g.id === 'online' ? newReviews : g.id === 'sales' ? pendingCount + (site === 'wholesale' ? 0 : chatUnreadCount) : g.id === 'clients' ? chatUnreadCount : g.id === 'people' ? leavePendingCount : 0;
       return <Link key={g.id} href={moduleHref(g.id)} onClick={() => setMobileOpen(false)}
         aria-current={g.id === groupId ? 'page' : undefined} className={g.id === groupId ? 'active' : ''}>
         <Icon size={17} aria-hidden="true" /><span>{g.label}</span>{badge > 0 && <b>{badge}</b>}
       </Link>;
     })}
+    {site === 'hq' && <a href={WHOLESALE_ORIGIN + "/#/admin"}><ShoppingCart size={17} aria-hidden="true" /><span>도매 관리자 <ExternalLink size={12} aria-hidden="true" className="inline" /></span>
+      {pendingCount + chatUnreadCount > 0 && <b>{pendingCount + chatUnreadCount}</b>}</a>}
   </nav>
  );
- const footer = <div className="erp-rail-footer"><a href="/#/catalog" target="_blank" rel="noopener noreferrer">주문 사이트 <ExternalLink size={13}/></a><small>{user.managerName && user.managerName+' · '}{isOwner?'대표':'관리자'}</small><button onClick={async()=>{await logout();navigate('/admin/login');}}><LogOut size={14}/>로그아웃</button></div>;
- const brand = <Link className="erp-brand" href="/admin" onClick={() => setMobileOpen(false)} aria-label="니트커피 관리자 홈"><Wordmark size={30}/><span>ADMIN</span></Link>;
+ const footer = <div className="erp-rail-footer">{site === "wholesale" && <a href={HQ_ORIGIN + "/"}>본사 <ExternalLink size={13}/></a>}{site === "wholesale" && isOwner && <Link href="/admin/sites" onClick={() => setMobileOpen(false)}>사이트 나누기</Link>}<a href={(site === "hq" ? WHOLESALE_ORIGIN : "") + "/#/catalog"} target="_blank" rel="noopener noreferrer">주문 사이트 <ExternalLink size={13}/></a><small>{user.managerName && user.managerName+' · '}{isOwner?'대표':'관리자'}</small><button onClick={async()=>{await logout();navigate('/admin/login');}}><LogOut size={14}/>로그아웃</button></div>;
+ const brand = <Link className="erp-brand" href="/admin" onClick={() => setMobileOpen(false)} aria-label="니트커피 관리자 홈"><Wordmark size={30}/><span>{SITE_NAME}</span></Link>;
  return <div className="erp-admin erp-shell">
   <aside className="erp-rail print:hidden">{brand}{navigation}{footer}</aside>
   <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -280,10 +294,10 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         aria-label="메뉴 검색" aria-haspopup="dialog" aria-expanded={searchOpen}>
         <Search size={18} aria-hidden="true" /><span>메뉴 검색</span><kbd>⌘ K</kbd>
       </button>
-      <Link href="/admin/review-alerts" className="erp-reviews" data-attention={!!newReviews || reviewAlert.isError}
+      {site !== "wholesale" && <Link href="/admin/review-alerts" className="erp-reviews" data-attention={!!newReviews || reviewAlert.isError}
         aria-label={newReviews ? `새 리뷰 ${newReviews}건` : reviewAlert.isError ? '리뷰 확인 오류' : '새 리뷰 확인'}>
         {newReviews ? `새 리뷰 ${newReviews}건` : reviewAlert.isError ? '리뷰 확인 필요' : '리뷰'}
-      </Link>
+      </Link>}
       <NotificationBell />
     </header>
   {groupId && groupId !== "today" && (
@@ -356,7 +370,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               focusMatch(index + (e.key === "ArrowDown" ? 1 : -1));
             }}
             onClick={() => setSearchOpen(false)}>
-            <span>{item.label}{item.owner && <small className="ops-owner-label">대표 전용</small>}</span><small>{sections.find(g => g.id === item.group)?.label}</small>
+            <span>{item.label}{item.owner && <small className="ops-owner-label">대표 전용</small>}</span><small>{movedTo(item.path, "") ? (site === "hq" ? "도매 ↗" : "본사 ↗") : sections.find(g => g.id === item.group)?.label ?? "설정"}</small>
           </Link>
         ))}
         {!matches.length && <p>일치하는 메뉴가 없습니다.</p>}

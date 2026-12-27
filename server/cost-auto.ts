@@ -1,0 +1,305 @@
+// 비용 자동 반영. 통장 출금과 카드 사용을 읽어, 아는 곳은 지출로 넣고 모르는 곳만 물어본다.
+//
+//  1) 정해 둔 분류가 있거나 과거에 두 번 이상 같은 분류로 적은 곳만 저절로 넣는다. 나머지는 묻는다.
+//  2) 같은 돈을 두 번 넣지 않는다. 카드대금·본인 이체·공장 지급은 비용이 아니고, 같은 금액의 지출이 이미 있으면 묻는다.
+//  3) 사람이 적은 지출은 고치거나 지우지 않는다. 자동으로 넣은 것만 되돌린다.
+import type Database from "better-sqlite3";
+import { z } from "zod";
+import { COST_SOURCES, LEDGER_START_LIMIT, type CostAction, type CostActionKind, type CostAsk, type CostAutoStatus, type CostSource } from "../shared/auto-ledger";
+import { isSupplierSettlement } from "../shared/bank-supplier-settlement";
+import { kstYmdFromTs } from "../shared/orderDate";
+import { sectorSchema, type Sector } from "../shared/schema";
+import { dayPlus } from "../shared/staff-alerts";
+import { Conflict, hasTable, once, readJob, saveJob, startError } from "./auto-job";
+import type { CardLine } from "./barobill-card";
+import type { BankLive } from "./bank-review";
+import { classifyRows, merchantKey, rememberRule, type ClassifiedRow } from "./expense-import";
+
+type DB = Database.Database;
+export const COST_JOB = "cost_sync";
+export type CostClients = { bank: () => BankLive; cards: (from: string, to: string) => Promise<{ cards: number; lines: CardLine[] }> };
+type Line = { source: CostSource; id: number; at: string; date: string; amount: number; name: string; tail: string; card: string; type: string; currency: string; approvalNo: string; debit: boolean };
+type Spent = { id: number; date: string; amount: number; memo: string; category: string; sector: string };
+type Choice = { kind: CostActionKind; category: string; sector: Sector; expenseId?: number };
+type Judged = { line: Line; choice: Choice | null; ask: CostAsk | null };
+
+const dayOf = (at: string) => `${at.slice(0, 4)}-${at.slice(4, 6)}-${at.slice(6, 8)}`;
+const sourceList = (v: unknown): CostSource[] => (Array.isArray(v) ? (["bank", "card"] as const).filter((s) => v.includes(s)) : ["bank"]);
+export const costJob = (db: DB) => { const j = readJob(db, COST_JOB, 6, 40); return { ...j, sources: sourceList(j.config.sources) }; };
+const sectorOf = (v: unknown): Sector => { const p = sectorSchema.safeParse(v); return p.success ? p.data : "common"; };
+
+export function initCostAuto(db: DB) {
+  // 카드번호와 가맹점 주소·전화는 저장하지 않는다.
+  db.exec(`CREATE TABLE IF NOT EXISTS card_lines(id INTEGER PRIMARY KEY, card TEXT NOT NULL, tail TEXT NOT NULL, key TEXT NOT NULL, at TEXT NOT NULL, type TEXT NOT NULL, approval_no TEXT NOT NULL,
+      amount REAL NOT NULL, currency TEXT NOT NULL, merchant TEXT NOT NULL, debit INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, UNIQUE(card,key));
+    CREATE INDEX IF NOT EXISTS card_lines_state ON card_lines(state,at);
+    CREATE TABLE IF NOT EXISTS cost_actions(id INTEGER PRIMARY KEY, source TEXT NOT NULL, line_id INTEGER NOT NULL, kind TEXT NOT NULL, target_id INTEGER, posting_id INTEGER,
+      category TEXT NOT NULL DEFAULT '', sector TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL, actor INTEGER NOT NULL, at INTEGER NOT NULL, undone_at INTEGER, undone_by INTEGER);
+    CREATE UNIQUE INDEX IF NOT EXISTS cost_actions_line ON cost_actions(source,line_id) WHERE undone_at IS NULL;
+    CREATE TABLE IF NOT EXISTS cost_sync_state(key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
+}
+const readState = (db: DB, key: string) => (db.prepare("SELECT value FROM cost_sync_state WHERE key=?").get(key) as { value: string } | undefined)?.value ?? "";
+const writeState = (db: DB, key: string, value: string) => { db.prepare("INSERT INTO cost_sync_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(key, value); };
+
+function pendingLines(db: DB, from: string, sources: CostSource[]): Line[] {
+  const since = from.replaceAll("-", ""), out: Line[] = [];
+  if (sources.includes("bank"))
+    for (const r of db.prepare("SELECT id,at,withdraw,deposit,remark,account FROM bank_review WHERE environment='production' AND state='pending' AND withdraw>0 AND deposit=0 AND substr(at,1,8)>=? AND NOT EXISTS(SELECT 1 FROM bank_live_postings p WHERE p.bank_id=bank_review.id AND p.cancelled_at IS NULL)").all(since) as any[])
+      // 공장 지급은 발주할 때 이미 원가로 잡혔다. 통장 내역 화면에서만 다룬다.
+      if (!isSupplierSettlement(r)) out.push({ source: "bank", id: r.id, at: r.at, date: dayOf(r.at), amount: r.withdraw, name: r.remark || "적요 없음", tail: String(r.account).slice(-4), card: "", type: "spend", currency: "KRW", approvalNo: "", debit: false });
+  if (sources.includes("card"))
+    for (const r of db.prepare("SELECT * FROM card_lines WHERE state='pending' AND substr(at,1,8)>=?").all(since) as any[])
+      out.push({ source: "card", id: r.id, at: r.at, date: dayOf(r.at), amount: r.amount, name: r.merchant, tail: r.tail, card: r.card, type: r.type, currency: r.currency, approvalNo: r.approval_no, debit: !!r.debit });
+  return out.sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
+}
+
+/** 어느 지출이 이미 통장이나 카드 한 줄과 짝지어졌는지 */
+function takenExpenses(db: DB): Map<number, CostSource> {
+  const taken = new Map<number, CostSource>();
+  for (const r of db.prepare("SELECT ledger_id AS id FROM bank_live_postings WHERE kind='expense' AND cancelled_at IS NULL AND ledger_id IS NOT NULL UNION SELECT target_id FROM bank_review WHERE environment='production' AND state='expense' AND target_id IS NOT NULL").all() as { id: number }[]) taken.set(r.id, "bank");
+  for (const r of db.prepare("SELECT target_id AS id FROM cost_actions WHERE source='card' AND kind IN ('expense','link') AND undone_at IS NULL AND target_id IS NOT NULL").all() as { id: number }[]) taken.set(r.id, "card");
+  return taken;
+}
+/** 한쪽 지출과 같은 돈이라 비용에서 뺀 줄. 지출 하나에 줄 하나만 짝짓는다. */
+const mirrored = (db: DB, source: CostSource) => new Set((db.prepare("SELECT target_id AS id FROM cost_actions WHERE kind='exclude' AND source=? AND undone_at IS NULL AND target_id IS NOT NULL").all(source) as { id: number }[]).map((r) => r.id));
+const costCategories = (db: DB) => db.prepare("SELECT name,sector FROM fixed_cost_items WHERE active=1 ORDER BY sort_order,id").all() as { name: string; sector: string }[];
+
+/** 대기 중인 줄마다 저절로 넣을지, 물어볼지 정한다. 화면과 반영이 같은 판단을 쓴다. */
+export function judge(db: DB, from: string, sources: CostSource[]): Judged[] {
+  const lines = pendingLines(db, from, sources);
+  if (!lines.length) return [];
+  const guess = classifyRows(lines.map((l) => ({ date: l.date, merchant: l.name, amount: Math.round(l.amount) })));
+  const taken = takenExpenses(db), names = new Set(costCategories(db).map((c) => c.name));
+  const near = db.prepare("SELECT id,expense_date AS date,amount,memo,category,sector FROM expenses WHERE amount=? AND expense_date BETWEEN ? AND ? ORDER BY id");
+  // 처리한 적이 있는데 다시 대기로 돌아온 줄은 누군가 되돌린 것이다. 또 저절로 넣지 않는다.
+  const held = new Set((db.prepare("SELECT DISTINCT source||':'||line_id AS k FROM cost_actions UNION SELECT 'bank:'||bank_id FROM bank_live_postings WHERE cancelled_at IS NOT NULL").all() as { k: string }[]).map((r) => r.k));
+  const household = db.prepare("SELECT id,memo FROM personal_ledger WHERE type='expense' AND date=? AND amount=? AND id NOT IN (SELECT target_id FROM cost_actions WHERE kind='personal' AND undone_at IS NULL)");
+  const always = new Set((db.prepare("SELECT merchant_key AS k FROM expense_rules WHERE ask=1").all() as { k: string }[]).map((r) => r.k));
+  const mirrors = { bank: mirrored(db, "bank"), card: mirrored(db, "card") };
+  const inBank = db.prepare("SELECT 1 FROM bank_review WHERE environment='production' AND withdraw=? AND deposit=0 AND substr(at,1,8) BETWEEN ? AND ?");
+  // 가계부에 저절로 넣은 개인 지출도 통장과 카드에 함께 나올 수 있다.
+  const personal = db.prepare("SELECT 1 FROM cost_actions a JOIN personal_ledger p ON p.id=a.target_id WHERE a.kind='personal' AND a.undone_at IS NULL AND a.source<>? AND p.amount=? AND p.date BETWEEN ? AND ?");
+  // 이번에 넣을 것끼리도 겹칠 수 있다. 체크카드는 통장과 카드에 같은 돈이 함께 나온다.
+  const planned: { source: CostSource; date: string; amount: number; name: string }[] = [], paired = new Set<number>();
+  return lines.map((l, i) => {
+    const g: ClassifiedRow = guess[i], refund = l.type === "refund", foreign = l.currency !== "KRW" ? l.currency : "";
+    const spent = near.all(l.amount, dayPlus(l.date, -3), dayPlus(l.date, 3)) as Spent[];
+    const free = spent.filter((e) => !taken.has(e.id) && !paired.has(e.id));
+    const exact = free.find((e) => e.date === l.date && merchantKey(e.memo) === g.key);
+    const other = free[0] ?? spent.find((e) => taken.has(e.id) && taken.get(e.id) !== l.source && !mirrors[l.source].has(e.id));
+    const same = (p: { source: CostSource; date: string; amount: number }) => p.source !== l.source && p.amount === l.amount && Math.abs(Date.parse(p.date) - Date.parse(l.date)) <= 3 * 86400000;
+    const twin = planned.some(same) || !!personal.get(l.source, l.amount, dayPlus(l.date, -3), dayPlus(l.date, 3)), both = twin || lines.some(same);
+    const bothText = `${COST_SOURCES[l.source === "bank" ? "card" : "bank"]}에도 같은 금액이 있습니다. 같은 결제라면 한쪽만 비용입니다`;
+    // once: 겹침, 되돌림, 취소, 외화는 이 한 건의 일이다. 그 답을 그곳의 규칙으로 삼으면 다음 비용이 빠진다.
+    const ask = (reason: string, once: boolean, similar: Spent | null = null): Judged => ({ line: l, choice: null, ask: {
+      source: l.source, id: l.id, date: l.date, amount: l.amount, name: l.name, tail: l.tail, refund, foreign, reason, category: names.has(g.category) ? g.category : "", sector: sectorOf(g.sector),
+      remember: once ? null : !always.has(g.key), suggest: g.excluded || twin ? "exclude" : g.personal ? "personal" : "expense", similar: similar && { id: similar.id, date: similar.date, memo: similar.memo, category: similar.category } } });
+    const go = (choice: Choice): Judged => { if (choice.kind !== "exclude") planned.push({ source: l.source, date: l.date, amount: l.amount, name: l.name }); return { line: l, choice, ask: null }; };
+
+    if (held.has(`${l.source}:${l.id}`)) return ask("되돌린 내역입니다. 다시 정해 주세요", true, free[0]);
+    if (foreign) return ask(`${foreign} 결제입니다. 청구된 원화 금액을 적어 주세요`, true);
+    if (l.type === "unknown") return ask("승인인지 취소인지 알 수 없는 카드 내역입니다", true);
+    if (refund && g.excluded && g.confidence === "high") return go({ kind: "exclude", category: "", sector: "common" });
+    if (refund) return ask("카드 취소입니다. 원래 결제가 지출에 적혀 있다면 지출로 넣어 주세요. 그만큼 뺍니다", true);
+    // 체크카드 결제는 통장에서 바로 빠진다. 통장 쪽을 비용으로 보고 카드 쪽은 뺀다.
+    if (l.debit && sources.includes("bank") && inBank.get(l.amount, dayPlus(l.date, -1).replaceAll("-", ""), dayPlus(l.date, 1).replaceAll("-", ""))) return go({ kind: "exclude", category: "", sector: "common" });
+    // 사람이 이미 적어 둔 같은 지출. 새로 넣지 않고 짝만 짓는다.
+    if (exact) { paired.add(exact.id); return go({ kind: "link", category: exact.category, sector: sectorOf(exact.sector), expenseId: exact.id }); }
+    if (g.excluded) return g.confidence === "high" ? go({ kind: "exclude", category: "", sector: "common" }) : ask(g.reason, false);
+    if (other) return ask("같은 금액의 지출이 이미 있습니다", true, other);
+    if (twin || (both && (g.confidence !== "high" || g.seen === 1))) return ask(bothText, true);
+    if (g.confidence !== "high") return ask(g.reason, false);
+    if (g.seen === 1) return ask("전에 한 번만 적은 곳입니다", false);
+    // 가계부에 이미 적은 개인 지출이면 다시 적지 않는다.
+    if (g.personal && (household.all(l.date, l.amount) as { memo: string }[]).some((h) => merchantKey(h.memo) === g.key)) return go({ kind: "exclude", category: "", sector: "common" });
+    if (g.personal) return go({ kind: "personal", category: "", sector: "common" });
+    if (!names.has(g.category)) return ask("전에 쓴 비용 항목이 지금 목록에 없습니다", false);
+    return go({ kind: "expense", category: g.category, sector: sectorOf(g.sector) });
+  });
+}
+
+/** 대표 화면에 알릴 것. 켜져 있지 않으면 null. */
+export function costAutoSummary(db: DB) {
+  if (!hasTable(db, "cost_actions")) return null;
+  const s = costJob(db);
+  if (!s.enabled || !s.from) return null;
+  const asks = judge(db, s.from, s.sources).filter((j) => j.ask).map((j) => j.ask!);
+  return { failed: s.lastStatus === "fail", asks: asks.length, oldest: asks[0]?.date ?? null };
+}
+
+export function createCostAuto(db: DB, clients: CostClients, now = () => Date.now()) {
+  initCostAuto(db);
+  const today = () => kstYmdFromTs(now());
+  const personalCategory = () => (db.prepare("SELECT id FROM personal_categories WHERE type='expense' AND name='카드' ORDER BY id LIMIT 1").get() as { id: number } | undefined)?.id
+    ?? Number(db.prepare("INSERT INTO personal_categories(name,type,created_at) VALUES('카드','expense',?)").run(now()).lastInsertRowid);
+  const setCard = (id: number, state: string) => db.prepare("UPDATE card_lines SET state=? WHERE id=?").run(state, id);
+  const setBank = (id: number, state: string, target: number | null, memo: string, actor: number) =>
+    db.prepare("UPDATE bank_review SET state=?,target_id=?,memo=?,updated_by=?,updated_at=? WHERE id=? AND environment='production'").run(state, target, memo, actor, now(), id);
+
+  const liveAction = (source: CostSource, line: number) => db.prepare("SELECT * FROM cost_actions WHERE source=? AND line_id=? AND undone_at IS NULL").get(source, line) as any;
+  /** 한 줄을 처리한다. 반드시 트랜잭션 안에서 부른다. */
+  function settle(l: Line, c: Choice, actor: number, amount = l.amount) {
+    const signed = l.type === "refund" ? -amount : amount, old = liveAction(l.source, l.id);
+    // 통장 내역 화면에서 되돌린 기록이 남아 있으면 먼저 닫는다.
+    if (old) {
+      if (old.kind === "personal") db.prepare("DELETE FROM personal_ledger WHERE id=?").run(old.target_id);
+      db.prepare("UPDATE cost_actions SET undone_at=?,undone_by=? WHERE id=?").run(now(), actor, old.id);
+    }
+    let target: number | null = null, posting: number | null = null;
+    if (c.kind === "link" || c.kind === "exclude") target = c.expenseId ?? null;
+    else if (c.kind === "personal") target = Number(db.prepare("INSERT INTO personal_ledger(date,type,category_id,amount,memo,created_at) VALUES(?,'expense',?,?,?,?)").run(l.date, personalCategory(), signed, l.name, now()).lastInsertRowid);
+    else if (c.kind === "expense" && l.source === "card") target = Number(db.prepare("INSERT INTO expenses(expense_date,category,amount,memo,sector,created_at) VALUES(?,?,?,?,?,?)").run(l.date, c.category, signed, l.name, c.sector, now()).lastInsertRowid);
+    else if (c.kind === "expense") {
+      posting = clients.bank().post(l.id, { kind: "expense", category: c.category, sector: c.sector, memo: l.name, duplicateChecked: true, confirmProduction: true }, actor, true);
+      target = (db.prepare("SELECT ledger_id AS id FROM bank_live_postings WHERE id=?").get(posting) as { id: number }).id;
+    }
+    if (l.source === "card") setCard(l.id, c.kind);
+    else if (c.kind === "link") setBank(l.id, "expense", target, "이미 적은 지출과 연결", actor);
+    else if (c.kind !== "expense") setBank(l.id, "other", null, c.kind === "personal" ? "개인 지출" : "비용 아님", actor);
+    db.prepare("INSERT INTO cost_actions(source,line_id,kind,target_id,posting_id,category,sector,amount,actor,at) VALUES(?,?,?,?,?,?,?,?,?,?)").run(l.source, l.id, c.kind, target, posting, c.category, c.kind === "expense" || c.kind === "link" ? c.sector : "", signed, actor, now());
+  }
+  function revert(a: any, actor: number) {
+    if (a.source === "bank") {
+      if (a.kind === "expense") clients.bank().cancel(a.line_id, a.posting_id, "비용 자동 반영에서 되돌림", actor);
+      else setBank(a.line_id, "pending", null, "", actor);
+    } else {
+      if (a.kind === "expense") db.prepare("DELETE FROM expenses WHERE id=?").run(a.target_id);
+      setCard(a.line_id, "pending");
+    }
+    if (a.kind === "personal") db.prepare("DELETE FROM personal_ledger WHERE id=?").run(a.target_id);
+    db.prepare("UPDATE cost_actions SET undone_at=?,undone_by=? WHERE id=?").run(now(), actor, a.id);
+  }
+
+  /** 전액 취소된 카드 결제는 원래 결제와 짝지어 둘 다 없던 일로 한다. 이미 넣은 지출이면 같이 지운다. */
+  function pairRefunds(from: string) {
+    let paired = 0;
+    for (const r of db.prepare("SELECT * FROM card_lines WHERE state='pending' AND type='refund' AND currency='KRW' AND approval_no<>'' AND substr(at,1,8)>=?").all(from.replaceAll("-", "")) as any[]) {
+      const found = db.prepare("SELECT * FROM card_lines WHERE card=? AND approval_no=? AND type='spend' AND amount=? AND currency='KRW' AND at<=? AND state<>'cancelled'").all(r.card, r.approval_no, r.amount, r.at) as any[];
+      if (found.length !== 1) continue;
+      const action = liveAction("card", found[0].id);
+      // 자동으로 넣은 지출이면 지운다. 아직 처리하지 않은 결제는 어디에도 적히지 않았을 때만 상쇄한다.
+      // 직접 적었거나 통장 쪽으로 잡힌 결제라면 지출이 남아 있으므로 취소를 따로 묻는다.
+      if (action?.kind === "expense" || action?.kind === "personal") revert(action, 0);
+      else {
+        const date = dayOf(found[0].at), low = dayPlus(date, -3), high = dayPlus(date, 3);
+        if (action || found[0].state !== "pending" || date < from || found[0].debit
+          || db.prepare("SELECT 1 FROM expenses WHERE amount=? AND expense_date BETWEEN ? AND ?").get(r.amount, low, high)
+          || db.prepare("SELECT 1 FROM personal_ledger WHERE type='expense' AND amount=? AND date BETWEEN ? AND ?").get(r.amount, low, high)) continue;
+      }
+      setCard(found[0].id, "cancelled"); setCard(r.id, "cancelled"); paired++;
+    }
+    return paired;
+  }
+  function apply(actor = 0) {
+    const s = costJob(db), done = { count: 0, amount: 0, linked: 0, excluded: 0, refunds: 0, failed: [] as string[] };
+    if (!s.enabled || !s.from) return done;
+    db.transaction(() => {
+      if (s.sources.includes("card")) done.refunds = pairRefunds(s.from);
+      for (const { line, choice } of judge(db, s.from, s.sources)) {
+        if (!choice) continue;
+        // 한 줄이 막혀도 나머지는 넣는다.
+        try { db.transaction(() => settle(line, choice, actor))(); }
+        catch (e) { done.failed.push(`${line.date} ${line.name}: ${(e as Error).message}`); continue; }
+        if (choice.kind === "expense" || choice.kind === "personal") { done.count++; done.amount += line.amount; } else if (choice.kind === "link") done.linked++; else done.excluded++;
+      }
+    })();
+    return done;
+  }
+
+  const job = once(async () => {
+    const s = costJob(db), t = today(), on = s.enabled && !!s.from, oldest = dayPlus(t, -LEDGER_START_LIMIT);
+    const from = on ? s.from : dayPlus(t, -30);
+    if (from > t) return "아직 반영할 날이 없습니다. 시작일부터 반영합니다.";
+    const failures: string[] = [], news: string[] = [];
+    for (const source of s.sources) {
+      // 늦게 올라오는 내역까지 잡도록 최근 30일을 다시 읽는다. 오래 멈췄다면 멈춘 날부터 읽는다.
+      const until = readState(db, "until:" + source), recent = dayPlus(t, -30);
+      let start = !until || (on && readState(db, "from:" + source) > from) ? from : until < recent ? until : recent;
+      if (start < from) start = from;
+      if (start < oldest) start = oldest;
+      try {
+        if (source === "bank") news.push(`통장 새 내역 ${(await clients.bank().sync(start, t, 0)).added}건`);
+        else {
+          const { cards, lines } = await clients.cards(start, t);
+          writeState(db, "cards", String(cards));
+          if (!cards) throw new Error("바로빌에 등록된 카드가 없습니다.");
+          const insert = db.prepare("INSERT OR IGNORE INTO card_lines(card,tail,key,at,type,approval_no,amount,currency,merchant,debit,state,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+          news.push(`카드 새 내역 ${db.transaction(() => lines.reduce((n, l) => n + insert.run(l.card, l.tail, l.key, l.at, l.type, l.approvalNo, l.amount, l.currency, l.merchant, l.debit ? 1 : 0, l.type === "void" ? "void" : "pending", now()).changes, 0))()}건`);
+        }
+        writeState(db, "until:" + source, t);
+        const known = readState(db, "from:" + source); if (!known || start < known) writeState(db, "from:" + source, start);
+      } catch (e) { failures.push(`${COST_SOURCES[source]}: ${(e as Error).message}`); }
+    }
+    const done = apply();
+    const parts = [...news, ...(on ? [`지출 ${done.count}건 넣음`] : ["장부에는 넣지 않았습니다"]), ...(done.linked ? [`이미 적은 지출과 연결 ${done.linked}건`] : []), ...(done.refunds ? [`취소 ${done.refunds}건 정리`] : [])];
+    const asks = judge(db, from, s.sources).filter((j) => j.ask).length;
+    if (asks) parts.push(`확인할 것 ${asks}건`);
+    failures.push(...done.failed.slice(0, 3));
+    if (failures.length) throw new Error([...failures, ...parts].join(" · "));
+    return parts.join(" · ");
+  });
+
+  function status(): CostAutoStatus {
+    const { config, ...s } = costJob(db), t = today(), on = s.enabled && !!s.from, from = on ? s.from : dayPlus(t, -30);
+    const judged = judge(db, from, s.sources), ready = judged.filter((j) => j.choice?.kind === "expense" || j.choice?.kind === "personal"), taken = takenExpenses(db);
+    const actions = db.prepare(`SELECT a.*,COALESCE(b.at,c.at) AS line_at,COALESCE(b.remark,c.merchant) AS name,COALESCE(substr(b.account,-4),c.tail) AS tail FROM cost_actions a
+      LEFT JOIN bank_review b ON a.source='bank' AND b.id=a.line_id LEFT JOIN card_lines c ON a.source='card' AND c.id=a.line_id
+      WHERE a.undone_at IS NULL AND (a.posting_id IS NULL OR EXISTS(SELECT 1 FROM bank_live_postings p WHERE p.id=a.posting_id AND p.cancelled_at IS NULL)) AND COALESCE(b.state,c.state)<>CASE a.source WHEN 'bank' THEN CASE a.kind WHEN 'expense' THEN '' ELSE 'pending' END ELSE 'pending' END ORDER BY a.at DESC,line_at DESC,a.id DESC LIMIT 100`).all() as any[];
+    const written = new Map<string, { date: string; count: number; amount: number }>();
+    for (const e of db.prepare("SELECT id,expense_date AS date,amount FROM expenses WHERE expense_date>=? ORDER BY expense_date").all(dayPlus(t, -LEDGER_START_LIMIT)) as { id: number; date: string; amount: number }[]) {
+      if (taken.has(e.id)) continue;
+      const d = written.get(e.date) ?? { date: e.date, count: 0, amount: 0 }; d.count++; d.amount += e.amount; written.set(e.date, d);
+    }
+    let connected = false; try { connected = clients.bank().configured(); } catch { /* 연결 전 */ }
+    const cards = readState(db, "cards");
+    return { ...s, connected, running: job.busy(), checkError: job.error(), today: t, cards: cards ? Number(cards) : null,
+      asks: judged.filter((j) => j.ask).map((j) => j.ask!).reverse(), ready: { count: ready.length, amount: ready.reduce((n, j) => n + j.line.amount, 0) },
+      recent: actions.map((a): CostAction => ({ id: a.id, source: a.source, date: dayOf(a.line_at), amount: a.amount, name: a.name, tail: a.tail, kind: a.kind, category: a.category, sector: a.sector, auto: a.actor === 0, at: a.at })),
+      written: Array.from(written.values()), categories: costCategories(db) };
+  }
+  function save(body: unknown) {
+    const p = z.object({ enabled: z.boolean(), from: z.string(), sources: z.array(z.enum(["bank", "card"])).min(1, "통장과 카드 중 하나는 골라 주세요.") }).parse(body), before = costJob(db);
+    const wrong = startError(p, before, today());
+    if (job.busy()) throw new Conflict("확인하는 중입니다. 끝난 뒤 바꿔 주세요.");
+    if (wrong) throw new Conflict(wrong);
+    saveJob(db, COST_JOB, { ...p, sources: sourceList(p.sources) }, today(), now()); job.clear();
+    return `비용 자동 반영 ${p.enabled ? `켜짐, ${p.from}부터 ${sourceList(p.sources).map((s) => COST_SOURCES[s]).join("·")}` : "꺼짐"}`;
+  }
+  const choiceInput = z.object({ kind: z.enum(["expense", "personal", "exclude", "link"]), category: z.string().trim().max(100).default(""), sector: sectorSchema.default("common"),
+    amount: z.number().int().positive().max(1e12).optional(), expenseId: z.number().int().positive().optional(), remember: z.boolean().default(true), seen: z.number() });
+  /** 대표가 정한 한 줄. 기억하기로 하면 같은 곳의 나머지도 바로 따라간다. */
+  function decide(source: CostSource, id: number, body: unknown, actor: number) {
+    const p = choiceInput.parse(body), line = pendingLines(db, "2000-01-01", [source]).find((l) => l.id === id);
+    if (job.busy()) throw new Conflict("확인하는 중입니다. 끝난 뒤 눌러 주세요.");
+    if (!line) throw new Conflict("이미 처리한 내역입니다. 새로 고쳐 주세요.");
+    if (line.amount !== p.seen) throw new Conflict("그사이 내역이 바뀌었습니다. 다시 확인해 주세요.");
+    const foreign = line.currency !== "KRW";
+    if (foreign && !p.amount && (p.kind === "expense" || p.kind === "personal")) throw new Conflict("청구된 원화 금액을 적어 주세요.");
+    if (p.kind === "expense" && !costCategories(db).some((c) => c.name === p.category)) throw new Conflict("비용 항목을 골라 주세요.");
+    if (p.kind === "link") {
+      const e = p.expenseId ? db.prepare("SELECT amount FROM expenses WHERE id=?").get(p.expenseId) as { amount: number } | undefined : undefined;
+      if (!e || e.amount !== line.amount) throw new Conflict("연결할 지출을 찾지 못했습니다.");
+    }
+    // 이미 다른 줄과 짝인 지출이면 같은 돈이 통장과 카드에 함께 나온 것이다. 이쪽은 비용에서 뺀다.
+    const owner = p.kind === "link" ? takenExpenses(db).get(p.expenseId!) : undefined, twin = !!owner;
+    if (owner && (owner === source || mirrored(db, source).has(p.expenseId!))) throw new Conflict("그사이 다른 내역과 연결된 지출입니다. 새로 고쳐 주세요.");
+    const s = costJob(db), asked = judge(db, s.enabled && s.from ? s.from : dayPlus(today(), -30), s.sources).find((j) => j.line.source === source && j.line.id === id)?.ask;
+    const lasting = !!asked && asked.remember !== null && p.kind !== "link";
+    let result = { count: 0 };
+    db.transaction(() => {
+      settle(line, twin ? { kind: "exclude", category: "", sector: "common", expenseId: p.expenseId } : { kind: p.kind, category: p.category, sector: p.sector, expenseId: p.expenseId }, actor, foreign ? p.amount ?? 0 : line.amount);
+      if (lasting && merchantKey(line.name)) rememberRule(line.name, p.category, p.sector, p.kind === "personal", p.kind === "exclude", !p.remember);
+      if (lasting && p.remember) result = apply();
+    })();
+    const word = { expense: `${p.category} 지출`, personal: "개인 지출", exclude: "비용 아님", link: "이미 적은 지출" }[p.kind];
+    return `${line.date} ${line.name} ${line.amount.toLocaleString("ko-KR")}${foreign ? " " + line.currency : "원"} → ${word}${result.count ? ` · 같은 곳 ${result.count}건도 반영` : ""}`;
+  }
+  function undo(id: number, actor: number) {
+    const a = db.prepare("SELECT * FROM cost_actions WHERE id=? AND undone_at IS NULL").get(id) as any;
+    if (job.busy()) throw new Conflict("확인하는 중입니다. 끝난 뒤 눌러 주세요.");
+    if (!a) throw new Conflict("이미 되돌린 내역입니다.");
+    db.transaction(() => revert(a, actor))();
+    return `비용 자동 반영 되돌림 #${id} ${a.category || a.kind} ${a.amount.toLocaleString("ko-KR")}원`;
+  }
+  return { run: job.run, busy: job.busy, status, save, decide, undo };
+}

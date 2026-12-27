@@ -60,6 +60,10 @@ function ambiguousBankRows(rows: ReturnType<typeof normalizeBankRow>[]) {
  for(const r of rows){const key=JSON.stringify([r.account,r.ref]),value=JSON.stringify([r.at,r.deposit,r.withdraw,r.remark,r.currency]);if(first.has(key)&&first.get(key)!==value)ambiguous.add(key);else first.set(key,value);}
  return ambiguous;
 }
+class BankBusyError extends Error {}
+export type BankLive={configured():boolean;sync(from:string,to:string,actor:number):Promise<{received:number;added:number}>}&ReturnType<typeof registerBankPosting>;
+let live:BankLive|null=null;
+export const bankLive=()=>{if(!live)throw new Error('통장 연결이 준비되지 않았습니다.');return live;};
 export function registerBankReview(app:Express,db:Database.Database,owner:RequestHandler){
  db.exec(`CREATE TABLE IF NOT EXISTS bank_review(id INTEGER PRIMARY KEY,environment TEXT NOT NULL DEFAULT 'test',account TEXT NOT NULL,ref TEXT NOT NULL,at TEXT NOT NULL,deposit INTEGER NOT NULL,withdraw INTEGER NOT NULL,remark TEXT NOT NULL,currency TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',target_id INTEGER,memo TEXT NOT NULL DEFAULT '',updated_by INTEGER,updated_at INTEGER,UNIQUE(environment,account,ref));`);
  const connection=registerBankConnection(app,db,owner);
@@ -67,7 +71,7 @@ export function registerBankReview(app:Express,db:Database.Database,owner:Reques
  for(const environment of ['test','production'] as const){
  const prefix=environment==='test'?'/api/admin/bank-review':'/api/admin/bank-live';
  const postingTable=environment==='test'?'bank_test_postings':'bank_live_postings';
- registerBankPosting(app,db,owner,environment,prefix);
+ const posting=registerBankPosting(app,db,owner,environment,prefix);
  registerBankOnline(app,db,owner,environment,prefix);
  const settlement=registerSettlementRules(app,db,owner,environment,prefix);
  const configured=()=>{try{connection(environment);return true;}catch{return false;}};
@@ -84,12 +88,18 @@ export function registerBankReview(app:Express,db:Database.Database,owner:Reques
   res.json({received:payload.rows.length,added,...classification});
  }));
  let syncing=false;
- app.post(prefix+'/sync',owner,safe(async(req,res)=>{
-  const {from,to}=range.parse(req.body);if(syncing)return res.status(409).json({message:'이미 내역을 가져오는 중입니다.'});syncing=true;
+ // 화면의 버튼과 매일 도는 비용 자동 반영이 같은 길로 가져온다. actor 0은 자동 실행이다.
+ const sync=async(from:string,to:string,actor:number)=>{
+  if(syncing)throw new BankBusyError('이미 내역을 가져오는 중입니다.');syncing=true;
   try{const rows=await fetchBankRows(from,to,environment,connection(environment));let added=0;let classification={classified:0,manual:0};
-   db.transaction(()=>{const insert=db.prepare('INSERT OR IGNORE INTO bank_review(environment,account,ref,at,deposit,withdraw,remark,currency) VALUES(?,?,?,?,?,?,?,?)');const ambiguous=ambiguousBankRows(rows),ids:number[]=[],eligible:number[]=[];for(const r of rows){const result=insert.run(environment,r.account,r.ref,r.at,r.deposit,r.withdraw,r.remark,r.currency);if(result.changes){const id=Number(result.lastInsertRowid);ids.push(id);if(!ambiguous.has(JSON.stringify([r.account,r.ref])))eligible.push(id);}}added=ids.length;classification=settlement.applyNew(eligible,req.session.userId);classification.manual=added-classification.classified;})();
-   res.json({received:rows.length,added,...classification});
+   db.transaction(()=>{const insert=db.prepare('INSERT OR IGNORE INTO bank_review(environment,account,ref,at,deposit,withdraw,remark,currency) VALUES(?,?,?,?,?,?,?,?)');const ambiguous=ambiguousBankRows(rows),ids:number[]=[],eligible:number[]=[];for(const r of rows){const result=insert.run(environment,r.account,r.ref,r.at,r.deposit,r.withdraw,r.remark,r.currency);if(result.changes){const id=Number(result.lastInsertRowid);ids.push(id);if(!ambiguous.has(JSON.stringify([r.account,r.ref])))eligible.push(id);}}added=ids.length;classification=settlement.applyNew(eligible,actor);classification.manual=added-classification.classified;})();
+   return {received:rows.length,added,...classification};
   }finally{syncing=false;}
+ };
+ if(environment==='production')live={configured,sync,...posting};
+ app.post(prefix+'/sync',owner,safe(async(req,res)=>{
+  const {from,to}=range.parse(req.body);
+  try{res.json(await sync(from,to,req.session.userId));}catch(e){if(e instanceof BankBusyError)return res.status(409).json({message:e.message});throw e;}
  }));
  app.get(prefix+'/:id/candidates',owner,safe((req,res)=>{
   const row=db.prepare(`SELECT * FROM bank_review WHERE id=? AND environment='${environment}'`).get(z.coerce.number().int().positive().parse(req.params.id)) as any;
@@ -116,6 +126,12 @@ export function registerBankReview(app:Express,db:Database.Database,owner:Reques
    }else if(p.state==='customer'){
     if(!row.deposit||!p.targetId||!db.prepare('SELECT id FROM customers WHERE id=?').get(p.targetId))throw new Error('입금 거래처를 선택해 주세요.');
    }else if(p.targetId!==null)throw new Error('분류 항목에는 연결 기록을 지정할 수 없습니다.');
+   // 비용 자동 반영이 처리한 줄을 여기서 바꾸면 그 처리를 닫는다. 가계부에 넣은 개인 지출도 함께 뺀다.
+   if(environment==='production'&&(p.state!==row.state||p.targetId!==row.target_id)&&db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cost_actions'").get()){
+    const auto=db.prepare("SELECT id,kind,target_id FROM cost_actions WHERE source='bank' AND line_id=? AND undone_at IS NULL").get(id) as any;
+    if(auto?.kind==='personal')db.prepare('DELETE FROM personal_ledger WHERE id=?').run(auto.target_id);
+    if(auto)db.prepare('UPDATE cost_actions SET undone_at=?,undone_by=? WHERE id=?').run(Date.now(),req.session.userId,auto.id);
+   }
    settlement.manualChange(id,req.session.userId);
    db.prepare('UPDATE bank_review SET state=?,target_id=?,memo=?,updated_by=?,updated_at=? WHERE id=?').run(p.state,p.targetId,p.memo,req.session.userId,Date.now(),id);
   })();res.json({ok:true});

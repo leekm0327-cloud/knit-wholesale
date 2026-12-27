@@ -7,6 +7,10 @@ export type Cafe24Item = {code:string; name:string; option:string; quantity:numb
 export type Cafe24Order = {
   id:string; orderedAt:string; currency:string; amount:string|null; paid:string; cancelled:string;
   buyerName:string; items:Cafe24Item[];
+  /** 취소·반품을 뺀 지금의 결제 금액(배송비 포함). 매출은 이 금액으로 센다. */
+  currentAmount:string|null; paidAt:string; place:string; marketOrderNo:string;
+  /** 예치금과 네이버포인트로 낸 금액. 결제 금액에 들어 있지 않을 수 있어 따로 알린다. */
+  otherPaid:number;
 };
 export type Cafe24Receiver = {shippingCode:string; name:string; phone:string; cellphone:string; zipcode:string; address:string; message:string};
 export type Cafe24Shipment = {code:string; trackingNo:string; carrierCode:string; status:string; itemCodes:string[]};

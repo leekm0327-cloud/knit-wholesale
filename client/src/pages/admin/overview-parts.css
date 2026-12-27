@@ -1,0 +1,88 @@
+/* 토탈 대시보드. 모든 줄이 같은 칸을 쓴다: 파트 · 매출 · 이익 · 비교 · 확인할 일 */
+.pt-page {--pt-cols:minmax(112px,.8fr) minmax(128px,1fr) minmax(128px,1fr) minmax(136px,.9fr) minmax(0,2fr); --pt-gap:0 clamp(16px,2vw,32px)}
+.pt-page .erp-page-heading {margin-bottom:18px}
+.pt-first {margin-bottom:22px; font-size:14px}
+.pt-first a {color:var(--knit-muted)}
+.pt-first b {color:var(--knit-alert); font-weight:600; margin-right:6px}
+.pt-head, .pt-line {display:grid; grid-template-columns:var(--pt-cols); gap:var(--pt-gap); align-items:center}
+.pt-head {font-size:12px; color:var(--knit-muted); padding-bottom:8px; border-bottom:1px solid var(--knit-ink)}
+.pt-row {border-bottom:1px solid var(--knit-rule)}
+.pt-row[data-total] {border-bottom-color:var(--knit-ink)}
+.pt-line {position:relative; min-height:62px; padding:8px 0}
+.pt-page .pt-row h2 {font-size:15px; font-weight:600; letter-spacing:-.02em}
+.pt-row h2 button {display:inline-flex; align-items:center; gap:6px; min-height:44px; text-align:left}
+.pt-row h2 button::after {content:""; position:absolute; inset:0}
+.pt-row h2 svg {color:var(--knit-muted); transition:transform .18s ease-out}
+.pt-row[data-open] h2 svg {transform:rotate(180deg)}
+.pt-line:hover h2 {color:var(--knit-action)}
+.pt-num, .pt-fact {font-size:15px; font-variant-numeric:tabular-nums; letter-spacing:-.02em}
+.pt-num {white-space:nowrap}
+.pt-row[data-total] .pt-line {min-height:78px}
+.pt-row[data-total] .pt-num {font-size:clamp(19px,1.7vw,23px); font-weight:620; letter-spacing:-.03em}
+.pt-label {display:none}
+.pt-quiet {font-size:13px; color:var(--knit-muted)}
+.pt-fact {grid-column:2 / span 3}
+.pt-fact b {font-weight:400; margin-left:4px}
+.pt-fact>span {display:inline-block; margin-right:24px; white-space:nowrap}
+.pt-notes {grid-column:-2 / -1; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 18px; font-size:13px; color:var(--knit-muted)}
+.pt-notes a {position:relative; z-index:1; color:var(--knit-ink); text-decoration:underline; text-decoration-color:var(--knit-rule); text-underline-offset:4px; padding:3px 0}
+.pt-notes a[data-urgent] {color:var(--knit-alert)}
+.pt-page :is(.pt-first,.pt-notes,.pt-detail,.pt-foot) a:hover, .pt-foot summary:hover {color:var(--knit-action); text-decoration:underline; text-underline-offset:4px}
+.pt-detail:not([hidden]) {display:grid; grid-template-columns:var(--pt-cols); gap:var(--pt-gap); padding:2px 0 26px}
+.pt-detail>* {grid-column:2 / -1; min-width:0}
+.pt-detail dl>div {display:grid; grid-template-columns:minmax(0,1.2fr) minmax(96px,.7fr) minmax(0,2fr); gap:0 24px; padding:8px 0; border-top:1px solid var(--knit-rule)}
+.pt-detail dd {font-variant-numeric:tabular-nums}
+.pt-detail dd:last-child:not(:nth-child(2)) {color:var(--knit-muted)}
+.pt-detail dd button {text-decoration:underline; text-underline-offset:4px}
+.pt-detail nav {display:flex; flex-wrap:wrap; gap:4px 20px; margin-top:16px; font-size:12px; color:var(--knit-muted)}
+.pt-detail nav a {padding:4px 0}
+.pt-detail .ov-table {margin-top:4px}
+.pt-detail .ov-quiet {margin-top:10px; max-width:720px}
+.pt-foot {display:flex; flex-wrap:wrap; align-items:flex-start; gap:4px 32px; margin-top:26px; font-size:13px}
+.pt-foot>a, .pt-foot summary {padding:8px 0; cursor:pointer}
+.pt-foot summary {list-style:none}
+.pt-foot summary::-webkit-details-marker {display:none}
+.pt-foot summary::after {content:""; display:inline-block; width:5px; height:5px; margin:0 0 3px 8px; border:solid var(--knit-muted); border-width:0 1px 1px 0; transform:rotate(45deg)}
+.pt-foot details[open] summary::after {transform:rotate(-135deg); margin-bottom:0}
+.pt-foot summary span {color:var(--knit-muted); margin-left:4px}
+.pt-foot details[open] {flex-basis:100%; order:1}
+.pt-foot :is(dl>div,li) {display:flex; gap:20px; padding:7px 0; border-top:1px solid var(--knit-rule)}
+.pt-foot dt {flex:none; width:96px; color:var(--knit-muted)}
+.pt-foot dd {display:flex; flex-wrap:wrap; align-items:center; gap:4px 20px}
+.pt-foot dd a[href] {display:inline-flex; align-items:center; min-height:0}
+.pt-foot li {justify-content:space-between; max-width:640px}
+.pt-foot li[data-done] span {color:var(--knit-muted); text-decoration:line-through}
+.pt-foot li button {font-size:12px; text-decoration:underline; text-underline-offset:4px}
+@media (prefers-reduced-motion:reduce) {.pt-row h2 svg {transition:none}}
+
+@media (max-width:1100px) {
+  .pt-page {--pt-cols:minmax(96px,.7fr) minmax(112px,1fr) minmax(112px,1fr) minmax(0,1.6fr)}
+  .pt-head span:nth-child(4), .pt-line>.pt-quiet {display:none}
+  .pt-fact {grid-column:2 / span 2}
+  .pt-detail>* {grid-column:1 / -1}
+}
+@media (max-width:767px) {
+  .pt-head {display:none}
+  .pt-list {border-top:1px solid var(--knit-ink)}
+  .pt-line {grid-template-columns:auto minmax(0,1fr); gap:0 16px; padding:8px 0 12px}
+  .pt-line>.pt-num:nth-of-type(1) {text-align:right; font-weight:600}
+  .pt-line>.pt-num:nth-of-type(2), .pt-line>.pt-quiet {display:block; font-size:12px; font-weight:400; color:var(--knit-muted); letter-spacing:-.01em}
+  .pt-row[data-total] .pt-line>.pt-num:nth-of-type(2) {font-size:14px; font-weight:600; color:var(--knit-ink)}
+  .pt-line>.pt-num[data-loss] {color:var(--knit-alert)}
+  .pt-line>.pt-quiet {text-align:right}
+  .pt-label {display:inline}
+  .pt-fact {grid-column:1/-1; font-size:13px}
+  .pt-line>.pt-notes {grid-column:1/-1}
+  .pt-notes:not(:empty) {margin-top:4px}
+  .pt-notes a {padding:8px 0}
+  .pt-detail:not([hidden]) {grid-template-columns:minmax(0,1fr)}
+  .pt-detail dl>div {grid-template-columns:minmax(0,1fr) auto; gap:2px 16px; padding:10px 0}
+  .pt-detail dd:nth-child(3) {grid-column:1/-1; font-size:12px}
+  .pt-detail dd:empty {display:none}
+  .pt-detail nav {gap:0 18px}
+  .pt-detail nav a {padding:9px 0}
+  .pt-foot {gap:0 26px}
+  .pt-foot :is(summary,li button), .pt-foot dd a[href] {min-height:44px}
+  .pt-foot dl>div {display:block}
+  .pt-foot dd a {padding:8px 0}
+}

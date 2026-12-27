@@ -1,4 +1,5 @@
 import TodayTasks from './TodayTasks';
+import { LateCustomers, TalkStats } from './WholesaleToday';
 import { BeanStockList, type BeanStock } from './AdminBeanStock';
 import { Plus } from 'lucide-react';
 import { useState, useEffect, useRef, lazy, Suspense, useMemo } from 'react';
@@ -8,6 +9,7 @@ import { AdminLayout } from '@/components/AdminLayout';
 import { useShiftTypes } from '@/components/ShiftTypesEditor';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useAuth } from '@/lib/auth';
+import { site } from '@/lib/site';
 import { useToast } from '@/hooks/use-toast';
 import { won, fmtDate } from '@/lib/format';
 import type { Order } from '@shared/schema';
@@ -22,9 +24,11 @@ const statusName:Record<string,string>={needed:'발주 필요',ordered:'입고 �
 function QueryState({query,children}:{query:{isError:boolean;isPending:boolean;refetch:()=>unknown};children:React.ReactNode}){return query.isError?<div className="erp-error" role="alert">데이터를 불러오지 못했습니다.<button onClick={()=>query.refetch()}>다시 시도</button></div>:query.isPending?<p className="erp-empty">불러오는 중…</p>:<>{children}</>;}
 function Panel({title,href,children,id}:{id?:string;title:string;href?:string;children:React.ReactNode}){return <section className="erp-panel" id={id} tabIndex={id ? -1 : undefined}><div className="erp-panel-head"><h2>{title}</h2>{href&&<Link href={href}>전체 보기 →</Link>}</div>{children}</section>;}
 export default function OperationsHome(){
+ // 도매사이트에서는 주문과 출고만 본다. 발주, 재고, 근무는 본사 화면에 있다.
+ const sales=site==='wholesale';
  const {user}=useAuth();const {toast}=useToast();const enabled=user?.role==='admin';
  const oq=useQuery<Order[]>({queryKey:['/api/admin/orders'],enabled,staleTime:0,refetchOnWindowFocus:true,refetchInterval:30000});
- const ops=useQuery<Operations>({queryKey:['/api/admin/operations'],enabled,staleTime:0,refetchOnWindowFocus:true,refetchInterval:60000});
+ const ops=useQuery<Operations>({queryKey:['/api/admin/operations'],enabled:enabled&&!sales,staleTime:0,refetchOnWindowFocus:true,refetchInterval:60000});
  const [briefOpen,setBriefOpen]=useState(false);
  const [selected,setSelected]=useState<Order|null>(null);
  const [today,setToday]=useState(()=>kstOrderDate(Date.now()));
@@ -66,10 +70,10 @@ export default function OperationsHome(){
  <div className="erp-stats">
  <a href={todayHref}><small>오늘 접수 주문</small><strong>{count(oq.isError,oq.isPending,todayCount)}</strong><em>취소 제외 · 한국 시간</em></a>
  <a href={pendingHref} data-attention={!oq.isError && pending.length > 0}><small>접수 확정 대기</small><strong>{count(oq.isError,oq.isPending,pending.length)}</strong><em>전체 기간</em></a>
- <button type="button" onClick={scrollToSupply}><small>입고 대기</small><strong>{count(ops.isError,ops.isPending,receipts.length)}</strong><em>직원 발주 · 일부 입고 포함</em></button>
- <Link href="/admin/staff/schedule"><small>오늘 근무</small><strong>{count(ops.isError,ops.isPending||data?.today!==today,new Set(team.map(t=>t.staffId)).size)}</strong><em>근무표 기준 · 명</em></Link>
+ {sales ? <TalkStats /> : <><button type="button" onClick={scrollToSupply}><small>입고 대기</small><strong>{count(ops.isError,ops.isPending,receipts.length)}</strong><em>직원 발주 · 일부 입고 포함</em></button>
+ <Link href="/admin/staff/schedule"><small>오늘 근무</small><strong>{count(ops.isError,ops.isPending||data?.today!==today,new Set(team.map(t=>t.staffId)).size)}</strong><em>근무표 기준 · 명</em></Link></>}
  </div>
- {enabled && user.adminRole === 'owner' && <details className="owner-brief" onToggle={e=>setBriefOpen(e.currentTarget.open)}>
+ {!sales && enabled && user.adminRole === 'owner' && <details className="owner-brief" onToggle={e=>setBriefOpen(e.currentTarget.open)}>
    <summary>대표 현황 <span>일일 리포트 · 업무 · 생산 · 인건비</span></summary>
    {briefOpen && <Suspense fallback={<p role="status">대표 현황을 불러오는 중…</p>}>
      <OwnerBrief key={user.id} userId={user.id} today={today} data={data} failed={ops.isError}
@@ -77,12 +81,12 @@ export default function OperationsHome(){
    </Suspense>}
  </details>}
  <nav className="ops-jump" aria-label="오늘 화면 바로가기">
-   {[["tasks","할 일"],["orders","주문"],["supply","발주"],["stock","재고"],["team","근무"]].map(([id,label]) =>
+   {[["tasks","할 일"],["orders","주문"],["supply","발주"],["stock","재고"],["team","근무"]].filter(([id]) => !sales || id==="tasks" || id==="orders").map(([id,label]) =>
      <button key={id} type="button" onClick={() => jump(id)}>{label}</button>)}
    <Link href="/admin/roastery-shipping/manage">출고 ↗</Link>
  </nav>
  <section aria-label="운영 작업함" className="admin-operations-inbox">
- {user&&<TodayTasks key={user.id} userId={user.id} owner={user.adminRole==='owner'}/>}
+ {user&&<TodayTasks key={user.id} userId={user.id} owner={user.adminRole==='owner'} only={sales?['orders','invoices']:undefined}/>}
  <nav className="admin-operations-jumps" aria-label="출고 빠른 확인">
    <a href="#/admin/roastery-shipping/manage">출고할 주문 <span aria-hidden="true">↗</span></a>
    <a href="#/admin/roastery-shipping/partial">부분출고 <span aria-hidden="true">↗</span></a>
@@ -97,7 +101,7 @@ export default function OperationsHome(){
        <small aria-live="polite">{orderFilter === "pending" ? pending.length : orders.length}건 중 최근 {recent.length}건</small>
      </div>
      {recent.length?<div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>거래처 / 주문</th><th className="erp-optional">접수일</th><th>상태</th><th>금액</th></tr></thead><tbody>{recent.map(o=><tr key={o.id}><td><button onClick={()=>setSelected(o)}>{orderShop(o)||'거래처 정보 없음'}</button><small>{o.orderNo}</small></td><td className="erp-optional">{fmtDate(o.createdAt)}</td><td><span className={'erp-pill '+(o.status==='pending'?'warning':'')}>{adminOrderState(o)}</span></td><td>{won(o.totalAmount)}</td></tr>)}</tbody></table></div>:<p className="erp-empty">{orderFilter === "pending" ? "확정 대기 중인 주문이 없습니다." : "등록된 주문이 없습니다."}</p>}</QueryState></Panel>
- <Panel id="operations-supply" title="직원 발주 진행 현황" href="/admin/staff/supply">
+ {!sales && <Panel id="operations-supply" title="직원 발주 진행 현황" href="/admin/staff/supply">
    <QueryState query={ops}>
      <div className="ops-filters" role="group" aria-label="직원 발주 상태">
        {[["all","전체"],["needed","발주 필요"],["receipts","입고 대기"],["refund_pending","환불 대기"]].map(([key,label]) =>
@@ -112,9 +116,10 @@ export default function OperationsHome(){
        </div>
      )) : <p className="erp-empty" role="status">{supplyFilter === "all" ? "진행 중인 발주가 없습니다." : "이 상태의 발주가 없습니다."}</p>}
    </QueryState>
- </Panel>
+ </Panel>}
  <Link className="erp-text-link" href="/admin/order-summary">도매 매출 · 거래처별 주문 요약 보기 →</Link>
  </div><aside className="erp-right">
+ {sales ? <Panel title="주문할 때가 지난 거래처" href="/admin/customer-activity"><LateCustomers /></Panel> : <>
  <Panel id="operations-stock" title="원두 재고"><QueryState query={ops}><BeanStockList stock={data?.stock ?? []} /></QueryState></Panel>
  <Panel id="operations-team" title="오늘 함께 일하는 사람" href="/admin/staff/schedule">
   <QueryState query={ops}>{data?.today !== today ? <p className="erp-empty" role="status">오늘 근무표를 확인 중입니다.</p> : team.length ? team.map(t=>(
@@ -126,7 +131,7 @@ export default function OperationsHome(){
     <span>{t.startTime}–{t.endTime}</span>
    </div>
   )) : <p className="erp-empty">오늘 등록된 근무가 없습니다.</p>}</QueryState>
- </Panel>
+ </Panel></>}
 
  </aside></div></div>
  <Sheet open={!!selected} onOpenChange={open=>{if(!open)setSelected(null);}}><SheetContent className="erp-admin erp-drawer" aria-describedby={undefined}><SheetTitle>주문 상세</SheetTitle>{selected&&<><h2>{orderShop(selected)||'거래처 정보 없음'}</h2><p>{selected.orderNo}</p><div className="erp-detail-row"><span>상태</span>{adminOrderState(selected)}</div><div className="erp-detail-row"><span>희망 납품일</span>{selected.desiredDate||'미지정'}</div>{orderItems(selected).map((i,index)=><div className="erp-detail-row" key={index}><strong>{i.name} × {i.qty}</strong>{won(i.amount)}</div>)}<div className="erp-detail-row"><span>합계 · 부가세 포함</span><strong>{won(selected.totalAmount)}</strong></div>{selected.note&&<p className="erp-detail-note">{selected.note}</p>}<Link href={`/admin/orders/${selected.id}`} className="erp-detail-action">주문 관리 화면에서 열기 →</Link></>}</SheetContent></Sheet>

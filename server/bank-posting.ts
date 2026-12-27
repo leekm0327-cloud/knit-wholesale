@@ -20,9 +20,10 @@ export function registerBankPosting(app:Express,db:Database.Database,owner:Reque
  const day=(r:any)=>`${r.at.slice(0,4)}-${r.at.slice(4,6)}-${r.at.slice(6,8)}`;
  app.get(prefix+'/:id/posting',owner,safe((req,res)=>{
   const id=idSchema.parse(req.params.id);get(id);
-  res.json({environment,history:db.prepare(`SELECT * FROM ${table} WHERE bank_id=? ORDER BY id DESC`).all(id),categories:db.prepare("SELECT name,sector FROM fixed_cost_items WHERE active=1 AND cost_type IN ('cogs','sga') ORDER BY sort_order,id").all()});
+  res.json({environment,history:db.prepare(`SELECT * FROM ${table} WHERE bank_id=? ORDER BY id DESC`).all(id),categories:db.prepare("SELECT name,sector FROM fixed_cost_items WHERE active=1 AND cost_type IN ('cogs','sga','nonop') ORDER BY sort_order,id").all()});
  }));
- const postInsideTransaction=(id:number,p:z.infer<typeof request>,actor:number)=>{
+ // checked: 비용 자동 반영은 겹치는 기록을 먼저 가려내고, 부가세 납부처럼 손익에서 빠지는 항목도 지출 장부에 적는다. 손익 제외는 재무제표가 한다.
+ const postInsideTransaction=(id:number,p:z.infer<typeof request>,actor:number,checked=false)=>{
   let postingId:number|bigint=0;
    const row=get(id);
    if(environment==='production'&&!p.confirmProduction)throw new Error('운영 장부 반영 확인이 필요합니다.');
@@ -39,10 +40,10 @@ export function registerBankPosting(app:Express,db:Database.Database,owner:Reque
    if(p.kind==='payment'){
     if(p.category||p.sector||!p.customerId||!db.prepare("SELECT id FROM customers WHERE id=? AND role='customer'").get(p.customerId))throw new Error('수금 거래처를 선택해 주세요.');
    }else{
-    if(p.customerId||!p.category||!p.sector||!db.prepare("SELECT id FROM fixed_cost_items WHERE name=? AND active=1 AND cost_type IN ('cogs','sga')").get(p.category))throw new Error('사용 중인 비용 항목과 사업 부문을 선택해 주세요.');
+    if(p.customerId||!p.category||!p.sector||!db.prepare(`SELECT id FROM fixed_cost_items WHERE name=? AND active=1${checked?'':" AND cost_type IN ('cogs','sga','nonop')"}`).get(p.category))throw new Error('사용 중인 비용 항목과 사업 부문을 선택해 주세요.');
    }
 
-   if(environment==='production'){
+   if(environment==='production'&&!checked){
     const duplicate=p.kind==='expense'?db.prepare('SELECT id FROM expenses WHERE expense_date=? AND amount=? AND category=? AND sector=?').get(day(row),amount,p.category,p.sector):db.prepare('SELECT id FROM payments WHERE paid_at=? AND amount=? AND customer_id=?').get(day(row),amount,p.customerId);
     if(duplicate)throw new Error('같은 날짜·금액의 장부 기록이 있습니다. 기존 기록 연결을 확인해 주세요.');
    }
@@ -62,14 +63,16 @@ export function registerBankPosting(app:Express,db:Database.Database,owner:Reque
   const postingId=db.transaction(()=>postInsideTransaction(id,p,req.session.userId))();
   res.json({id:postingId,environment,message:environment==='test'?'테스트 장부에 반영했습니다.':'운영 장부에 반영했습니다.'});
  }));
+ const cancelInsideTransaction=(id:number,postingId:number,reason:string,actor:number)=>{
+   get(id);const existing=db.prepare(`SELECT * FROM ${table} WHERE id=? AND bank_id=?`).get(postingId,id) as any;if(!existing)throw new Error('반영 기록이 없습니다.');if(existing.cancelled_at)return;
+   db.prepare(`UPDATE ${table} SET cancelled_by=?,cancelled_at=?,cancel_reason=? WHERE id=? AND cancelled_at IS NULL`).run(actor,Date.now(),reason,postingId);
+   if(environment==='production'&&existing.ledger_id){db.prepare(`DELETE FROM ${existing.kind==='expense'?'expenses':'payments'} WHERE id=?`).run(existing.ledger_id);}
+   db.prepare(`INSERT INTO ${audit}(bank_id,action,actor,at,detail) VALUES(?,?,?,?,?)`).run(id,'cancel',actor,Date.now(),JSON.stringify({postingId,reason}));
+ };
  app.post(prefix+'/:id/posting/:postingId/cancel',owner,safe((req,res)=>{
   const id=idSchema.parse(req.params.id),postingId=idSchema.parse(req.params.postingId),p=z.object({reason:z.string().trim().min(1).max(500)}).parse(req.body);
-  db.transaction(()=>{
-   get(id);const existing=db.prepare(`SELECT * FROM ${table} WHERE id=? AND bank_id=?`).get(postingId,id) as any;if(!existing)throw new Error('반영 기록이 없습니다.');if(existing.cancelled_at)return;
-   db.prepare(`UPDATE ${table} SET cancelled_by=?,cancelled_at=?,cancel_reason=? WHERE id=? AND cancelled_at IS NULL`).run(req.session.userId,Date.now(),p.reason,postingId);
-   if(environment==='production'&&existing.ledger_id){db.prepare(`DELETE FROM ${existing.kind==='expense'?'expenses':'payments'} WHERE id=?`).run(existing.ledger_id);}
-   db.prepare(`INSERT INTO ${audit}(bank_id,action,actor,at,detail) VALUES(?,?,?,?,?)`).run(id,'cancel',req.session.userId,Date.now(),JSON.stringify({postingId,reason:p.reason}));
-  })();res.json({ok:true});
+  db.transaction(()=>cancelInsideTransaction(id,postingId,p.reason,req.session.userId))();res.json({ok:true});
  }));
  app.get(environment==='test'?'/api/admin/bank-test-ledger':'/api/admin/bank-live-ledger',owner,safe((_req,res)=>res.json({environment,expenses:db.prepare(`SELECT category,sector,sum(amount) AS amount,count(*) AS count FROM ${table} WHERE cancelled_at IS NULL AND kind='expense' GROUP BY category,sector`).all(),payments:db.prepare(`SELECT p.customer_id AS customerId,c.business_name AS name,sum(p.amount) AS amount,count(*) AS count FROM ${table} p LEFT JOIN customers c ON c.id=p.customer_id WHERE p.cancelled_at IS NULL AND p.kind='payment' GROUP BY p.customer_id,c.business_name`).all()})));
+ return {post:postInsideTransaction,cancel:cancelInsideTransaction};
 }
