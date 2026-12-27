@@ -199,7 +199,7 @@ function Reader() {
   const key = act.data?.key, live = !!q.data?.expiresAt;
   const copy = async () => { try { await navigator.clipboard.writeText(key!); setCopied(true); } catch { setCopied(false); } };
   return <section className="ov-block" aria-labelledby="al-reader"><h2 id="al-reader">Claude 읽기 열쇠</h2>
-    <p className="ov-quiet al-line">카드 내역, 지출, 직원 발주 기록을 읽기만 합니다. 고치거나 지울 수 없고, 카드번호, 급여 받는 사람과 발주한 직원 이름은 보내지 않습니다.</p>
+    <p className="ov-quiet al-line">카드 내역, 지출, 직원 발주 기록과 도매 주문, 입금과 미수금, 원두 매입과 지급을 읽기만 합니다. 고치거나 지울 수 없습니다. 카드번호, 급여 받는 사람과 발주한 직원 이름은 보내지 않고, 거래처는 상호만 보냅니다.</p>
     <p className="os-acts al-register">
       <button type="button" disabled={act.isPending} onClick={() => (!live || confirm("새로 만들면 지금 열쇠는 바로 끊깁니다. 계속할까요?")) && act.mutate("POST")}>{live ? "새로 만들기" : "열쇠 만들기"}</button>
       {live && <button type="button" disabled={act.isPending} onClick={() => act.mutate("DELETE")}>끊기</button>}</p>

@@ -11,8 +11,9 @@ import { kstYmdFromTs } from "../shared/orderDate";
 import { safeRoute, ymd } from "./auto-job";
 import { cardCurrency, takenExpenses } from "./cost-auto";
 import { matchSupplies } from "./supply-match";
+import { readWholesale } from "./wholesale-reader";
 
-const DAY = 86400000, LIFE = 30 * DAY, MAX_DAYS = 93;
+const DAY = 86400000, LIFE = 30 * DAY, MAX_DAYS = 93, WHOLESALE_DAYS = 400;
 const PEOPLE = /급여|인건비|상여|퇴직|월급|알바|4대/;
 const digest = (key: string) => createHash("sha256").update("knit-cost-reader:" + key).digest();
 
@@ -50,13 +51,15 @@ export function registerCostReader(app: Express, db: Database.Database, owner: R
     await log(req, "auto_ledger.reader", "비용 읽기 열쇠 끊음");
     res.json(view());
   }));
-  app.get("/api/read/costs", safeRoute((req, res) => {
+  const read = (path: string, max: number, make: (from: string, to: string) => unknown) => app.get(path, safeRoute((req, res) => {
     const key = /^Bearer (knitread_[0-9a-f]{64})$/.exec(String(req.headers.authorization ?? ""))?.[1], r = row();
     if (!key || !r || !timingSafeEqual(digest(key), r.hash)) return void res.status(401).json({ message: "읽기 열쇠가 없거나 끊겼습니다." });
     const today = kstYmdFromTs(now()), from = ymd.parse(req.query.from ?? today.slice(0, 8) + "01"), to = ymd.parse(req.query.to ?? today);
     const days = (Date.parse(to) - Date.parse(from)) / DAY;
-    if (days < 0 || days > MAX_DAYS) return void res.status(400).json({ message: `기간은 ${MAX_DAYS}일 안에서 골라 주세요.` });
+    if (days < 0 || days > max) return void res.status(400).json({ message: `기간은 ${max}일 안에서 골라 주세요.` });
     db.prepare("UPDATE cost_reader SET last_read_at=? WHERE id=1").run(now());
-    res.json(readCosts(db, status(), from, to));
+    res.json(make(from, to));
   }));
+  read("/api/read/costs", MAX_DAYS, (from, to) => readCosts(db, status(), from, to));
+  read("/api/read/wholesale", WHOLESALE_DAYS, (from, to) => readWholesale(db, from, to));
 }
