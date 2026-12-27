@@ -39,6 +39,7 @@ export const adminNavigation = [
  {path:"/admin/sources",label:"자료 지도",owner:true,group:"overview"},
  {path:"/admin/online-sales",label:"온라인 매출 반영",owner:true,group:"online"},
  {path:"/admin/auto-ledger",label:"매출·비용 자동 반영",owner:true,group:"finance"},
+ {path:"/admin/cost-sides",label:"매장 비용 옮기기",owner:true,group:"finance"},
  {path:"/admin/dessert-items",label:"디저트 목록",owner:false,group:"store"},
  {path:"/admin/review-alerts",label:"새 리뷰",owner:false,group:"online"},
  {path:"/admin/smartstore-orders",label:"스마트스토어 주문",owner:false,group:"online"},

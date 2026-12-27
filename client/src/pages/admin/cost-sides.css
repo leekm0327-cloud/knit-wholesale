@@ -1,0 +1,34 @@
+.cd-page {max-width:760px}
+.cd-month {display:flex; align-items:center; gap:20px; margin-bottom:8px}
+.cd-month b {font-size:15px; font-weight:620}
+.ov-page :is(.cd-month,.cd-undo) button {background:none; padding:0; min-height:44px; font-size:13px; text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:1px}
+.cd-note {font-weight:560; margin-top:4px}
+.cd-compare b {font-weight:620}
+.cd-block {margin-top:32px}
+.cd-block>.ov-quiet {margin-top:6px}
+.cd-list {margin-top:10px}
+.cd-list li {border-top:1px solid var(--knit-rule)}
+.cd-list :is(label,li>div) {display:flex; gap:4px 12px; align-items:flex-start; padding:11px 0}
+.cd-list label {cursor:pointer}
+.cd-list li>div {flex-wrap:wrap}
+.cd-list input {width:18px; height:18px; flex:none; margin-top:1px; accent-color:var(--knit-action)}
+.cd-list span {flex:1; min-width:0}
+.cd-list b {font-weight:600}
+.cd-list small {display:block; font-size:12px; color:var(--knit-muted)}
+.cd-page em {font-style:normal; font-variant-numeric:tabular-nums; white-space:nowrap}
+body .cd-page .cd-list select {font-size:13px; width:128px; height:32px; padding:0 18px 0 0; background-color:transparent; border:0; border-bottom:1px solid var(--knit-rule); border-radius:0; color:var(--knit-muted)}
+body .cd-page .cd-list select[data-picked] {color:var(--knit-ink); font-weight:600; border-color:var(--knit-ink)}
+.cd-rest summary {cursor:pointer; min-height:44px; padding:11px 0}
+.cd-rest li {display:flex; justify-content:space-between; padding:7px 0; border-top:1px solid var(--knit-rule)}
+.cd-rest .ov-quiet {margin-top:6px}
+.cd-bar {position:sticky; bottom:0; z-index:5; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 24px; padding:10px 0; margin-top:20px; background:var(--knit-paper,#fff); border-top:1px solid var(--knit-ink)}
+.cd-bar b {font-weight:620; font-size:14px}
+.cd-bar small {display:block; font-size:12px; color:var(--knit-muted)}
+.ov-page .cd-bar button {min-height:44px; font-size:14px}
+.ov-page .cd-bar [data-go] {font-weight:620}
+@media (max-width:767px) {
+  body .cd-page .cd-list select {font-size:16px; height:44px; width:100%}
+  .cd-compare :is(th,td) {padding-left:8px}
+  .cd-bar {padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  .cd-bar .os-acts:has(button+button) {width:100%; justify-content:space-between}
+}

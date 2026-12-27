@@ -35,6 +35,7 @@ import { registerCustomerActivityRoutes } from "./customer-activity";
 import { registerAutomationRoutes, startAutomation, createBackupFile, runJob } from "./automation";
 import { ONLINE_JOB, registerOnlineSales } from "./online-sales";
 import { registerAutoLedger } from "./auto-ledger";
+import { registerCostSides } from "./cost-sides";
 import { manageUrl, readCardLines } from "./barobill-card";
 import { createTossClient } from "./tossplace-client";
 import { registerSites } from "./sites";
@@ -345,6 +346,8 @@ export async function registerRoutes(
   const bankConnection = registerBankReview(app, sqlite, requireOwner);
   registerAutoLedger(app, sqlite, requireOwner, { toss: createTossClient(), bank: bankLive, cards: async (from, to) => readCardLines(from, to, bankConnection("production")), manage: async (source) => manageUrl(source, bankConnection("production")) },
     (key) => runJob(key, "manual"), async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "auto_ledger", targetId: "", summary }));
+  registerCostSides(app, sqlite, requireOwner, { bank: bankLive, statement: (from, to) => storage.getFinancialStatement(from, to, false) },
+    async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "expense", targetId: "", summary }));
   registerPurchaseLinks(app, sqlite, requireAdmin);
   const beanFlow = registerBeanFlow(app, sqlite, requireAdmin, requireOwner, {
     credentials: bankConnection, notifyCustomer: notifyProcessed, smsTarget: completionSmsTarget,

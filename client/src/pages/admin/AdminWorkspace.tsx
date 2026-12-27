@@ -37,7 +37,7 @@ const sections: Record<string, { title: string; paths: string[] }[]> = {
  ],
  finance: [
   { title: "경영 성과", paths: ["dashboard-pnl", "financials"] },
-  { title: "지출 관리", paths: ["money", "expense-import", "expense-cleanup", "expense-duplicates"] },
+  { title: "지출 관리", paths: ["money", "cost-sides", "expense-import", "expense-cleanup", "expense-duplicates"] },
   { title: "수금과 지급", paths: ["bank-review", "balances", "supplier-payments", "supplier-balances"] },
   { title: "월말 정산", paths: ["settlement-review", "tax-invoices"] },
  ],
