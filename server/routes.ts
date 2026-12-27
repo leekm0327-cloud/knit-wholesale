@@ -35,7 +35,7 @@ import { registerCustomerActivityRoutes } from "./customer-activity";
 import { registerAutomationRoutes, startAutomation, createBackupFile, runJob } from "./automation";
 import { ONLINE_JOB, registerOnlineSales } from "./online-sales";
 import { registerAutoLedger } from "./auto-ledger";
-import { readCardLines } from "./barobill-card";
+import { manageUrl, readCardLines } from "./barobill-card";
 import { createTossClient } from "./tossplace-client";
 import { registerSites } from "./sites";
 import { registerAlimtalkRoutes, sendOrderReceived, sendOrderAlertSms, sendOwnerSms } from "./alimtalk";
@@ -343,7 +343,7 @@ export async function registerRoutes(
   registerOnlineSales(app, sqlite, requireOwner, { cafe24, smartstore }, () => runJob(ONLINE_JOB, "manual"),
     async (req, action, targetId, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "online_sales", targetId, summary }));
   const bankConnection = registerBankReview(app, sqlite, requireOwner);
-  registerAutoLedger(app, sqlite, requireOwner, { toss: createTossClient(), bank: bankLive, cards: async (from, to) => readCardLines(from, to, bankConnection("production")) },
+  registerAutoLedger(app, sqlite, requireOwner, { toss: createTossClient(), bank: bankLive, cards: async (from, to) => readCardLines(from, to, bankConnection("production")), manage: async (source) => manageUrl(source, bankConnection("production")) },
     (key) => runJob(key, "manual"), async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "auto_ledger", targetId: "", summary }));
   registerPurchaseLinks(app, sqlite, requireAdmin);
   const beanFlow = registerBeanFlow(app, sqlite, requireAdmin, requireOwner, {

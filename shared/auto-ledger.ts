@@ -43,6 +43,8 @@ export type CostAutoStatus = JobState & {
   written: { date: string; count: number; amount: number }[]; // 자동으로 넣지 않은 지출. 겹치는지 알려 준다
   categories: { name: string; sector: string }[];
 };
+/** 비용 읽기 열쇠. 없거나 끊겼으면 expiresAt이 null. */
+export type CostReaderStatus = { expiresAt: number | null; lastReadAt: number | null };
 export type AutoLedgerStatus = {
   store: StoreAutoStatus; cost: CostAutoStatus;
   online: { enabled: boolean; failed: boolean; until: string | null };

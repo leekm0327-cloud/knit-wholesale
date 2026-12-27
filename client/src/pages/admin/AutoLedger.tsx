@@ -5,7 +5,7 @@ import { AdminLayout } from "@/components/AdminLayout";
 import { useAuth } from "@/lib/auth";
 import { errMsg, won, wonNum } from "@/lib/format";
 import { apiRequest } from "@/lib/queryClient";
-import { COST_SOURCES, LEDGER_START_LIMIT, type AutoLedgerStatus, type CostAction, type CostActionKind, type CostAsk, type CostAutoStatus, type CostSource, type JobState, type StoreAutoStatus, type StoreDay } from "@shared/auto-ledger";
+import { COST_SOURCES, LEDGER_START_LIMIT, type AutoLedgerStatus, type CostAction, type CostActionKind, type CostAsk, type CostAutoStatus, type CostReaderStatus, type CostSource, type JobState, type StoreAutoStatus, type StoreDay } from "@shared/auto-ledger";
 import { SECTORS, SECTOR_LABEL } from "@shared/schema";
 import "./owner-overview.css";
 import "./online-sales.css";
@@ -105,9 +105,10 @@ function Costs({ s, busy, send }: { s: CostAutoStatus; busy: boolean; send: Send
       extra={<fieldset><legend>읽는 곳</legend>{(["bank", "card"] as const).map((x) => <label key={x}>
         <input type="checkbox" checked={sources.includes(x)} onChange={(e) => setSources((["bank", "card"] as const).filter((k) => (k === x ? e.target.checked : sources.includes(k))))} />
         <span>{COST_SOURCES[x]}{x === "card" && s.cards !== null && <small className="al-count">{s.cards}장</small>}</span></label>)}</fieldset>}>
-      {sources.includes("card") && !s.cards && <p className="ov-quiet al-line">카드는 바로빌에서 카드조회를 신청하고 카드를 등록해야 읽을 수 있습니다.</p>}
+      {sources.includes("card") && !s.cards && <p className="ov-quiet al-line">아직 읽은 카드가 없습니다. 아래에서 카드를 등록해 주세요.</p>}
       {!s.enabled && s.ready.count > 0 && <p className="ov-quiet al-line">켜면 최근 30일 기준 {s.ready.count}건, {won(s.ready.amount)}이 저절로 들어갑니다. 시작일 이후 것만 넣습니다.</p>}
     </Job>
+    {s.connected && <Register />}
     {s.asks.length > 0 && <div className="al-list"><h3>정할 것 {s.asks.length}건</h3>
       <p className="ov-quiet">한 번 정하면 같은 곳은 다음부터 저절로 들어갑니다. 쇼핑몰처럼 살 때마다 용도가 다른 곳은 ‘다음부터 이대로’를 꺼 주세요.</p>
       <ul>{shown.map((a) => <Ask key={`${a.source}${a.id}`} a={a} categories={s.categories} busy={busy || s.running} send={send} />)}</ul>
@@ -118,10 +119,44 @@ function Costs({ s, busy, send }: { s: CostAutoStatus; busy: boolean; send: Send
         <tbody>{s.recent.map((a) => <Done key={a.id} a={a} busy={busy || s.running} send={send} />)}</tbody></table></details>}
   </section>;
 }
+/** 카드사와 은행 정보는 바로빌 창에서만 적는다. 창은 누른 즉시 열어야 휴대폰에서 막히지 않는다. */
+function Register() {
+  const open = useMutation({ mutationFn: async ({ source, w }: { source: CostSource; w: Window | null }) => {
+    if (!w) throw new Error("새 창이 막혔습니다. 브라우저에서 팝업을 허용한 뒤 다시 눌러 주세요.");
+    w.opener = null;
+    try { w.location.href = (await (await apiRequest("POST", `${API}/manage/${source}`, {})).json()).url; } catch (e) { w.close(); throw e; }
+  } });
+  const go = (source: CostSource) => open.mutate({ source, w: window.open("about:blank", "_blank") });
+  return <div className="al-register"><p className="os-acts">
+      <button type="button" disabled={open.isPending} onClick={() => go("card")}>카드 등록</button>
+      <button type="button" disabled={open.isPending} onClick={() => go("bank")}>통장 추가</button></p>
+    <p className="ov-quiet">바로빌 창이 열립니다. 카드는 수집대상을 ‘승인내역’으로 골라 주세요. 등록한 뒤에는 바꿀 수 없습니다. 등록한 카드와 통장마다 바로빌 충전금에서 월 요금이 빠집니다.</p>
+    {open.error && <p className="ov-caution" role="alert">{errMsg(open.error)}</p>}</div>;
+}
 function Done({ a, busy, send }: { a: CostAction; busy: boolean; send: Send }) {
   return <tr><th scope="row">{a.name}<small>{day(a.date)} · {COST_SOURCES[a.source]} {a.tail}</small></th><td>{wonNum(a.amount)}</td>
     <td>{a.category || kindText[a.kind]}<small>{a.kind === "link" ? "이미 적은 지출" : a.auto ? "자동" : "직접 정함"}</small></td>
     <td><span className="os-acts"><button type="button" disabled={busy} aria-label={`${a.name} 되돌리기`} onClick={() => send("POST", `/cost/actions/${a.id}/undo`, {})}>되돌리기</button></span></td></tr>;
+}
+
+/** Claude가 비용을 읽을 때 쓰는 열쇠. 원문은 만든 직후 한 번만 보인다. */
+function Reader() {
+  const path = "/api/admin/cost-reader", qc = useQueryClient(), [copied, setCopied] = useState(false);
+  const q = useQuery<CostReaderStatus>({ queryKey: [path], staleTime: 0 });
+  const act = useMutation({ mutationFn: async (method: "POST" | "DELETE") => (await apiRequest(method, path)).json() as Promise<CostReaderStatus & { key?: string }>,
+    onSuccess: ({ expiresAt, lastReadAt }) => { setCopied(false); qc.setQueryData([path], { expiresAt, lastReadAt }); } });
+  const key = act.data?.key, live = !!q.data?.expiresAt;
+  const copy = async () => { try { await navigator.clipboard.writeText(key!); setCopied(true); } catch { setCopied(false); } };
+  return <section className="ov-block" aria-labelledby="al-reader"><h2 id="al-reader">Claude 읽기 열쇠</h2>
+    <p className="ov-quiet al-line">카드 내역과 지출을 읽기만 합니다. 고치거나 지울 수 없고, 카드번호와 급여 받는 사람 이름은 보내지 않습니다.</p>
+    <p className="os-acts al-register">
+      <button type="button" disabled={act.isPending} onClick={() => (!live || confirm("새로 만들면 지금 열쇠는 바로 끊깁니다. 계속할까요?")) && act.mutate("POST")}>{live ? "새로 만들기" : "열쇠 만들기"}</button>
+      {live && <button type="button" disabled={act.isPending} onClick={() => act.mutate("DELETE")}>끊기</button>}</p>
+    {live && <p className="ov-quiet al-line">{when(q.data!.expiresAt!)}에 저절로 끊깁니다. {q.data!.lastReadAt ? `마지막으로 읽은 때는 ${when(q.data!.lastReadAt)}입니다.` : "아직 읽은 적이 없습니다."}</p>}
+    {key && <div className="al-key"><code>{key}</code><p className="os-acts"><button type="button" onClick={copy}>{copied ? "복사했습니다" : "복사"}</button></p>
+      <p className="ov-caution">이 화면을 벗어나면 다시 볼 수 없습니다. 대화창에는 붙여 넣지 말고 Claude 환경 설정의 네트워크 비밀값에만 넣어 주세요.</p></div>}
+    {(act.error || q.error) && <p className="ov-caution" role="alert">{errMsg(act.error || q.error)}</p>}
+  </section>;
 }
 
 export default function AutoLedger() {
@@ -151,6 +186,7 @@ export default function AutoLedger() {
       {change.error && <p className="ov-caution os-error" role="alert">{errMsg(change.error)}</p>}
       <Costs s={s.cost} busy={change.isPending} send={send} />
       <Store s={s.store} busy={change.isPending} send={send} />
+      <Reader />
       <p className="ov-quiet al-note">카드대금, 본인 계좌 이체, 공장 지급은 비용으로 넣지 않습니다. 이미 다른 곳에서 잡히기 때문입니다.
         카드 매출 수수료와 판매처 수수료는 입금 전에 빠져 통장에 나오지 않으므로 <Link href="/admin/money">지출</Link>에 직접 적어 주세요. 쿠팡과 Partner 매출은 아직 들어오지 않습니다.</p>
     </>}

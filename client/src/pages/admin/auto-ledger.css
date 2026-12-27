@@ -34,3 +34,7 @@ body .al-page .al-pick input:not([type=checkbox]) {width:100px; padding:0}
   body .al-page .al-pick :is(select,input:not([type=checkbox])) {font-size:16px; height:44px; max-width:46%}
   .al-page .al-days :is(th,td):last-child {white-space:normal; width:34%}
 }
+.al-register {margin-top:18px}
+.al-key {margin-top:16px; padding-top:14px; border-top:1px solid var(--knit-rule); max-width:760px}
+.al-key code {display:block; font-size:12px; overflow-wrap:anywhere; user-select:all}
+.al-key p {margin-top:8px}

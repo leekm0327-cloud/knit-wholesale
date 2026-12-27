@@ -7,7 +7,7 @@ process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "knit-ledger-"));
 process.env.INITIAL_ADMIN_PASSWORD ||= "test-only-password";
 process.env.SESSION_SECRET ||= "test-only-session-secret-0123456789abcdef";
 const { createTossClient, sumTossOrders } = await import("../../server/tossplace-client");
-const { readCardLines, normalizeCardLine } = await import("../../server/barobill-card");
+const { readCardLines, normalizeCardLine, manageUrl } = await import("../../server/barobill-card");
 const { sqlite: db, storage } = await import("../../server/storage") as any;
 const { registerAutomationRoutes, runJob } = await import("../../server/automation");
 const { registerAutoLedger } = await import("../../server/auto-ledger");
@@ -61,6 +61,10 @@ assert.deepEqual([got.cards, got.lines.map((l) => [l.key, l.amount, l.type, l.me
 assert(!JSON.stringify(got).includes("1234567890123456"), "카드번호를 남기지 않는다"); assert(calls[1].includes("<StartDate>20261201<"));
 cardXml = "<CardInfo><CardNum>-50101</CardNum></CardInfo>"; assert.equal((await readCardLines("2026-12-01", "2026-12-02", creds)).cards, 0);
 cardXml = "<CardInfo><CardNum>-10002</CardNum></CardInfo>"; await assert.rejects(readCardLines("2026-12-01", "2026-12-02", creds), /-10002/);
+// 등록 창 주소: 바로빌 https 주소만 넘긴다
+{ let asked = "", reply = "https://www.barobill.co.kr/x?t=1&amp;u=2"; globalThis.fetch = (async (u: any, init: any) => { asked = String(u); return soap(String(init.body).includes("<GetCardManagementURL") ? "GetCardManagementURL" : "GetBankAccountManagementURL", reply); }) as any;
+  assert.equal(await manageUrl("card", creds), "https://www.barobill.co.kr/x?t=1&u=2"); assert.match(asked, /CARD\.asmx$/); await manageUrl("bank", creds); assert.match(asked, /BANKACCOUNT\.asmx$/);
+  reply = "-10002"; await assert.rejects(manageUrl("card", creds), /-10002/); for (reply of ["http://www.barobill.co.kr/", "https://barobill.co.kr.evil.test/", "x"]) await assert.rejects(manageUrl("card", creds), /주소/); }
 globalThis.fetch = realFetch;
 const raw = (o: object) => normalizeCardLine({ HistoryKey: "x", ApprovalDT: "20261225101010", ApprovalType: "승인", ApprovalAmount: "1000", ...o }, "1111222233334444");
 assert.deepEqual([raw({ ApprovalAmount: "12.50" }).currency, raw({ UseLocation: "해외" }).currency, raw({ CurrencyCode: "USD", ApprovalAmount: "12.5" }).amount, raw({ ApprovalType: "승인 취소", ApprovalAmount: "-1000" }).type, raw({ ApprovalAmount: "-1,000" }).amount, raw({ ApprovalType: "?" }).type], ["외화", "외화", 12.5, "refund", 1000, "unknown"]);
@@ -77,6 +81,7 @@ const asks: string[] = [], logs: string[] = [];
 registerAutoLedger(app, db, owner, {
   toss: { configured: () => tossOn, orders: async (from: string) => { asks.push(from); if (tossError) throw new Error(tossError); return shop; } },
   bank: () => ({ ...bankLive(), configured: () => true, sync: async () => { if (bankError) throw new Error(bankError); return { received: 0, added: 0 }; } }),
+  manage: async (source: string) => { if (source === "bank") throw new Error("secret detail"); return "https://www.barobill.co.kr/card"; },
   cards: async () => { if (cardError) throw new Error(cardError); return { cards: cardCount, lines: cards }; },
 }, (key: string) => runJob(key, "manual"), async (_r: any, _a: string, s: string) => { logs.push(s); }, () => clock);
 const server = app.listen(0); await new Promise((r) => server.once("listening", r));
@@ -211,6 +216,25 @@ cardError = "카드 끊김"; bank("2026-12-26", 52000, "우유상회"); c = awai
 cardCount = 0; c = await check("cost"); assert.match(c.lastMessage, /등록된 카드가 없습니다/); cardCount = 1;
 
 // 토탈 대시보드에 한 번만 나온다
+// ── 비용 읽기 열쇠: 대표만 만들고, 읽기만 되고, 끊기면 막힌다
+{ const root = `http://127.0.0.1:${(server.address() as any).port}`, admin = async (method: string) => { const r = await fetch(root + "/api/admin/cost-reader", { method }); return { status: r.status, body: await r.json() as any }; };
+  const read = async (key: string, q = "", method = "GET") => { const r = await fetch(root + "/api/read/costs" + q, { method, headers: { Authorization: "Bearer " + key } }); return { status: r.status, text: await r.text() }; };
+  session.adminRole = "manager"; for (const m of ["GET", "POST", "DELETE"]) assert.equal((await admin(m)).status, 403); session.adminRole = "owner";
+  assert.equal((await read("knitread_" + "0".repeat(64))).status, 401);
+  const made = await admin("POST"), key = made.body.key; assert.match(key, /^knitread_[0-9a-f]{64}$/); assert(!("key" in (await admin("GET")).body));
+  assert(!JSON.stringify(db.prepare("SELECT hex(hash) h FROM cost_reader").all()).toLowerCase().includes(key.slice(9)));
+  db.prepare("INSERT INTO expenses(expense_date,category,amount,memo,sector,created_at) VALUES('2026-12-05','급여',777001,'홍길동','common',0),('2026-12-05','소모품',777002,'손으로 적음','store',0)").run();
+  const before = db.prepare("SELECT (SELECT COUNT(*) FROM expenses) e,(SELECT COUNT(*) FROM cost_actions) a,(SELECT group_concat(state) FROM card_lines) c").get();
+  const ok = await read(key, "?from=2026-12-01&to=2026-12-31"); assert.equal(ok.status, 200); const out = JSON.parse(ok.text);
+  assert(out.card.length > 0 && out.expenses.length > 0); assert(!ok.text.includes("홍길동")); assert(ok.text.includes("손으로 적음")); assert(out.expenses.every((e: any) => e.source !== "bank" || e.memo === ""));
+  for (const c of out.card) assert.deepEqual(Object.keys(c).sort(), ["amount", "at", "by", "category", "currency", "name", "sector", "state", "type"]);
+  assert(out.asks.every((a: any) => !("tail" in a)));
+  assert.deepEqual(db.prepare("SELECT (SELECT COUNT(*) FROM expenses) e,(SELECT COUNT(*) FROM cost_actions) a,(SELECT group_concat(state) FROM card_lines) c").get(), before);
+  assert.equal((await read(key, "?from=2026-01-01&to=2026-12-31")).status, 400); assert.equal((await read(key, "?from=x")).status, 400); for (const m of ["POST", "PUT", "DELETE"]) assert.equal((await read(key, "", m)).status, 404);
+  session.adminRole = "none"; assert.equal((await fetch(root + "/api/admin/auto-ledger", { headers: { Authorization: "Bearer " + key } })).status, 403); session.adminRole = "owner";
+  const next = (await admin("POST")).body.key; assert.equal((await read(key)).status, 401); assert.equal((await read(next)).status, 200); assert((await admin("GET")).body.lastReadAt);
+  db.prepare("UPDATE cost_reader SET expires_at=1").run(); assert.equal((await read(next)).status, 401); assert.equal((await admin("GET")).body.expiresAt, null);
+  const last = (await admin("POST")).body.key; await admin("DELETE"); assert.equal((await read(last)).status, 401); }
 const { registerOwnerOverview } = await import("../../server/owner-overview"), { registerWorkspaceFeatures } = await import("../../server/workspace-features");
 await import("../../server/staff-storage"); (await import("../../server/supply-workflow")).initSupplyWorkflow(db); (await import("../../server/schedule-approval")).initScheduleApproval(db);
 registerWorkspaceFeatures(express(), db, { admin: owner, owner, staff: owner }, storage); registerOwnerOverview(express(), db, owner, storage);
@@ -218,8 +242,10 @@ const o = await readOwnerOverview(db, storage, clock), keys = o.tasks!.map((t: a
 for (const k of ["cost-failed", "cost-ask"]) { assert(keys.includes(k), k); assert.equal(overviewParts.filter((p) => p.tasks.includes(k)).length, 1); }
 assert(o.autoChannels.includes("store")); assert(!JSON.stringify(logs).includes("undefined"));
 
+assert.equal((await call("POST", "/manage/card", {})).body.url, "https://www.barobill.co.kr/card"); assert.equal((await call("POST", "/manage/other", {}).catch(() => ({ status: 404 }))).status, 404);
+{ const x = await call("POST", "/manage/bank", {}); assert.equal(x.status, 409); assert(!x.body.message.includes("secret")); }
 await call("PUT", "/cost", { enabled: false, from: "2026-12-15", sources: ["bank"] }); bank("2026-12-26", 53000, "우유상회"); await check("cost"); assert(!ledger().some((e) => e.a === 53000), "끄면 넣지 않는다");
-session.adminRole = "manager"; for (const [m, p] of [["GET", ""], ["POST", "/cost/check"], ["PUT", "/cost"], ["POST", `/cost/bank/${kim}`]]) assert.equal((await call(m, p, m === "GET" ? undefined : {})).status, 403);
+session.adminRole = "manager"; for (const [m, p] of [["GET", ""], ["POST", "/cost/check"], ["PUT", "/cost"], ["POST", "/manage/card"], ["POST", `/cost/bank/${kim}`]]) assert.equal((await call(m, p, m === "GET" ? undefined : {})).status, 403);
 server.close();
 console.log("PASS auto ledger: toss totals, card parsing, store days, cost rules, duplicates, refunds, undo, failures, permissions");
 process.exit(0);

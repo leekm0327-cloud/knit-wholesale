@@ -54,7 +54,7 @@ function pendingLines(db: DB, from: string, sources: CostSource[]): Line[] {
 }
 
 /** 어느 지출이 이미 통장이나 카드 한 줄과 짝지어졌는지 */
-function takenExpenses(db: DB): Map<number, CostSource> {
+export function takenExpenses(db: DB): Map<number, CostSource> {
   const taken = new Map<number, CostSource>();
   for (const r of db.prepare("SELECT ledger_id AS id FROM bank_live_postings WHERE kind='expense' AND cancelled_at IS NULL AND ledger_id IS NOT NULL UNION SELECT target_id FROM bank_review WHERE environment='production' AND state='expense' AND target_id IS NOT NULL").all() as { id: number }[]) taken.set(r.id, "bank");
   for (const r of db.prepare("SELECT target_id AS id FROM cost_actions WHERE source='card' AND kind IN ('expense','link') AND undone_at IS NULL AND target_id IS NOT NULL").all() as { id: number }[]) taken.set(r.id, "card");

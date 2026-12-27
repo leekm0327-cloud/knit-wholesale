@@ -16,15 +16,16 @@ export type CardLine = {
   approvalNo: string; amount: number; currency: string; merchant: string; debit: boolean;
 };
 
-async function call(method: "GetCards" | "GetApprovalHistories", fields: Record<string, string | number>) {
+async function call(method: "GetCards" | "GetApprovalHistories" | "GetCardManagementURL" | "GetBankAccountManagementURL", fields: Record<string, string | number>) {
+  const what = method === "GetBankAccountManagementURL" ? "통장" : "카드";
   const body = builder.build({ "soap:Envelope": { "@_xmlns:soap": "http://schemas.xmlsoap.org/soap/envelope/", "soap:Body": { [method]: { "@_xmlns": NS, ...fields } } } });
   let r: Response;
   try {
-    r = await fetch("https://ws.baroservice.com/CARD.asmx", { method: "POST", headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: `"${NS}${method}"` }, body, signal: AbortSignal.timeout(25000), redirect: "error" });
-  } catch { throw new Error("바로빌 카드 응답을 받지 못했습니다. 잠시 뒤 다시 확인해 주세요."); }
-  if (!r.ok) throw new Error(`바로빌 카드 통신 오류 (${r.status})`);
+    r = await fetch(`https://ws.baroservice.com/${what === "통장" ? "BANKACCOUNT" : "CARD"}.asmx`, { method: "POST", headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: `"${NS}${method}"` }, body, signal: AbortSignal.timeout(25000), redirect: "error" });
+  } catch { throw new Error(`바로빌 ${what} 응답을 받지 못했습니다. 잠시 뒤 다시 확인해 주세요.`); }
+  if (!r.ok) throw new Error(`바로빌 ${what} 통신 오류 (${r.status})`);
   const response = parser.parse(await r.text())?.Envelope?.Body?.[method + "Response"];
-  if (!response) throw new Error("바로빌 카드 응답 형식을 확인할 수 없습니다.");
+  if (!response) throw new Error(`바로빌 ${what} 응답 형식을 확인할 수 없습니다.`);
   return response[method + "Result"];
 }
 
@@ -43,6 +44,15 @@ export function normalizeCardLine(row: any, number: string): CardLine {
     approvalNo: text(row.ApprovalNum), amount: currency === "KRW" ? Math.abs(Math.round(amount)) : Math.abs(amount), currency,
     merchant: text(row.StoreName) || "가맹점 이름 없음", debit: text(row.IsDebit).toLowerCase() === "true",
   };
+}
+
+/** 바로빌의 카드·통장 등록 창 주소. 로그인된 채로 열리고 60초만 쓸 수 있으므로 저장하거나 기록하지 않는다. */
+export async function manageUrl(source: "bank" | "card", c: BankCredentials): Promise<string> {
+  const result = text(await call(source === "bank" ? "GetBankAccountManagementURL" : "GetCardManagementURL", { CERTKEY: c.key, CorpNum: c.corp, ID: c.id, PWD: "" }));
+  if (/^-\d+$/.test(result)) throw new Error(`바로빌 등록 창을 열지 못했습니다 (${result}). 바로빌 연결 정보를 확인해 주세요.`);
+  let url: URL; try { url = new URL(result); } catch { throw new Error("바로빌 등록 창 주소를 확인할 수 없습니다."); }
+  if (url.protocol !== "https:" || !(url.hostname === "barobill.co.kr" || url.hostname.endsWith(".barobill.co.kr"))) throw new Error("바로빌 등록 창 주소를 확인할 수 없습니다.");
+  return url.href;
 }
 
 export async function readCardLines(from: string, to: string, c: BankCredentials): Promise<{ cards: number; lines: CardLine[] }> {
