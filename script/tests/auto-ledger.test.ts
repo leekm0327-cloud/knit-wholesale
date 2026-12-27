@@ -232,6 +232,12 @@ await call("POST", `/cost/actions/${act("문구점").id}/undo`, {}); assert(db.p
   supply("2026-12-20", "쇼핑몰", 11000, "종이컵 2"); supply("2026-12-22", "다른곳", 12000, "다른 데서 산 것"); supply("2026-12-23", "", 13000, "취소한 것", "cancelled"); supply("2026-12-10", "쇼핑몰", 14000, "너무 먼 날");
   c = (await state()).cost; assert.deepEqual([of(11000).supply, of(12000).supply, of(13000).supply, of(14000).supply], [{ date: "2026-12-20", vendor: "쇼핑몰", body: "종이컵 2", destination: "매장" }, null, null, null]);
   supply("2026-12-21", "쇼핑몰", 14000, "휴지"); supply("2026-12-22", "쇼핑몰", 14000, "휴지 또"); c = (await state()).cost; assert.equal(of(14000).supply.body, "휴지 또", "더 가까운 날과 맞춘다");
+  // 고르지 않은 쪽은 그대로 둔다
+  { await move({ ids: [of(13000).id], kind: "expense", category: "식자재" }); assert.deepEqual(row(13000), { c: "식자재", s: "popup" }); await move({ ids: [of(13000).id], kind: "expense", sector: "store" }); assert.deepEqual([row(13000), of(13000).category, of(13000).sector], [{ c: "식자재", s: "store" }, "식자재", "store"]);
+    assert.equal((await move({ ids: [of(13000).id], kind: "expense" })).status, 409); await move({ ids: [of(13000).id], kind: "personal" }); assert.equal((await move({ ids: [of(13000).id], kind: "expense", sector: "store" })).status, 409); await move({ ids: [of(13000).id], kind: "expense", category: "소모품", sector: "popup" });
+    // 공통으로 잘못 옮겨진 매장 원부자재만 다시 추천하고, 옮기면 사라진다
+    category("원부자재", "cogs"); await move({ ids: [of(14000).id], kind: "expense", category: "원부자재", sector: "common" }); assert.deepEqual(of(14000).suggest, { category: "원부자재", sector: "store" }); assert.equal(of(13000).suggest, null);
+    await move({ ids: [of(14000).id], kind: "expense", sector: "store" }); assert.deepEqual([of(14000).suggest, row(14000)], [null, { c: "원부자재", s: "store" }]); db.prepare("DELETE FROM fixed_cost_items WHERE name='원부자재'").run(); }
   // 추천 분류: 합쳐 결제한 발주와 일부 취소까지 맞추고, 품목으로 고른다
   { const { suggestUse } = await import("../../server/supply-match"), cats = [{ name: "원부자재" }, { name: "식자재(매장)" }, { name: "소모품·비품" }], use = (body: string, category = "소모품·비품", sector = "popup", destination = "") => { const u = suggestUse({ date: "", vendor: "", body, destination }, { category, sector }, cats); return u && `${u.category}/${u.sector}`; };
     assert.equal(use("바질 20g\n리코타 치즈 \n딜 10g"), "식자재(매장)/store"); assert.equal(use("탄산수 190ml\n크린콜 1L\n키친타올"), "소모품·비품/store"); assert.equal(use("얼그레이 티백 (팝업 준비용)"), "소모품·비품/popup");

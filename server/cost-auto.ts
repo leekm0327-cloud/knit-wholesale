@@ -243,6 +243,8 @@ export function createCostAuto(db: DB, clients: CostClients, now = () => Date.no
     return parts.join(" · ");
   });
 
+  // 2026-12-27 화면은 항목만 골라도 부문이 '공통'으로 바뀌었다. 그때 옮겨진 매장 원부자재만 다시 매장으로 추천한다. 소프트팩은 원래 공통이다.
+  const strayed = (r: { at: string; merchant: string; actor: number; category: string; sector: string }) => r.actor !== 0 && r.category === "원부자재" && r.sector === "common" && r.at < "20261228" && !r.merchant.includes("소프트팩");
   /** 카드로 넣은 지출과 개인 지출을 가게별로 묶는다. 금액과 항목은 지금 장부에 적힌 대로 보여 준다. */
   function places(from: string): CostPlace[] {
     const rows = db.prepare(`SELECT a.id,c.id AS line,c.at,c.merchant,a.kind,a.actor,COALESCE(e.amount,p.amount) AS amount,COALESCE(e.category,'') AS category,COALESCE(e.sector,'') AS sector FROM cost_actions a JOIN card_lines c ON c.id=a.line_id
@@ -252,36 +254,45 @@ export function createCostAuto(db: DB, clients: CostClients, now = () => Date.no
     for (const r of rows) {
       const key = merchantKey(r.merchant) || r.merchant, place: CostPlace = found.get(key) ?? { name: r.merchant, ask: asks.has(key), items: [] };
       const supply = supplies.get(r.line) ?? null, use = r.kind === "expense" ? suggestUse(supply, r, categories) : null;
-      // 사람이 정한 것에는 추천하지 않는다. 일부 취소는 원래 결제를 따라가야 하므로 분류가 다르면 다시 추천한다.
-      const suggest = use && (r.actor === 0 || (r.amount < 0 && (use.category !== r.category || use.sector !== r.sector))) ? use : null;
+      // 사람이 정한 것에는 추천하지 않는다.
+      let suggest = use && r.actor === 0 && r.amount > 0 ? use : null;
+      if (!suggest && r.kind === "expense" && strayed(r)) suggest = { category: r.category, sector: "store" };
       place.items.push({ id: r.id, at: r.at, amount: r.amount, kind: r.kind, category: r.category, sector: r.sector, auto: r.actor === 0, supply, suggest }); found.set(key, place);
+    }
+    // 일부 취소는 원래 결제를 따라간다.
+    for (const p of Array.from(found.values())) for (const back of p.items) {
+      const from = back.kind === "expense" && back.amount < 0 && back.supply ? p.items.find((i) => i.amount > 0 && i.kind === "expense" && i.supply?.date === back.supply!.date && i.supply.body === back.supply!.body) : undefined;
+      const to = from && (from.suggest ?? { category: from.category, sector: sectorOf(from.sector) });
+      if (to && (to.category !== back.category || to.sector !== back.sector)) back.suggest = to;
     }
     // 금액이 큰 곳부터. 나누는 도중에 자리가 바뀌지 않도록 확인 여부는 순서에 넣지 않는다.
     const weight = (p: CostPlace) => p.items.reduce((n, i) => n + Math.abs(i.amount), 0);
     return Array.from(found.values()).sort((a, b) => weight(b) - weight(a));
   }
-  const moveInput = z.object({ ids: z.array(z.number().int().positive()).min(1, "바꿀 내역을 골라 주세요.").max(500), kind: z.enum(["expense", "personal", "keep"]), category: z.string().trim().max(100).default(""), sector: sectorSchema.default("common") });
-  /** 카드로 넣은 여러 건을 한꺼번에 다시 정한다. 규칙은 바꾸지 않는다. keep은 지금 분류가 맞다는 뜻이다. */
+  const moveInput = z.object({ ids: z.array(z.number().int().positive()).min(1, "바꿀 내역을 골라 주세요.").max(500), kind: z.enum(["expense", "personal", "keep"]), category: z.string().trim().max(100).default(""), sector: sectorSchema.optional() });
+  /** 카드로 넣은 여러 건을 한꺼번에 다시 정한다. 규칙은 바꾸지 않는다. keep은 지금 분류가 맞다는 뜻이다. 항목이나 부문을 비워 보내면 그쪽은 지금 값을 그대로 둔다. */
   function move(body: unknown, actor: number) {
     const p = moveInput.parse(body), ids = Array.from(new Set(p.ids));
     if (job.busy()) throw new Conflict("확인하는 중입니다. 끝난 뒤 눌러 주세요.");
-    if (p.kind === "expense" && !costCategories(db).some((c) => c.name === p.category)) throw new Conflict("비용 항목을 골라 주세요.");
+    if (p.kind === "expense" && (p.category ? !costCategories(db).some((c) => c.name === p.category) : !p.sector)) throw new Conflict("비용 항목을 골라 주세요.");
     const total = db.transaction(() => ids.reduce((sum, id) => {
       const a = db.prepare("SELECT * FROM cost_actions WHERE id=? AND source='card' AND kind IN ('expense','personal') AND undone_at IS NULL").get(id) as any;
       const now = a && db.prepare(`SELECT amount FROM ${a.kind === "expense" ? "expenses" : "personal_ledger"} WHERE id=?`).get(a.target_id) as { amount: number } | undefined;
       if (!now) throw new Conflict("그사이 바뀐 내역이 있습니다. 새로 고쳐 주세요.");
       if (p.kind === "keep" || (p.kind === "personal" && a.kind === "personal")) db.prepare("UPDATE cost_actions SET actor=? WHERE id=?").run(actor, id);
       else if (p.kind === "expense" && a.kind === "expense") {
-        db.prepare("UPDATE expenses SET category=?,sector=? WHERE id=?").run(p.category, p.sector, a.target_id);
-        db.prepare("UPDATE cost_actions SET category=?,sector=?,actor=? WHERE id=?").run(p.category, p.sector, actor, id);
+        db.prepare("UPDATE expenses SET category=COALESCE(NULLIF(?,''),category),sector=COALESCE(?,sector) WHERE id=?").run(p.category, p.sector ?? null, a.target_id);
+        const e = db.prepare("SELECT category,sector FROM expenses WHERE id=?").get(a.target_id) as { category: string; sector: string };
+        db.prepare("UPDATE cost_actions SET category=?,sector=?,actor=? WHERE id=?").run(e.category, e.sector, actor, id);
       } else {
+        if (p.kind === "expense" && !p.category) throw new Conflict("개인 지출을 옮기려면 비용 항목을 골라 주세요.");
         const line = cardLine(db.prepare("SELECT * FROM card_lines WHERE id=?").get(a.line_id));
         revert(a, actor);
-        settle(line, { kind: p.kind, category: p.kind === "expense" ? p.category : "", sector: p.sector }, actor, Math.abs(now.amount));
+        settle(line, { kind: p.kind, category: p.kind === "expense" ? p.category : "", sector: p.sector ?? "common" }, actor, Math.abs(now.amount));
       }
       return sum + now.amount;
     }, 0))();
-    return `카드 지출 ${ids.length}건 ${total.toLocaleString("ko-KR")}원 → ${p.kind === "keep" ? "지금 분류 그대로 확인" : p.kind === "personal" ? "개인 지출" : `${p.category} (${SECTOR_LABEL[p.sector]})`}`;
+    return `카드 지출 ${ids.length}건 ${total.toLocaleString("ko-KR")}원 → ${p.kind === "keep" ? "지금 분류 그대로 확인" : p.kind === "personal" ? "개인 지출" : [p.category, p.sector && SECTOR_LABEL[p.sector]].filter(Boolean).join(" · ")}`;
   }
   /** 화면에서 본 추천 분류대로 한꺼번에 바꾼다. 하나라도 어긋나면 모두 그대로 둔다. */
   function follow(body: unknown, actor: number) {

@@ -69,29 +69,29 @@ function Store({ s, busy, send }: { s: StoreAutoStatus; busy: boolean; send: Sen
   </section>;
 }
 
-/** 비용 항목과 부문 고르기. 매장 전용 항목을 고르면 부문도 따라간다. */
-function Pick({ label, value, categories, onChange }: { label: string; value: { category: string; sector: string }; categories: CostAutoStatus["categories"]; onChange: (v: { category: string; sector: string }) => void }) {
+/** 비용 항목과 부문 고르기. keep이면 고르지 않은 쪽은 바꾸지 않는다. 매장 전용 항목을 고르면 부문도 따라간다. */
+function Pick({ label, value, categories, onChange, keep }: { keep?: boolean; label: string; value: { category: string; sector: string }; categories: CostAutoStatus["categories"]; onChange: (v: { category: string; sector: string }) => void }) {
   return <>
     <select aria-label={`${label} 비용 항목`} value={value.category} onChange={(e) => { const c = categories.find((x) => x.name === e.target.value); onChange({ category: e.target.value, sector: c && c.sector !== "common" ? c.sector : value.sector }); }}>
-      <option value="">비용 항목</option>{categories.map((c) => <option key={c.name}>{c.name}</option>)}</select>
-    <select aria-label={`${label} 부문`} value={value.sector} onChange={(e) => onChange({ ...value, sector: e.target.value })}>{SECTORS.map((x) => <option key={x} value={x}>{SECTOR_LABEL[x]}</option>)}</select>
+      <option value="">{keep ? "항목 그대로" : "비용 항목"}</option>{categories.map((c) => <option key={c.name}>{c.name}</option>)}</select>
+    <select aria-label={`${label} 부문`} value={value.sector} onChange={(e) => onChange({ ...value, sector: e.target.value })}>{keep && <option value="">부문 그대로</option>}{SECTORS.map((x) => <option key={x} value={x}>{SECTOR_LABEL[x]}</option>)}</select>
   </>;
 }
 
 /** 저절로 넣은 것을 가게별로 나누는 곳. 고른 것만 바뀌고 나머지는 그대로다. */
 function Place({ p, categories, busy, send }: { p: CostPlace; categories: CostAutoStatus["categories"]; busy: boolean; send: Send }) {
-  const [picked, setPicked] = useState<number[]>([]), [to, setTo] = useState({ category: "", sector: "common" });
+  const [picked, setPicked] = useState<number[]>([]), [to, setTo] = useState({ category: "", sector: "" });
   const ids = picked.filter((id) => p.items.some((i) => i.id === id)), every = ids.length === p.items.length, ordered = p.items.filter((i) => i.supply).map((i) => i.id), unseen = p.items.filter((i) => i.auto).length;
   const sum = p.items.reduce((n, i) => n + (ids.includes(i.id) ? i.amount : 0), 0);
-  const go = (kind: "expense" | "personal" | "keep") => { send("POST", "/cost/places/move", { ids, kind, ...(kind === "expense" ? to : {}) }); setPicked([]); };
+  const go = (kind: "expense" | "personal" | "keep") => { send("POST", "/cost/places/move", { ids, kind, ...(kind === "expense" ? { category: to.category, ...(to.sector ? { sector: to.sector } : {}) } : {}) }); setPicked([]); };
   return <li><details className="al-place"><summary><b>{p.name}</b><span>{won(p.items.reduce((n, i) => n + i.amount, 0))}</span><small>{p.items.length}건 · {unseen ? `아직 안 본 것 ${unseen}건` : "모두 확인함"}{p.ask ? " · 매번 묻기" : ""}{ordered.length ? ` · 발주 기록과 맞음 ${ordered.length}건` : ""}</small></summary>
     <label className="al-keep"><input type="checkbox" checked={every} disabled={busy} onChange={() => setPicked(every ? [] : p.items.map((i) => i.id))} />모두 고르기</label>
     {ordered.length > 0 && <span className="os-acts al-ordered"><button type="button" disabled={busy} onClick={() => setPicked(ordered)}>발주 기록과 맞는 {ordered.length}건 고르기</button></span>}
     <ul className="al-items">{p.items.map((i) => <li key={i.id}><label><input type="checkbox" checked={ids.includes(i.id)} disabled={busy} onChange={() => setPicked(ids.includes(i.id) ? ids.filter((x) => x !== i.id) : [...ids, i.id])} />
       <span>{Number(i.at.slice(4, 6))}월 {Number(i.at.slice(6, 8))}일 {i.at.slice(8, 10)}:{i.at.slice(10, 12)}<small>{i.kind === "personal" ? "개인 지출" : `${i.category} · ${SECTOR_LABEL[i.sector as keyof typeof SECTOR_LABEL] ?? i.sector}`}{i.auto ? "" : " · 확인함"}</small>{i.supply && <small className="al-supply">발주 {i.supply.body.replace(/\s*\n\s*/g, ", ")}{i.supply.destination ? ` · ${i.supply.destination}` : ""}</small>}</span><b>{wonNum(i.amount)}</b></label></li>)}</ul>
     {ids.length > 0 && <div className="al-pick al-move" role="group" aria-label={`${p.name} 고른 것 바꾸기`}><span>{ids.length}건 {won(sum)}</span>
-      <Pick label={`${p.name} 고른 것`} value={to} categories={categories} onChange={setTo} />
-      <span className="os-acts"><button type="button" disabled={busy || !to.category} onClick={() => go("expense")}>이 항목으로 바꾸기</button>
+      <Pick label={`${p.name} 고른 것`} value={to} categories={categories} onChange={setTo} keep />
+      <span className="os-acts"><button type="button" disabled={busy || !(to.category || to.sector)} onClick={() => go("expense")}>고른 대로 바꾸기</button>
         <button type="button" disabled={busy} onClick={() => go("personal")}>개인 지출로</button><button type="button" disabled={busy} onClick={() => go("keep")}>지금 분류가 맞음</button></span></div>}
     <label className="al-keep"><input type="checkbox" checked={p.ask} disabled={busy} onChange={(e) => send("POST", "/cost/places/ask", { id: p.items[0].id, on: e.target.checked })} />다음부터 저절로 넣지 않고 매번 묻기</label>
   </details></li>;
@@ -103,12 +103,12 @@ function Suggested({ s, busy, send }: { s: CostAutoStatus; busy: boolean; send: 
   if (!rows.length) return null;
   const on = rows.filter((r) => !off.includes(r.id)), sum = (x: typeof rows) => won(x.reduce((n, r) => n + r.amount, 0));
   const groups = Array.from(new Set(rows.map((r) => `${r.to.category} · ${SECTOR_LABEL[r.to.sector]}`))).map((title) => ({ title, rows: rows.filter((r) => `${r.to.category} · ${SECTOR_LABEL[r.to.sector]}` === title) }));
-  return <div className="al-suggest"><h3>발주 기록으로 본 추천 {rows.length}건</h3>
-    <p className="ov-quiet">직원 발주 품목을 보고 고른 분류입니다. 눌러서 품목을 확인하고, 아닌 것은 체크를 풀어 주세요. ‘팝업’이라고 적힌 것 말고는 매장에서 쓴 것으로 봅니다.</p>
+  return <div className="al-suggest"><h3>추천 분류 {rows.length}건</h3>
+    <p className="ov-quiet">직원 발주 품목을 보고 고른 분류와, 부문이 공통으로 잘못 옮겨진 매장 원부자재입니다. 눌러서 확인하고, 아닌 것은 체크를 풀어 주세요. 발주에 ‘팝업’이라고 적힌 것 말고는 매장에서 쓴 것으로 봅니다.</p>
     <ul>{groups.map((g) => { const picked = g.rows.filter((r) => !off.includes(r.id)), moved = g.rows.filter((r) => r.category !== r.to.category || r.sector !== r.to.sector).length;
       return <li key={g.title}><details className="al-place"><summary><b>{g.title}</b><span>{sum(picked)}</span><small>{picked.length}건 · {moved ? `분류 바뀜 ${moved}건` : "지금 분류 그대로"}</small></summary>
         <ul className="al-items">{g.rows.map((r) => <li key={r.id}><label><input type="checkbox" checked={!off.includes(r.id)} disabled={busy} onChange={() => setOff(off.includes(r.id) ? off.filter((x) => x !== r.id) : [...off, r.id])} />
-          <span>{r.supply!.body.replace(/\s*\n\s*/g, ", ")}<small>{Number(r.at.slice(4, 6))}월 {Number(r.at.slice(6, 8))}일 · {r.name} · 지금 {r.category} {SECTOR_LABEL[r.sector as keyof typeof SECTOR_LABEL] ?? r.sector}</small></span><b>{wonNum(r.amount)}</b></label></li>)}</ul></details></li>; })}</ul>
+          <span>{r.supply ? r.supply.body.replace(/\s*\n\s*/g, ", ") : r.name}<small>{Number(r.at.slice(4, 6))}월 {Number(r.at.slice(6, 8))}일{r.supply ? ` · ${r.name}` : ""} · 지금 {r.category} {SECTOR_LABEL[r.sector as keyof typeof SECTOR_LABEL] ?? r.sector}</small></span><b>{wonNum(r.amount)}</b></label></li>)}</ul></details></li>; })}</ul>
     <span className="os-acts al-follow"><button type="button" disabled={busy || !on.length} onClick={() => send("POST", "/cost/places/follow", { items: on.map((r) => ({ id: r.id, ...r.to })) })}>추천대로 {on.length}건 바꾸기</button></span></div>;
 }
 function Places({ s, busy, send }: { s: CostAutoStatus; busy: boolean; send: Send }) {
