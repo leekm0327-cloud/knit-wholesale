@@ -36,7 +36,7 @@ assert(!validSourceUrl("http://a.kr") && !validSourceUrl("https://id:pw@a.kr") &
 const { channelGroups, improvementSteps, otherPlaces, sumCafe24, sumSmartstore } = await import("../../shared/sales-channels");
 assert.deepEqual(channelGroups.map((g) => g.sector).sort(), ["online", "store", "wholesale"]);
 const channels = channelGroups.flatMap((g) => g.channels);
-assert.equal(new Set(channels.map((c) => c.id)).size, 7);
+assert.equal(new Set(channels.map((c) => c.id)).size, 8);
 for (const href of [...channels.flatMap((c) => [c.manage.href, c.site]), ...otherPlaces.flatMap((p) => p.items.map((i) => i.href))])
   if (href) assert(href.startsWith("/") ? paths.has(href) : validSourceUrl(href), `주소 확인: ${href}`);
 const shop = (id: string, amount: string | null, paid: string, cancelled: string): any => ({ id, amount, paid, cancelled, items: [], buyerName: "가상" });

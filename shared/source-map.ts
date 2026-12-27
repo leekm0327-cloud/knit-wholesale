@@ -42,6 +42,8 @@ export const sourceAreas: SourceArea[] = [
     { id: "store-sales", title: "매장 매출", terms: "포스 POS", origin: { label: "POS 매출 분석", href: "/admin/pos-sales" },
       rule: "상품별 수량은 POS, 손익에 들어가는 매출은 기타매출에 등록한 금액입니다. 매출·비용 자동 반영을 켜면 둘 다 토스포스에서 들어옵니다.",
       also: [{ label: "기타매출", href: "/admin/store-sales" }] },
+    { id: "group-order", title: "단체주문", terms: "모임 회사 케이터링 배달", origin: { label: "단체주문 매장 화면", href: "https://order.knitcoffee.co.kr/shop" },
+      rule: "주문과 채팅이 따로 저장됩니다. 지금은 체험용이라 실제 주문은 들어오지 않습니다." },
     { id: "wholesale", title: "도매 주문과 거래처", terms: "납품 홀세일", origin: { label: "주문 관리", href: "/admin/orders" },
       rule: "전화나 채팅으로 받은 주문도 여기에 등록해야 매출이 됩니다.",
       also: [{ label: "거래처 관리", href: "/admin/customers" }, { label: "거래처 채팅", href: "/admin/chat" }] },

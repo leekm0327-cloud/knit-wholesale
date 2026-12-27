@@ -19,6 +19,7 @@ import Login from "@/pages/Login";
 import { PopupNoticeLayer } from "@/components/PopupNotice";
 
 // Load each workflow on demand so public visitors do not download the ERP.
+const CompanySites = lazy(() => import("@/pages/admin/CompanySites"));
 const AdminSites = lazy(() => import("@/pages/admin/AdminSites"));
 const RoasteryShipping = lazy(() => import("@/pages/RoasteryShipping"));
 const AdminReviewAlerts = lazy(() => import("@/pages/admin/AdminReviewAlerts"));
@@ -238,6 +239,7 @@ function AppRouter() {
       <Route path="/admin" component={OperationsHome} />
       <Route path="/admin/overview/:part?" component={OwnerOverview} />
       <Route path="/admin/sources/:area?" component={OwnerSources} />
+      <Route path="/admin/company-sites" component={CompanySites} />
       <Route path="/admin/sites" component={AdminSites} />
       <Route path="/admin/manuals"><Manuals /></Route>
       <Route path="/admin/operations-calendar"><OperationsCalendar /></Route>

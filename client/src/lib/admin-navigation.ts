@@ -34,6 +34,7 @@ export const adminModules = [
 ];
 export const adminNavigation = [
  {path:"/admin/overview",label:"전체 현황",owner:true,group:"overview"},
+ {path:"/admin/company-sites",label:"사이트",owner:true,group:"overview"},
  {path:"/admin/sources",label:"자료 지도",owner:true,group:"overview"},
  {path:"/admin/online-sales",label:"온라인 매출 반영",owner:true,group:"online"},
  {path:"/admin/auto-ledger",label:"매출·비용 자동 반영",owner:true,group:"finance"},

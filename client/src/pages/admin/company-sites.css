@@ -1,0 +1,35 @@
+/* 본사 '사이트'. 토탈 대시보드처럼 얇은 선과 글자로만 나눈다. */
+.cs-page {--cs-cols:minmax(130px,1fr) minmax(170px,1.2fr) minmax(150px,1fr) minmax(0,1.8fr) minmax(104px,auto)}
+.cs-first {margin-bottom:22px; font-size:14px}
+.cs-first b {color:var(--knit-alert); font-weight:600}
+.cs-head, .cs-row {display:grid; grid-template-columns:var(--cs-cols); gap:0 clamp(16px,2vw,32px); align-items:center}
+.cs-head {font-size:12px; color:var(--knit-muted); padding-bottom:8px; border-bottom:1px solid var(--knit-ink)}
+.cs-head span:last-child, .cs-go {text-align:right}
+.cs-page section h2 {font-size:12px; font-weight:400; letter-spacing:0; color:var(--knit-muted); padding:20px 0 4px}
+.cs-row {min-height:52px; padding:6px 0; border-bottom:1px solid var(--knit-rule)}
+.cs-page .cs-row h3 {font-size:14px}
+.cs-row h3 a, .cs-go a {display:inline-flex; align-items:center; min-height:40px}
+.cs-state b {font-weight:400; margin-right:10px}
+.cs-state b[data-check=down] {color:var(--knit-alert); font-weight:600}
+.cs-state b::before {content:""; display:inline-block; width:6px; height:6px; margin:0 7px 2px 0; border-radius:50%; background:var(--knit-action)}
+.cs-state b[data-check=down]::before {background:var(--knit-alert)}
+.cs-state b[data-check=unsure]::before {background:none; border:1px solid var(--knit-muted)}
+.cs-state span, .cs-none {color:var(--knit-muted)}
+.cs-recent {font-variant-numeric:tabular-nums}
+.cs-recent button {text-decoration:underline; text-underline-offset:4px}
+.cs-tasks {display:flex; flex-wrap:wrap; gap:2px 18px}
+.cs-tasks a {padding:4px 0; text-decoration:underline; text-decoration-color:var(--knit-rule); text-underline-offset:4px}
+.cs-row a:hover {color:var(--knit-action); text-decoration:underline; text-underline-offset:4px}
+.cs-page>.ov-quiet {margin-top:18px; max-width:720px}
+@media (max-width:900px) {
+  .cs-head {display:none}
+  .cs-page section:first-of-type h2 {padding-top:0}
+  .cs-page section ul {border-top:1px solid var(--knit-ink)}
+  .cs-row {grid-template-columns:minmax(0,1fr) auto; gap:0 16px; padding:6px 0 10px}
+  .cs-go {grid-column:2; grid-row:1}
+  .cs-row h3 a, .cs-go a {min-height:44px}
+  .cs-recent {text-align:right}
+  .cs-tasks {grid-column:1/-1}
+  .cs-tasks a {padding:9px 0}
+  .cs-tasks:empty, .cs-recent:empty, .cs-tasks:has(>.cs-none) {display:none}
+}

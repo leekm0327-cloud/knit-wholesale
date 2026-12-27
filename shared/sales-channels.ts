@@ -20,6 +20,7 @@ export type SalesChannel = {
 export const channelGroups: { sector: string; label: string; channels: SalesChannel[] }[] = [
   { sector: "store", label: "매장", channels: [
     { id: "store", name: "니트커피 매장", link: "file", note: "토스포스 자동 반영을 켜거나 POS 파일을 올리면 매출이 됩니다", manage: { label: "POS 매출", href: "/admin/pos-sales" } },
+    { id: "group-order", name: "단체주문", link: "soon", note: "체험용이라 주문을 받기 전입니다", site: "https://order.knitcoffee.co.kr", manage: { label: "매장 화면", href: "https://order.knitcoffee.co.kr/shop" } },
   ] },
   { sector: "online", label: "온라인", channels: [
     { id: "cafe24", name: "니트커피 온라인몰", link: "manual", note: "주문은 바로 보입니다", site: "https://knitcoffee.co.kr", manage: { label: "주문", href: "/admin/cafe24-orders" }, live: "cafe24" },

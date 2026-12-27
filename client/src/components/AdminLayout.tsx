@@ -26,6 +26,7 @@ export const menuTerms: Record<string, string> = {
   "/admin/overview": "토탈 대시보드 한눈에 대표 경영 현황 매출 이익 판매처 사이트",
   "/admin/online-sales": "온라인몰 스마트스토어 매출 자동 입력 취소 환불",
   "/admin/auto-ledger": "토스포스 매장 매출 통장 카드 비용 지출 자동 입력 분류",
+  "/admin/company-sites": "전체 사이트 목록 공식몰 단체주문 테니타 파트너 위계 바로가기 접속",
   "/admin/sites": "본사 도매 사이트 분리 주소 hq",
   "/admin/sources": "자료 위치 원본 드라이브 메일 캘린더 문서 링크",
   "/admin/purchases": "매입 공장 원두 OEM",
