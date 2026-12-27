@@ -50,6 +50,7 @@ export function registerAutoLedger(app: Express, db: Database.Database, owner: R
   app.post(base + "/cost/actions/:id/undo", owner, safeRoute((req, res) =>
     done(req, res, "undo", c.undo(z.coerce.number().int().positive().parse(req.params.id), actor(req)))));
   app.post(base + "/cost/places/move", owner, safeRoute((req, res) => done(req, res, "move", c.move(req.body, actor(req)))));
+  app.post(base + "/cost/places/follow", owner, safeRoute((req, res) => done(req, res, "move", c.follow(req.body, actor(req)))));
   app.post(base + "/cost/places/ask", owner, safeRoute((req, res) => done(req, res, "settings", c.askAlways(req.body))));
   app.post(base + "/cost/:source/:id", owner, safeRoute((req, res) =>
     done(req, res, "decide", c.decide(z.enum(["bank", "card"]).parse(req.params.source), z.coerce.number().int().positive().parse(req.params.id), req.body, actor(req)))));

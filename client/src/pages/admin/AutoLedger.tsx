@@ -96,11 +96,27 @@ function Place({ p, categories, busy, send }: { p: CostPlace; categories: CostAu
     <label className="al-keep"><input type="checkbox" checked={p.ask} disabled={busy} onChange={(e) => send("POST", "/cost/places/ask", { id: p.items[0].id, on: e.target.checked })} />다음부터 저절로 넣지 않고 매번 묻기</label>
   </details></li>;
 }
+/** 발주 품목으로 본 추천. 묶음을 펼쳐 품목을 보고, 아닌 것은 빼고 한 번에 바꾼다. */
+function Suggested({ s, busy, send }: { s: CostAutoStatus; busy: boolean; send: Send }) {
+  const [off, setOff] = useState<number[]>([]);
+  const rows = s.places.flatMap((p) => p.items.filter((i) => i.suggest).map((i) => ({ ...i, name: p.name, to: i.suggest! })));
+  if (!rows.length) return null;
+  const on = rows.filter((r) => !off.includes(r.id)), sum = (x: typeof rows) => won(x.reduce((n, r) => n + r.amount, 0));
+  const groups = Array.from(new Set(rows.map((r) => `${r.to.category} · ${SECTOR_LABEL[r.to.sector]}`))).map((title) => ({ title, rows: rows.filter((r) => `${r.to.category} · ${SECTOR_LABEL[r.to.sector]}` === title) }));
+  return <div className="al-suggest"><h3>발주 기록으로 본 추천 {rows.length}건</h3>
+    <p className="ov-quiet">직원 발주 품목을 보고 고른 분류입니다. 눌러서 품목을 확인하고, 아닌 것은 체크를 풀어 주세요. ‘팝업’이라고 적힌 것 말고는 매장에서 쓴 것으로 봅니다.</p>
+    <ul>{groups.map((g) => { const picked = g.rows.filter((r) => !off.includes(r.id)), moved = g.rows.filter((r) => r.category !== r.to.category || r.sector !== r.to.sector).length;
+      return <li key={g.title}><details className="al-place"><summary><b>{g.title}</b><span>{sum(picked)}</span><small>{picked.length}건 · {moved ? `분류 바뀜 ${moved}건` : "지금 분류 그대로"}</small></summary>
+        <ul className="al-items">{g.rows.map((r) => <li key={r.id}><label><input type="checkbox" checked={!off.includes(r.id)} disabled={busy} onChange={() => setOff(off.includes(r.id) ? off.filter((x) => x !== r.id) : [...off, r.id])} />
+          <span>{r.supply!.body.replace(/\s*\n\s*/g, ", ")}<small>{Number(r.at.slice(4, 6))}월 {Number(r.at.slice(6, 8))}일 · {r.name} · 지금 {r.category} {SECTOR_LABEL[r.sector as keyof typeof SECTOR_LABEL] ?? r.sector}</small></span><b>{wonNum(r.amount)}</b></label></li>)}</ul></details></li>; })}</ul>
+    <span className="os-acts al-follow"><button type="button" disabled={busy || !on.length} onClick={() => send("POST", "/cost/places/follow", { items: on.map((r) => ({ id: r.id, ...r.to })) })}>추천대로 {on.length}건 바꾸기</button></span></div>;
+}
 function Places({ s, busy, send }: { s: CostAutoStatus; busy: boolean; send: Send }) {
   const [all, setAll] = useState(false);
   if (!s.places.length) return null;
   return <div className="al-list"><h3>카드로 넣은 것 나누기</h3>
     <p className="ov-quiet">쿠팡처럼 살 때마다 용도가 다른 곳은 여기서 여러 건을 골라 한 번에 바꿀 수 있습니다. 직원 발주 기록과 금액이 같고 날짜가 가까우면 품목을 함께 보여 줍니다.</p>
+    <Suggested s={s} busy={busy} send={send} />
     <ul>{(all ? s.places : s.places.slice(0, 8)).map((p) => <Place key={p.name} p={p} categories={s.categories} busy={busy} send={send} />)}</ul>
     {s.places.length > 8 && <button type="button" className="os-check" onClick={() => setAll(!all)}>{all ? "8곳만 보기" : `나머지 ${s.places.length - 8}곳 보기`}</button>}</div>;
 }

@@ -232,6 +232,20 @@ await call("POST", `/cost/actions/${act("문구점").id}/undo`, {}); assert(db.p
   supply("2026-12-20", "쇼핑몰", 11000, "종이컵 2"); supply("2026-12-22", "다른곳", 12000, "다른 데서 산 것"); supply("2026-12-23", "", 13000, "취소한 것", "cancelled"); supply("2026-12-10", "쇼핑몰", 14000, "너무 먼 날");
   c = (await state()).cost; assert.deepEqual([of(11000).supply, of(12000).supply, of(13000).supply, of(14000).supply], [{ date: "2026-12-20", vendor: "쇼핑몰", body: "종이컵 2", destination: "매장" }, null, null, null]);
   supply("2026-12-21", "쇼핑몰", 14000, "휴지"); supply("2026-12-22", "쇼핑몰", 14000, "휴지 또"); c = (await state()).cost; assert.equal(of(14000).supply.body, "휴지 또", "더 가까운 날과 맞춘다");
+  // 추천 분류: 합쳐 결제한 발주와 일부 취소까지 맞추고, 품목으로 고른다
+  { const { suggestUse } = await import("../../server/supply-match"), cats = [{ name: "원부자재" }, { name: "식자재(매장)" }, { name: "소모품·비품" }], use = (body: string, category = "소모품·비품", sector = "popup", destination = "") => { const u = suggestUse({ date: "", vendor: "", body, destination }, { category, sector }, cats); return u && `${u.category}/${u.sector}`; };
+    assert.equal(use("바질 20g\n리코타 치즈 \n딜 10g"), "식자재(매장)/store"); assert.equal(use("탄산수 190ml\n크린콜 1L\n키친타올"), "소모품·비품/store"); assert.equal(use("얼그레이 티백 (팝업 준비용)"), "소모품·비품/popup");
+    assert.equal(use("빨대 1500ea", "원부자재", "store"), "원부자재/store"); assert.equal(use("바닐라시럽 1L", "수선비", "atelier"), "식자재(매장)/store"); assert.equal(use("알 수 없는 것"), null); assert.equal(use("생크림", "소모품·비품", "popup", "아뜰리에"), null); }
+  rule("장터", "소모품"); const whole = card("2026-12-24", 47320, "장터");
+  cards = [card("2026-12-26", 15830, "장터"), whole, card("2026-12-24", 13020, "장터", { type: "refund", approvalNo: whole.approvalNo }), card("2026-12-26", 6000, "장터")];
+  supply("2026-12-26", "", 6840, "바질 40g"); supply("2026-12-26", "", 8990, "난백액 1L"); supply("2026-12-24", "", 34300, "휴지\n냅킨"); db.prepare("UPDATE expense_rules SET sector='popup' WHERE merchant_key='장터'").run(); c = await check("cost");
+  { const shop = () => c.places.find((p: any) => p.name === "장터"), at2 = (n: number) => shop().items.find((i: any) => i.amount === n), back = c.asks.find((a: any) => a.refund && a.amount === 13020);
+    assert.equal(at2(15830).supply.body, "바질 40g\n난백액 1L"); assert.deepEqual([at2(15830).suggest, at2(47320).suggest, at2(6000).suggest], [{ category: "식자재", sector: "store" }, { category: "소모품", sector: "store" }, null]);
+    c = (await pick(back.id, { category: "소모품", sector: "popup", seen: 13020 }, "card")).body.cost; assert.deepEqual(at2(-13020).suggest, { category: "소모품", sector: "store" }, "일부 취소는 원래 결제를 따라간다");
+    const all = [15830, 47320, -13020].map((n) => ({ id: at2(n).id, ...at2(n).suggest })), sumBefore = db.prepare("SELECT SUM(amount) n FROM expenses").get().n;
+    assert.equal((await call("POST", "/cost/places/follow", { items: [...all, { id: 999999, category: "소모품", sector: "store" }] })).status, 409); c = (await state()).cost; assert.equal(at2(15830).category, "소모품", "하나라도 어긋나면 모두 그대로다");
+    const f = await call("POST", "/cost/places/follow", { items: all }); assert.equal(f.status, 200, f.body.message); c = f.body.cost;
+    assert.deepEqual([15830, 47320, -13020].map((n) => [at2(n).category, at2(n).sector, at2(n).auto, at2(n).suggest]), [["식자재", "store", false, null], ["소모품", "store", false, null], ["소모품", "store", false, null]]); assert.equal(db.prepare("SELECT SUM(amount) n FROM expenses").get().n, sumBefore); }
   // 매번 묻기
   assert.equal((await call("POST", "/cost/places/ask", { id: of(11000).id, on: true })).status, 200); cards = [card("2026-12-26", 15000, "쇼핑몰")]; c = await check("cost"); assert.equal(mall().ask, true);
   assert.match(c.asks.find((a: any) => a.name === "쇼핑몰").reason, /매번/); assert.equal(row(15000), undefined);
@@ -276,7 +290,7 @@ assert(o.autoChannels.includes("store")); assert(!JSON.stringify(logs).includes(
 assert.equal((await call("POST", "/manage/card", {})).body.url, "https://www.barobill.co.kr/card"); assert.equal((await call("POST", "/manage/other", {}).catch(() => ({ status: 404 }))).status, 404);
 { const x = await call("POST", "/manage/bank", {}); assert.equal(x.status, 409); assert(!x.body.message.includes("secret")); }
 await call("PUT", "/cost", { enabled: false, from: "2026-12-15", sources: ["bank"] }); bank("2026-12-26", 53000, "우유상회"); await check("cost"); assert(!ledger().some((e) => e.a === 53000), "끄면 넣지 않는다");
-session.adminRole = "manager"; for (const [m, p] of [["GET", ""], ["POST", "/cost/check"], ["PUT", "/cost"], ["POST", "/manage/card"], ["POST", "/cost/places/move"], ["POST", "/cost/places/ask"], ["POST", `/cost/bank/${kim}`]]) assert.equal((await call(m, p, m === "GET" ? undefined : {})).status, 403);
+session.adminRole = "manager"; for (const [m, p] of [["GET", ""], ["POST", "/cost/check"], ["PUT", "/cost"], ["POST", "/manage/card"], ["POST", "/cost/places/move"], ["POST", "/cost/places/ask"], ["POST", "/cost/places/follow"], ["POST", `/cost/bank/${kim}`]]) assert.equal((await call(m, p, m === "GET" ? undefined : {})).status, 403);
 server.close();
 console.log("PASS auto ledger: toss totals, card parsing, store days, cost rules, duplicates, refunds, undo, failures, permissions");
 process.exit(0);

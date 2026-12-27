@@ -13,7 +13,7 @@ import { dayPlus } from "../shared/staff-alerts";
 import { Conflict, hasTable, once, readJob, saveJob, startError } from "./auto-job";
 import type { CardLine } from "./barobill-card";
 import type { BankLive } from "./bank-review";
-import { matchSupplies } from "./supply-match";
+import { matchSupplies, suggestUse } from "./supply-match";
 import { classifyRows, merchantKey, rememberRule, type ClassifiedRow } from "./expense-import";
 
 type DB = Database.Database;
@@ -248,10 +248,13 @@ export function createCostAuto(db: DB, clients: CostClients, now = () => Date.no
     const rows = db.prepare(`SELECT a.id,c.id AS line,c.at,c.merchant,a.kind,a.actor,COALESCE(e.amount,p.amount) AS amount,COALESCE(e.category,'') AS category,COALESCE(e.sector,'') AS sector FROM cost_actions a JOIN card_lines c ON c.id=a.line_id
       LEFT JOIN expenses e ON a.kind='expense' AND e.id=a.target_id LEFT JOIN personal_ledger p ON a.kind='personal' AND p.id=a.target_id
       WHERE a.source='card' AND a.undone_at IS NULL AND a.kind IN ('expense','personal') AND COALESCE(e.id,p.id) IS NOT NULL AND substr(c.at,1,8)>=? ORDER BY c.at DESC,a.id DESC`).all(from.replaceAll("-", "")) as any[];
-    const asks = new Set((db.prepare("SELECT merchant_key AS k FROM expense_rules WHERE ask=1").all() as { k: string }[]).map((r) => r.k)), found = new Map<string, CostPlace>(), supplies = matchSupplies(db, from, today()).found;
+    const asks = new Set((db.prepare("SELECT merchant_key AS k FROM expense_rules WHERE ask=1").all() as { k: string }[]).map((r) => r.k)), found = new Map<string, CostPlace>(), supplies = matchSupplies(db, from, today()).found, categories = costCategories(db);
     for (const r of rows) {
       const key = merchantKey(r.merchant) || r.merchant, place: CostPlace = found.get(key) ?? { name: r.merchant, ask: asks.has(key), items: [] };
-      place.items.push({ id: r.id, at: r.at, amount: r.amount, kind: r.kind, category: r.category, sector: r.sector, auto: r.actor === 0, supply: supplies.get(r.line) ?? null }); found.set(key, place);
+      const supply = supplies.get(r.line) ?? null, use = r.kind === "expense" ? suggestUse(supply, r, categories) : null;
+      // 사람이 정한 것에는 추천하지 않는다. 일부 취소는 원래 결제를 따라가야 하므로 분류가 다르면 다시 추천한다.
+      const suggest = use && (r.actor === 0 || (r.amount < 0 && (use.category !== r.category || use.sector !== r.sector))) ? use : null;
+      place.items.push({ id: r.id, at: r.at, amount: r.amount, kind: r.kind, category: r.category, sector: r.sector, auto: r.actor === 0, supply, suggest }); found.set(key, place);
     }
     // 금액이 큰 곳부터. 나누는 도중에 자리가 바뀌지 않도록 확인 여부는 순서에 넣지 않는다.
     const weight = (p: CostPlace) => p.items.reduce((n, i) => n + Math.abs(i.amount), 0);
@@ -279,6 +282,13 @@ export function createCostAuto(db: DB, clients: CostClients, now = () => Date.no
       return sum + now.amount;
     }, 0))();
     return `카드 지출 ${ids.length}건 ${total.toLocaleString("ko-KR")}원 → ${p.kind === "keep" ? "지금 분류 그대로 확인" : p.kind === "personal" ? "개인 지출" : `${p.category} (${SECTOR_LABEL[p.sector]})`}`;
+  }
+  /** 화면에서 본 추천 분류대로 한꺼번에 바꾼다. 하나라도 어긋나면 모두 그대로 둔다. */
+  function follow(body: unknown, actor: number) {
+    const p = z.object({ items: z.array(z.object({ id: z.number().int().positive(), category: z.string().trim().min(1).max(100), sector: sectorSchema })).min(1, "바꿀 내역을 골라 주세요.").max(500) }).parse(body);
+    const groups = new Map<string, { ids: number[]; category: string; sector: Sector }>();
+    for (const i of p.items) { const k = i.category + "|" + i.sector, g = groups.get(k) ?? { ids: [], category: i.category, sector: i.sector }; g.ids.push(i.id); groups.set(k, g); }
+    return db.transaction(() => Array.from(groups.values()).map((g) => move({ ...g, kind: "expense" }, actor)).join(" · "))();
   }
   /** 살 때마다 용도가 다른 곳은 저절로 넣지 않고 매번 묻는다. 이미 넣은 것은 그대로 둔다. */
   function askAlways(body: unknown) {
@@ -352,5 +362,5 @@ export function createCostAuto(db: DB, clients: CostClients, now = () => Date.no
     db.transaction(() => revert(a, actor))();
     return `비용 자동 반영 되돌림 #${id} ${a.category || a.kind} ${a.amount.toLocaleString("ko-KR")}원`;
   }
-  return { run: job.run, busy: job.busy, status, save, decide, undo, move, askAlways };
+  return { run: job.run, busy: job.busy, status, save, decide, undo, move, follow, askAlways };
 }

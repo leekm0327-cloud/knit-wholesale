@@ -38,7 +38,8 @@ export type CostAction = {
 /** 카드 결제와 금액이 같고 날짜가 가까운 직원 발주 기록 */
 export type SupplyMatch = { date: string; vendor: string; body: string; destination: string };
 /** 카드로 저절로 넣은 것을 가게별로 묶은 것. 용도가 섞이는 곳을 한꺼번에 나눌 때 쓴다. */
-export type CostPlaceItem = { id: number; at: string; amount: number; kind: "expense" | "personal"; category: string; sector: string; auto: boolean; supply: SupplyMatch | null };
+export type CostPlaceItem = { id: number; at: string; amount: number; kind: "expense" | "personal"; category: string; sector: string; auto: boolean; supply: SupplyMatch | null;
+  suggest: { category: string; sector: Sector } | null }; // 발주 품목으로 본 추천 분류. 지금과 같으면 그대로 두라는 뜻
 export type CostPlace = { name: string; ask: boolean; items: CostPlaceItem[] }; // ask: 매번 묻기로 한 곳
 export type CostAutoStatus = JobState & {
   sources: CostSource[]; connected: boolean; running: boolean; checkError: string; today: string;
