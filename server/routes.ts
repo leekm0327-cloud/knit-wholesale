@@ -13,7 +13,7 @@ import { registerSmartstoreRoutes } from "./smartstore-routes";
 import { registerCafe24Routes } from "./cafe24-routes";
 import { purchaseDuplicateCheck } from './purchase-duplicates';
 import { registerSettlements } from './settlement-review';
-import { registerPurchaseLinks, applyPurchasePlan, syncManagedPurchase, purchaseLocked } from "./purchase-link";
+import { registerPurchaseLinks, applyPurchasePlan, syncManagedPurchase, purchaseLocked, fillUnpriced, unpriced } from "./purchase-link";
 import { bankLive, registerBankReview } from "./bank-review";
 import type { Express, Request, Response, NextFunction } from "express";
 import type { Server } from "node:http";
@@ -2630,6 +2630,9 @@ export async function registerRoutes(
           try {
             const plan = applyPurchasePlan(sqlite, updated.id, req.session.userId!, undefined, true);
             updated.autoPurchaseId = plan.purchaseId ?? null;
+            const open = unpriced(plan.proposed.items);
+            if (open.length) await storage.createNotification({ type: "purchase", title: "매입가 미정 원두",
+              body: `${updated.orderNo}: ${open.map((i) => i.name).join(", ")} · 상품 관리에서 매입가를 넣으면 채워집니다.`, link: `/admin/orders/${updated.id}` });
           } catch (e: any) {
             await storage.createNotification({ type: "purchase", title: "발주 확인 필요",
               body: `${updated.orderNo}: ${e.message}`, link: `/admin/orders/${updated.id}` });
@@ -2711,15 +2714,16 @@ export async function registerRoutes(
     for (const k of allowed) if (k in req.body) patch[k] = req.body[k];
     const updated = await storage.updateProduct(Number(req.params.id), patch);
     if (!updated) return res.status(404).json({ message: "상품 없음" });
+    const filled = "costPrice" in patch ? fillUnpriced(sqlite, updated, Number(patch.costPrice), req.session.userId!) : 0;
     const actor = await getActor(req);
     await storage.logActivity({
       ...actor,
       action: "product.update",
       targetType: "product",
       targetId: String(updated.id),
-      summary: `상품 '${updated.name}' 수정`,
+      summary: `상품 '${updated.name}' 수정${filled ? ` · 매입가 미정이던 발주 ${filled}건에 채움` : ""}`,
     });
-    res.json(updated);
+    res.json({ ...updated, filledPurchases: filled });
   });
 
   app.delete("/api/admin/products/:id", requireAdmin, async (req, res) => {

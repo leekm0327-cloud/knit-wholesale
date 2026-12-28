@@ -12,6 +12,7 @@ import { onlineSalesSummary } from "./online-sales";
 import { storeAutoSummary } from "./store-auto";
 import { costAutoSummary } from "./cost-auto";
 import { ownerMoneySummary } from "./owner-money";
+import { unpriced } from "./purchase-link";
 
 type DB = Database.Database;
 type Finance = {
@@ -80,6 +81,8 @@ async function readTasks(db: DB, finance: Finance, today: string, now: number): 
   if (hasTable(db, "review_alert_items"))
     add("reviews", "새 자사몰 리뷰", one<{ n: number }>(db, "SELECT COUNT(*) AS n FROM review_alert_items WHERE unread=1").n, "마지막으로 가져온 리뷰 기준", "#/admin/review-alerts");
   add("supply", "진행 중인 매장 발주", supply?.count ?? 0, "발주 필요·입고·환불 대기", supply?.href ?? "");
+  const beans = new Set((db.prepare("SELECT items FROM purchases").all() as { items: string }[]).flatMap((p) => unpriced(JSON.parse(p.items || "[]")).map((i) => i.name)));
+  add("unpriced", "매입가가 정해지지 않은 원두", beans.size, "정하기 전까지 비용이 실제보다 적게 보임", "#/admin/purchases");
   const online = onlineSalesSummary(db, today);
   if (online?.failed) add("online-failed", "온라인 매출 반영 실패", 1, "판매처를 읽지 못해 매출이 빠져 있음", "#/admin/online-sales", true);
   add("online-differs", "판매처와 다른 온라인 매출", online?.differs ?? 0, "직접 적은 금액과 판매처 금액이 다름", "#/admin/online-sales");

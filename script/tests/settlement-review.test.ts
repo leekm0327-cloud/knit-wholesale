@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import express from 'express';
 import {deflateRawSync} from 'node:zlib';
 import {readFileSync} from 'node:fs';
-import {initPurchaseLinks,purchasePlan,applyPurchasePlan,syncManagedPurchase,purchaseLocked} from '../../server/purchase-link';
+import {initPurchaseLinks,fillUnpriced,unpriced,registerPurchaseLinks,purchasePlan,applyPurchasePlan,syncManagedPurchase,purchaseLocked} from '../../server/purchase-link';
 import {purchaseDuplicateCheck} from '../../server/purchase-duplicates';
 import {parseChat,parseSettlement,csvRows,period} from '../../server/settlement-files';
 import {registerSettlements,settlementView,compareSources} from '../../server/settlement-review';
@@ -67,7 +67,32 @@ db.prepare('DELETE FROM purchase_links WHERE order_id=1').run();syncManagedPurch
 applyPurchasePlan(db,1,99,purchasePlan(db,1).fingerprint);assert.equal(purchasePlan(db,1).current?.items[0].qty,4);
 const dup=purchaseDuplicateCheck(db,{supplierId:1,purchaseDate:'2026-09-17',customerId:1,customerName:'예시 카페',items:[item(1,4)]});assert.equal(dup.candidates.length,1);
 assert.equal(purchaseDuplicateCheck(db,{supplierId:1,purchaseDate:'2026-09-18',customerId:1,items:[item(1,4)]}).candidates.length,0);
-seedOrder(db,2,[{...item(9,1),name:'단가 없음'}]);assert.throws(()=>applyPurchasePlan(db,2,99),/매입단가/);
+// 매입가 미정: 정해진 원두만 금액에 넣고, 매입가가 정해지면 그 줄만 채운다.
+{
+ const d=fixtureDb(),mix=[item(1,2),{...item(9,3),name:'가상 싱글'}],row=(id:number)=>d.prepare('SELECT * FROM purchases WHERE id=?').get(id);
+ d.prepare('INSERT INTO products VALUES(9,0)').run();
+ seedOrder(d,1,mix);seedOrder(d,2,mix);seedOrder(d,3,[{...item(9,1),name:'가상 싱글'}]);seedOrder(d,4,mix);
+ const one=applyPurchasePlan(d,1,99),two=applyPurchasePlan(d,2,99),three=applyPurchasePlan(d,3,99),four=applyPurchasePlan(d,4,99);
+ assert.equal(one.state,'matched');assert.equal(one.current?.amount,44000);assert.equal(unpriced(one.current!.items).length,1);assert.equal(three.current?.amount,0);
+ d.prepare('UPDATE purchase_links SET locked=1 WHERE order_id=2').run();
+ d.prepare('UPDATE purchases SET total_amount=1 WHERE id=?').run(four.purchaseId);
+ assert.equal(fillUnpriced(d,{id:9,name:'가상 싱글'},0,99),0);assert.equal(fillUnpriced(d,{id:9,name:'가상 싱글'},NaN,99),0);
+ d.prepare('UPDATE products SET cost_price=30000 WHERE id=9').run();
+ assert.equal(fillUnpriced(d,{id:9,name:'가상 싱글'},30000,99),3);
+ assert.equal(row(one.purchaseId!).total_amount,134000);assert.equal(row(three.purchaseId!).total_amount,30000);assert.equal(row(two.purchaseId!).total_amount,44000,'locked purchase stays');
+ let after=purchasePlan(d,1);assert.equal(after.state,'matched');assert.equal(after.manualChanged,false);assert(purchasePlan(d,4).manualChanged,'manual edits stay marked');
+ assert.equal(fillUnpriced(d,{id:9,name:'가상 싱글'},35000,99),0,'a decided price is never overwritten');
+ d.prepare('UPDATE orders SET items=? WHERE id=1').run(JSON.stringify([item(1,2),{...item(9,4),name:'가상 싱글'}]));syncManagedPurchase(d,1,99);
+ assert.equal(purchasePlan(d,1).current?.amount,164000);
+ // 0원 줄이 가장 최근이어도 앞선 매입가를 찾는다.
+ const e=fixtureDb();seedOrder(e,1,[{...item(9,1),name:'가상 싱글'}]);applyPurchasePlan(e,1,99);
+ e.prepare('INSERT INTO products VALUES(9,25000)').run();seedOrder(e,2,[{...item(9,1),name:'가상 싱글'}]);assert.equal(purchasePlan(e,2).proposed.amount,25000);
+ // 미정이 남은 발주는 확정하지 못한다.
+ const a=express();a.use(express.json());a.use((req:any,_r,next)=>{req.session={userId:99};next();});e.prepare('UPDATE products SET cost_price=0').run();seedOrder(e,3,[{...item(8,1),name:'가상 둘'}]);registerPurchaseLinks(a,e,(_q,_r,n)=>n());
+ const s=a.listen(0,'127.0.0.1');await new Promise<void>(r=>s.once('listening',r));const u=`http://127.0.0.1:${(s.address() as any).port}/api/admin/orders/3/purchase-check`;
+ const act=async(action:string)=>{const p=await (await fetch(u)).json();return fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,fingerprint:p.fingerprint})});};
+ assert.equal((await act('apply')).status,200);const no=await act('lock');assert.equal(no.status,409);assert.match((await no.json()).message,/매입가/);s.close();
+}
 db.prepare("UPDATE orders SET status='cancelled' WHERE id=1").run();assert.throws(()=>applyPurchasePlan(db,1,99),/취소/);
 const kakao=orderToKakaoText({orderNo:'KC-TEST-1',customerSnapshot:JSON.stringify({businessName:'예시 카페'}),items:JSON.stringify([item(1,2),item(2,-1)])} as any);
 assert(!kakao.includes('KC-TEST-1'));assert(!kakao.includes('이전 내용을 대체'));assert(!kakao.includes('실크 블렌드 1kg * -1'));assert(kakao.includes('반품·차감 확인'));

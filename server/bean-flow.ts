@@ -10,7 +10,7 @@ import {kstYmdFromTs} from '../shared/orderDate';
 import type {BeanEntry, BeanHandoff, BeanOverview, BeanStage, SummaryState} from '../shared/bean-flow';
 import type {BankCredentials, BankEnvironment} from './bank-connection';
 import type {CompletionReceipt} from './completion-sms';
-import {applyPurchasePlan, purchasePlan} from './purchase-link';
+import {applyPurchasePlan, purchasePlan, unpriced} from './purchase-link';
 import {createOrderDrafts} from './order-invoices';
 import {issueOrderDocument} from './tax-invoices';
 import {digest, signature, proposeReceipt, invoiceState, lookupReceipt, type SourceOrder} from './bean-invoicing';
@@ -139,8 +139,12 @@ export function createBeanFlow(db:DB, services:Services) {
       let linked=false;
       try {
         const rid=supplier();
-        if(rid) linked=!!applyPurchasePlan(db,id,0,undefined,true,rid).purchaseId;
-      } catch { /* A missing purchase price is handled by the normal purchase check. */ }
+        if(rid) {
+          const plan=applyPurchasePlan(db,id,0,undefined,true,rid);
+          linked=!!plan.purchaseId;
+          if(linked&&unpriced(plan.proposed.items).length) alert(id,'매입가 미정 원두 있음');
+        }
+      } catch { /* A failed link is handled by the normal purchase check. */ }
       if(!linked) {
         db.prepare("UPDATE bean_flow_jobs SET problem='클라리멘토 발주 연결 확인 필요' WHERE order_id=?").run(id);
         alert(id,'원두 매입 단가와 발주 연결 확인 필요');

@@ -257,14 +257,16 @@ export default function AdminProducts() {
         }),
         detailImages: JSON.stringify(form.detailImages),
       };
+      let filled = 0;
       if (editing) {
-        await apiRequest("PATCH", `/api/admin/products/${editing.id}`, payload);
+        filled = (await (await apiRequest("PATCH", `/api/admin/products/${editing.id}`, payload)).json()).filledPurchases ?? 0;
+        if (filled) queryClient.invalidateQueries({ queryKey: ["/api/admin/purchases"] });
       } else {
         await apiRequest("POST", "/api/admin/products", payload);
       }
       invalidateProducts();
       setOpen(false);
-      toast({ title: editing ? "상품 수정 완료" : "상품 추가 완료" });
+      toast({ title: editing ? "상품 수정 완료" : "상품 추가 완료", description: filled ? `매입가 미정이던 발주 ${filled}건에 매입금을 채웠습니다.` : undefined });
     } catch (err: any) {
       toast({ title: "저장 실패", description: errMsg(err), variant: "destructive" });
     } finally {
@@ -474,7 +476,7 @@ export default function AdminProducts() {
                 placeholder="예: 18000 (클라리멘토 매입가)"
                 data-testid="input-product-cost-price"
               />
-              <p className="text-[11px] text-muted-foreground">발주 관리에서 이 상품의 기본 매입 단가로 적용됩니다. 거래처에는 표시되지 않습니다.</p>
+              <p className="text-[11px] text-muted-foreground">발주 관리에서 이 상품의 기본 매입 단가로 적용됩니다. 아직 정하지 않았으면 0으로 두세요. 나중에 넣으면 매입가 미정이던 발주에도 채워집니다. 거래처에는 표시되지 않습니다.</p>
             </div>
 
             <div className="product-sale flex items-center justify-between">

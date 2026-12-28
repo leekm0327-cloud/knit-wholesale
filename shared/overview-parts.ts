@@ -11,7 +11,7 @@ export const overviewParts: OverviewPart[] = [
   { id: "store", label: "매장", sector: "store", menu: "store", tasks: ["store-failed", "store-differs"], inputs: ["store", "pos"] },
   { id: "online", label: "온라인", sector: "online", menu: "online", tasks: ["online-failed", "online-differs", "reviews"], inputs: ["online"] },
   { id: "wholesale", label: "도매", sector: "wholesale", menu: "sales", tasks: ["orders", "inquiries", "chat", "visits"], inputs: [] },
-  { id: "supply", label: "발주 · 재고", menu: "purchase", tasks: ["supply"], inputs: ["purchases", "stock"] },
+  { id: "supply", label: "발주 · 재고", menu: "purchase", tasks: ["supply", "unpriced"], inputs: ["purchases", "stock"] },
   { id: "people", label: "직원 · 일정", menu: "people", tasks: ["leave", "schedule"], inputs: [] },
   { id: "finance", label: "정산", menu: "finance", tasks: ["cost-failed", "cost-ask", "invoices", "deposits", "expenses"], inputs: ["bank", "expenses"] },
 ];

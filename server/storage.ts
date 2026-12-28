@@ -1700,7 +1700,7 @@ export class DatabaseStorage implements IStorage {
         const matchByProduct =
           key.productId != null && it.productId != null && it.productId === key.productId;
         const matchByName = it.name === key.name;
-        if (matchByProduct || (key.productId == null && matchByName)) {
+        if (it.unitPrice > 0 && (matchByProduct || (key.productId == null && matchByName))) {
           return it.unitPrice;
         }
       }

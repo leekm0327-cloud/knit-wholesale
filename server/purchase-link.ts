@@ -14,6 +14,8 @@ export function initPurchaseLinks(db: any) {
 }
 const normalizedItems = (s:string) => parse(s).map(i=>[i.productId??null,i.name,Number(i.qty),Number(i.unitPrice),Number(i.amount)]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
 const snapshot = (p: any) => hash([normalizedItems(p.items),p.purchase_date,p.supplier_id,p.total_amount]);
+/** 매입가를 아직 정하지 않은 품목은 단가 0원으로 적어 두고, 정해지면 채운다. */
+export const unpriced = (items: any[]) => items.filter(i => !(Number(i.unitPrice) > 0));
 export function purchaseLocked(db: any, id: number) {
   return !!db.prepare('SELECT locked FROM purchase_links WHERE purchase_id=?').get(id)?.locked;
 }
@@ -32,10 +34,12 @@ export function purchasePlan(db: any, id: number, preferredSupplierId?: number) 
   const refunds = source.filter(i=>Number(i.qty)<0).map(i=>({name:i.name,qty:i.qty}));
   const items = positive.map(i=>{
     const key = (x:any) => i.productId != null ? x.productId===i.productId : x.name===i.name;
-    let price = old.find(key)?.unitPrice;
+    // 0원은 아직 정하지 않은 단가이므로 앞선 매입가로 보지 않는다.
+    const known = (x:any) => key(x) && Number(x.unitPrice)>0;
+    let price = old.find(known)?.unitPrice;
     if (price == null && supplier) {
       for (const prev of db.prepare('SELECT items FROM purchases WHERE supplier_id=? ORDER BY created_at DESC,id DESC').all(supplier.id)) {
-        const found = parse(prev.items).find(key); if (found) { price=found.unitPrice; break; }
+        const found = parse(prev.items).find(known); if (found) { price=found.unitPrice; break; }
       }
     }
     if (price == null && i.productId) price = db.prepare('SELECT cost_price FROM products WHERE id=?').get(i.productId)?.cost_price;
@@ -60,7 +64,7 @@ export function applyPurchasePlan(db:any,id:number,actorId:number, expected?:str
     if (expected && expected!==plan.fingerprint) throw new Error('주문 또는 발주가 변경됐습니다. 다시 확인해 주세요.');
     if (plan.state==='cancelled'||plan.state==='empty'||plan.locked) throw new Error('취소·발주 품목 없음·확정된 발주는 반영할 수 없습니다.');
     if (!plan.supplierId) throw new Error('공급처를 먼저 등록해 주세요.');
-    if (plan.proposed.items.some(i=>!Number.isFinite(i.unitPrice)||i.unitPrice<=0||!Number.isFinite(i.qty)||i.qty<=0||!Number.isFinite(i.amount))) throw new Error('매입단가가 없는 품목이 있습니다. 발주 관리에서 확인해 주세요.');
+    if (plan.proposed.items.some(i=>!Number.isFinite(i.unitPrice)||i.unitPrice<0||!Number.isFinite(i.qty)||i.qty<=0||!Number.isFinite(i.amount))) throw new Error('매입단가나 수량이 잘못된 품목이 있습니다. 발주 관리에서 확인해 주세요.');
     if (automatic && plan.purchaseId && (!plan.managed||plan.manualChanged)) return plan;
     if (plan.state==='matched' && plan.managed) return plan;
     let pid=plan.purchaseId;
@@ -85,6 +89,32 @@ export function applyPurchasePlan(db:any,id:number,actorId:number, expected?:str
     return purchasePlan(db,id);
   })();
 }
+/** 상품의 매입가가 정해지면, 미정이던 발주 줄에만 채운다. 이미 적힌 단가와 확정된 발주는 바꾸지 않는다. */
+export function fillUnpriced(db:any,product:{id:number;name:string},unitPrice:number,actorId:number) {
+  if (!(Number.isSafeInteger(unitPrice)&&unitPrice>0)) return 0;
+  return db.transaction(()=>{
+    let filled=0;
+    for (const p of db.prepare('SELECT * FROM purchases').all()) {
+      if (purchaseLocked(db,p.id)) continue;
+      let hit=false;
+      const items=parse(p.items).map(i=>{
+        if (Number(i.unitPrice)>0||!(i.productId!=null?i.productId===product.id:i.name===product.name)) return i;
+        hit=true; return {...i,unitPrice,amount:Math.round(Number(i.qty)*unitPrice)};
+      });
+      if (!hit) continue;
+      const link=db.prepare('SELECT * FROM purchase_links WHERE purchase_id=?').get(p.id),own=link?.baseline===snapshot(p);
+      db.prepare('UPDATE purchases SET items=?,total_amount=? WHERE id=?').run(JSON.stringify(items),items.reduce((s,i)=>s+i.amount,0),p.id);
+      const after=db.prepare('SELECT * FROM purchases WHERE id=?').get(p.id);
+      if (link) {
+        // 사람이 따로 고친 발주는 고친 상태로 남겨 둔다.
+        if (own) db.prepare('UPDATE purchase_links SET baseline=?,revision=revision+1 WHERE purchase_id=?').run(snapshot(after),p.id);
+        db.prepare('INSERT INTO purchase_link_history(order_id,purchase_id,before_json,after_json,actor_id,created_at) VALUES(?,?,?,?,?,?)').run(link.order_id,p.id,JSON.stringify(p),JSON.stringify(after),actorId,Date.now());
+      }
+      filled++;
+    }
+    return filled;
+  })() as number;
+}
 export function syncManagedPurchase(db:any,id:number,actor:number) {
   const plan=purchasePlan(db,id);
   if (plan.managed&&!plan.locked&&!plan.manualChanged&&plan.state==='changed') applyPurchasePlan(db,id,actor,undefined,true);
@@ -102,6 +132,7 @@ export function registerPurchaseLinks(app:Express,db:any,auth:RequestHandler) {
       const plan=purchasePlan(db,Number(req.params.id));
       if(req.body.action==='lock') {
         if(plan.fingerprint!==req.body.fingerprint||!plan.purchaseId||plan.state!=='matched') throw new Error('일치하는 발주를 다시 확인해 주세요.');
+        if(unpriced(plan.current!.items).length) throw new Error('매입가가 정해지지 않은 품목이 있어 확정할 수 없습니다. 상품 관리에서 매입가를 먼저 넣어 주세요.');
         applyPurchasePlan(db,plan.orderId,req.session.userId!,plan.fingerprint);
         db.transaction(()=>{
           db.prepare('UPDATE purchase_links SET locked=1 WHERE order_id=?').run(plan.orderId);

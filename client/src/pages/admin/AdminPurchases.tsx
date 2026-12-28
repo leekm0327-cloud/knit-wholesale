@@ -281,7 +281,7 @@ export default function AdminPurchases() {
     typeOf:row=>row.segment === "store" ? "store" : "wholesale",
     types:[["","전체 부문"],["store","매장"],["wholesale","도매"]],
     fields:row=>[row.purchaseNo,won(row.totalAmount),row.memo,row.customerName,
-      ...readItems(row.items).flatMap(item=>[item.name,item.qty,item.unitPrice,item.amount]),
+      ...readItems(row.items).flatMap(item=>[item.name,item.qty,item.unitPrice,item.amount,item.unitPrice>0?"":"매입가 미정"]),
       (row as any).sourceCustomer,(row as any).sourceOrderNo,row.segment === "store" ? "매장" : "도매"],
   });
 
@@ -490,8 +490,8 @@ export default function AdminPurchases() {
                             <ul aria-label={p.purchaseNo+" 발주 품목"}>
                               {items.map((item,i)=><li key={i}>
                                 <strong>{item.name}</strong>
-                                <span>수량 {Number.isFinite(item.qty) ? item.qty : "—"} · 단가 {Number.isFinite(item.unitPrice) ? won(item.unitPrice) : "—"}</span>
-                                {Number.isFinite(item.amount) && <span>공급가 {won(item.amount)}</span>}
+                                <span>수량 {Number.isFinite(item.qty) ? item.qty : "—"} · {item.unitPrice > 0 ? `단가 ${won(item.unitPrice)}` : "매입가 미정"}</span>
+                                {item.unitPrice > 0 && Number.isFinite(item.amount) && <span>공급가 {won(item.amount)}</span>}
                               </li>)}
                             </ul>
                             {p.memo && <p>{p.memo}</p>}
@@ -499,6 +499,7 @@ export default function AdminPurchases() {
                         </td>
                         <td data-label="부가세 포함" className="px-4 py-3 text-right">
                           <div className="font-display tabular font-semibold text-foreground">{displayedTotal(p)}</div>
+                          {items.some(item => !(item.unitPrice > 0)) && <div className="text-xs font-medium text-amber-800">매입가 미정 {items.filter(item => !(item.unitPrice > 0)).length}종 제외</div>}
                           <div className="text-xs text-muted-foreground">공급가 {won(p.totalAmount)} · VAT {won(Math.round(p.totalAmount * 0.1))}</div>
                         </td>
 
