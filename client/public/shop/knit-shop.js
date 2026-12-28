@@ -66,11 +66,11 @@
     if (!bar) {
       var old = $('header.header');
       if (!old) return;
-      bar = el('div', 'mk-nav', '<div class="mk-utility"><div><a href="' + PARTNER + '">Wholesale</a><a href="/board/free/list.html?board_no=1">Notice</a></div><div><a href="/category/shop/24/#mk-search">상품 검색</a><a href="/myshop/index.html">마이페이지</a><a href="/order/basket.html">장바구니</a></div></div><div class="mk-mast"><a class="mk-brand" href="/index.html"><img alt="니트커피 홈"></a><nav aria-label="쇼핑 메뉴"><a href="/category/coffee/29/">Coffee Beans</a><a href="/category/easy-coffee/44/">Drip Bags</a><a href="/category/merchandise/30/">Merchandise</a><a href="/about.html">Our Store</a></nav></div>');
+      bar = el('div', 'mk-nav', '<div class="mk-utility"><div><a href="' + PARTNER + '">Partnership</a><a href="/board/free/list.html?board_no=1">Notice</a></div><div><a href="/category/shop/24/#mk-search">상품 검색</a><a href="/myshop/index.html">마이페이지</a><a href="/order/basket.html">장바구니</a></div></div><div class="mk-mast"><a class="mk-brand" href="/index.html"><img alt="니트커피 홈"></a><nav aria-label="쇼핑 메뉴"><a href="/category/coffee/29/">Coffee Beans</a><a href="/category/easy-coffee/44/">Drip Bags</a><a href="/category/merchandise/30/">Merchandise</a><a href="/about.html">Our Store</a></nav></div>');
       old.parentNode.insertBefore(bar, old);
     }
     var logo = $('.mk-brand img', bar); if (logo) logo.src = LOGO;
-    $$('.mk-utility a', bar).forEach(function (a) { if (/wholesale/i.test(a.textContent)) a.href = PARTNER; });
+    $$('.mk-utility a', bar).forEach(function (a) { if (/wholesale|partner/i.test(a.textContent)) { a.href = PARTNER; a.textContent = 'Partnership'; } });
     var no = productNo(), cur = '';
     if (/^\/about/.test(path)) cur = 'about';
     else if (/\/29\/|\/coffee\//.test(path) || [11, 26, 28].indexOf(no) > -1) cur = 'coffee/29';

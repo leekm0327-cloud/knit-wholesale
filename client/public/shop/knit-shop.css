@@ -196,7 +196,8 @@
 }
 @media(prefers-reduced-motion:reduce){.kc *{scroll-behavior:auto!important}}
 .kc .kc-miss{color:#a3341f;font-size:14px;line-height:1.7;margin:0 0 6px}
-.kc .mk-mast nav a{white-space:nowrap}
+.kc .mk-mast nav a,.kc .mk-utility a{white-space:nowrap}
+@media(max-width:350px){.kc .mk-utility{margin:0 14px;font-size:11px}.kc .mk-utility div{gap:7px}}
 .kc-detail #totalProducts .option_product .quantity{margin-top:4px!important}
 .kc-foot__co p{word-break:keep-all;overflow-wrap:normal}
 @media(hover:none){.kc .mk-list .mk-trigger,.kc .mk-home .mk-trigger{display:none!important}}
