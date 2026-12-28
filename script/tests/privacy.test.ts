@@ -170,7 +170,7 @@ try {
   assert.equal(one("SELECT COUNT(*) n FROM chat_messages WHERE customer_id = ?", B).n, 1);
   assert.deepEqual([cleanExpiredPrivacy(db, now).orphaned, cleanExpiredPrivacy(db, now).inquiries], [0, 0], "다시 돌려도 더 지우지 않는다");
   const auto = (await admin.call("GET", "/api/admin/automation")).data.jobs;
-  assert.deepEqual(auto.map((j: any) => [j.key, j.enabled]), [["privacy_cleanup", true], ["inactive_customers", false], ["online_sales", false], ["store_sales", false], ["cost_sync", false], ["backup", false]]);
+  assert.deepEqual(auto.map((j: any) => [j.key, j.enabled]), [["privacy_cleanup", true], ["inactive_customers", false], ["online_sales", false], ["store_sales", false], ["cost_sync", false], ["backup", false], ["offsite_backup", false]]);
   assert.ok(auto[0].nextRunAt > Date.now(), "켜진 채 생겨도 오늘은 돌지 않는다");
   // ── 처리방침 ──
   const short = await fetch(base + "/privacy", { redirect: "manual" });

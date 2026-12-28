@@ -48,6 +48,7 @@ type Res = {
   backupDir: string;
   backupTotalSize: number;
   kakaoReady: boolean;
+  problems: string[];
   serverTimeKst: string;
 };
 
@@ -72,6 +73,7 @@ export default function AdminAutomation() {
   const qc = useQueryClient();
   const { data, isLoading, isError, refetch } = useQuery<Res>({ queryKey: [API], refetchInterval: 30000 });
   const [running, setRunning] = useState("");
+  const offsite = useQuery<{ missing: string[]; files: BackupFile[]; error: string }>({ queryKey: [API + "/offsite"] });
 
   const saveMut = useMutation({
     mutationFn: async ({ key, patch }: { key: string; patch: Record<string, unknown> }) => {
@@ -97,6 +99,7 @@ export default function AdminAutomation() {
     } finally {
       setRunning("");
       qc.invalidateQueries({ queryKey: [API] });
+      if (key === "offsite_backup") qc.invalidateQueries({ queryKey: [API + "/offsite"] });
     }
   }
 
@@ -111,14 +114,14 @@ export default function AdminAutomation() {
     }
   }
 
-  async function downloadBackup(name: string) {
+  async function downloadBackup(name: string, from: "backups" | "offsite" = "backups") {
     try {
-      const res = await apiRequest("GET", `${API}/backups/${name}`);
+      const res = await apiRequest("GET", `${API}/${from}/${name}`);
       if (!res.ok) throw new Error("내려받기 실패");
       const blob = await res.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = name;
+      a.download = name.replace(".gz.enc", "");
       a.click();
       URL.revokeObjectURL(a.href);
     } catch (e) {
@@ -141,8 +144,15 @@ export default function AdminAutomation() {
         </nav>}
         <p className="mb-6 text-sm text-muted-foreground">
           정해진 시각에 서버가 스스로 하는 일들입니다. 켜 두면 사람이 기억하지 않아도 되고, 결과는 아래에 그대로
-          남습니다. 실패하면 대표님 카카오톡으로 알려드립니다.
+          남습니다. 실패하면 카카오톡으로 알리고 한 시간 뒤 한 번 더 시도합니다. 그래도 실패하면 문자를 보냅니다.
         </p>
+
+        {!isLoading && !!data?.problems?.length && (
+          <Card className="mb-5 border-amber-300 bg-amber-50 p-4" data-testid="banner-problems">
+            <strong className="text-sm text-amber-900">확인이 필요한 자동화</strong>
+            <ul className="mt-1 text-sm leading-relaxed text-amber-900">{data.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+          </Card>
+        )}
 
         {!isLoading && data && !data.kakaoReady && (
           <Card className="mb-5 border-amber-300 bg-amber-50 p-4" data-testid="banner-kakao-off">
@@ -367,8 +377,33 @@ export default function AdminAutomation() {
                 </div>
               )}
               <p className="border-t px-5 py-3 text-[11px] leading-relaxed text-muted-foreground">
-                백업은 서버 저장 공간에 보관됩니다. 서버 자체에 문제가 생기는 경우까지 대비하려면, 가끔 한 번씩
-                내려받아 다른 곳에도 두시는 편이 안전합니다.
+                이 백업은 원본과 같은 서버에 있습니다. 서버 저장 공간이 사라지면 함께 없어지므로 아래 바깥 백업도 켜 두세요.
+              </p>
+            </Card>
+
+            <Card className="overflow-hidden" data-testid="offsite-card">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b p-5">
+                <h2 className="text-sm font-semibold text-foreground">바깥 백업 (Cloudflare R2)</h2>
+                <span className="text-xs text-muted-foreground">{offsite.data?.files.length ?? 0}개</span>
+              </div>
+              {offsite.isError || offsite.data?.error ? (
+                <p className="p-5 text-sm text-destructive" role="alert">{offsite.data?.error || "바깥 백업 목록을 읽지 못했습니다."}</p>
+              ) : offsite.data?.missing.length ? (
+                <p className="break-keep p-5 text-sm leading-relaxed text-muted-foreground">Railway에 넣을 설정이 남았습니다: {offsite.data.missing.join(", ")}</p>
+              ) : !offsite.data?.files.length ? (
+                <p className="p-5 text-sm text-muted-foreground">{offsite.isLoading ? "읽는 중입니다." : "아직 보낸 백업이 없습니다."}</p>
+              ) : (
+                <div className="divide-y">
+                  {offsite.data.files.map((f) => (
+                    <div key={f.name} className="flex items-center gap-3 px-5 py-3">
+                      <div className="min-w-0 flex-1 text-sm text-foreground">{fmtWhen(f.createdAt)}<span className="ml-2 text-[11px] text-muted-foreground">{fmtSize(f.size)}</span></div>
+                      <Button size="sm" variant="outline" onClick={() => downloadBackup(f.name, "offsite")} aria-label="잠금을 풀어 내려받기"><Download className="h-3.5 w-3.5" /></Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="break-keep border-t px-5 py-3 text-[11px] leading-relaxed text-muted-foreground">
+                내려받은 파일은 잠금이 풀린 장부입니다. ‘백업’ 화면에서 되살릴 수 있고, 다 쓴 뒤에는 지워 주세요.
               </p>
             </Card>
 

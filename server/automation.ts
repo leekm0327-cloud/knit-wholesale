@@ -12,12 +12,16 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Express, Request, Response, NextFunction } from "express";
 import { sqlite, DB_PATH, storage } from "./storage";
-import { sendKakaoMemo, isKakaoConfigured } from "./kakao";
+import { getKakaoStatus, sendKakaoMemo, isKakaoConfigured } from "./kakao";
 import { buildCustomerActivity } from "./customer-activity";
 import { effectiveOrderYmd } from "@shared/orderDate";
 import { cleanExpiredPrivacy } from "./privacy-erasure";
 import { ONLINE_JOB, runOnlineSalesJob } from "./online-sales";
 import { COST_JOB, STORE_JOB, runCostJob, runStoreJob } from "./auto-ledger";
+import { sendOwnerSms } from "./alimtalk";
+import { readAlertState } from "./staff-alerts";
+import { listOffsite, offsiteMissing, openOffsite, runOffsite } from "./offsite-backup";
+import { OFFSITE_KEEP_DAYS, OFFSITE_START } from "@shared/offsite-backup";
 
 const KST = 9 * 60 * 60 * 1000;
 
@@ -355,6 +359,16 @@ const JOBS: JobDef[] = [
     defaultConfig: { keep: 14, notify: "fail" },
     run: runBackupJob,
   },
+  {
+    key: "offsite_backup",
+    name: "바깥 백업",
+    description:
+      `장부 사본을 암호로 잠가 Cloudflare R2에 보냅니다. 보낸 파일을 다시 받아 열리는지 확인하고, ${OFFSITE_KEEP_DAYS}일이 지나면 지웁니다. 새 개인정보 처리방침 시행일(${OFFSITE_START})부터 보낼 수 있습니다.`,
+    defaultHour: 4,
+    defaultMinute: 10,
+    defaultConfig: { notify: "fail" },
+    run: () => runOffsite(createBackupFile),
+  },
 ];
 
 function jobDef(key: string): JobDef | undefined {
@@ -415,12 +429,22 @@ function trimRuns(): void {
   }
 }
 
-async function notify(def: JobDef, config: JobConfig, ok: boolean, message: string): Promise<void> {
+/** 실패한 작업은 한 시간 뒤 한 번만 다시 한다. 모두 읽기를 다시 하거나 사본을 새로 만드는 일이라 두 번 해도 된다. */
+const RETRY_AFTER = 60 * 60_000;
+const kstDayStart = () => Date.parse(`${kstToday()}T00:00:00+09:00`);
+const triesToday = (key: string) => (sqlite
+  .prepare("SELECT COUNT(*) AS n FROM automation_runs WHERE job_key=? AND trigger='schedule' AND started_at>=?")
+  .get(key, kstDayStart()) as { n: number }).n;
+
+async function notify(def: JobDef, config: JobConfig, ok: boolean, message: string, trigger: "schedule" | "manual"): Promise<void> {
   const mode = String(config.notify ?? "fail");
   if (mode === "off") return;
   if (ok && mode !== "always") return;
   const head = ok ? `[니트커피] ${def.name} 완료` : `[니트커피] ${def.name} 실패`;
-  await sendKakaoMemo(`${head}\n${message}`.slice(0, 190));
+  const again = !ok && trigger === "schedule" && triesToday(def.key) < 2;
+  const sent = await sendKakaoMemo(`${head}${again ? " (한 시간 뒤 다시 시도)" : ""}\n${message}`.slice(0, 190));
+  // 카카오가 끊겼거나 다시 해도 실패하면 문자로도 알린다.
+  if (!ok && trigger === "schedule" && (!sent || !again)) await sendOwnerSms(`${head}\n자동화 화면에서 확인해 주세요.`, { ref: `auto-${def.key}`, detail: "자동화 실패 알림" });
 }
 
 export type RunResult = { ok: boolean; message: string };
@@ -463,7 +487,7 @@ export async function runJob(key: string, trigger: "schedule" | "manual"): Promi
   }
 
   try {
-    await notify(def, config, ok, message);
+    await notify(def, config, ok, message, trigger);
   } catch {
     /* 알림 실패가 작업 실패로 번지지 않게 한다 */
   }
@@ -491,7 +515,8 @@ export async function runJob(key: string, trigger: "schedule" | "manual"): Promi
 let timer: NodeJS.Timeout | null = null;
 let ticking = false;
 
-async function tick(): Promise<void> {
+/** 1분마다 부른다. 시험에서도 쓴다. */
+export async function automationTick(): Promise<void> {
   if (ticking) return;
   ticking = true;
   try {
@@ -500,7 +525,11 @@ async function tick(): Promise<void> {
     for (const def of JOBS) {
       const row = getRow(def.key);
       if (!row || row.enabled !== 1) continue;
-      if (row.last_run_date === today) continue; // 오늘 몫은 이미 돌았다
+      if (row.last_run_date === today) {
+        const retry = row.last_status === "fail" && triesToday(def.key) === 1 && Date.now() - row.last_run_at >= RETRY_AFTER;
+        if (retry) await runJob(def.key, "schedule");
+        continue; // 오늘 몫은 이미 돌았다
+      }
       if (nowMin < row.hour * 60 + row.minute) continue; // 아직 시간 전
       await runJob(def.key, "schedule");
     }
@@ -515,14 +544,51 @@ export function startAutomation(): void {
   if (timer) return;
   ensureRows();
   timer = setInterval(() => {
-    void tick();
+    void automationTick();
   }, 60_000);
   // 서버가 이 타이머 때문에 종료되지 않도록 한다
   if (typeof timer.unref === "function") timer.unref();
   // 부팅 직후 한 번 — 배포로 놓친 작업을 그날 안에 따라잡는 지점
-  setTimeout(() => void tick(), 20_000).unref?.();
+  setTimeout(() => void automationTick(), 20_000).unref?.();
   const on = JOBS.filter((j) => getRow(j.key)?.enabled === 1).map((j) => j.key);
   console.log(`[automation] 실행기 시작. 켜진 작업: ${on.length ? on.join(", ") : "없음"}`);
+}
+
+// ===== 바깥 감시용 상태 =====
+
+const LATE_AFTER = 90; // 분. 다시 시도할 시간을 준다.
+
+/** 대표가 손봐야 하는 것. 바깥에는 있는지 없는지만 알린다. */
+export async function automationProblems(): Promise<string[]> {
+  const problems: string[] = [], today = kstToday(), yesterday = new Date(Date.now() + KST - 86400000).toISOString().slice(0, 10);
+  for (const def of JOBS) {
+    const row = getRow(def.key);
+    if (!row || row.enabled !== 1) continue;
+    const late = row.last_run_date < yesterday || (row.last_run_date < today && kstMinutes() > row.hour * 60 + row.minute + LATE_AFTER);
+    if (late) problems.push(`${def.name}: 정한 시각에 돌지 않았습니다.`);
+    else if (row.last_status === "fail" && !(triesToday(def.key) === 1 && Date.now() - row.last_run_at < LATE_AFTER * 60_000))
+      problems.push(`${def.name}: 마지막 실행이 실패했습니다.`);
+  }
+  const kakao = await getKakaoStatus();
+  if (kakao.linked && (!kakao.healthy || kakao.refreshTokenExpiresAt < Date.now() + 7 * 86400000)) problems.push("카카오 알림: 연결이 끊겼거나 7일 안에 끊깁니다. 다시 연결해 주세요.");
+  // 공휴일을 넣지 않은 해에는 직원 알림이 나가지 않는다. 12월부터는 다음 해도 본다.
+  if (sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name='staff_alert_settings'").get()) {
+    const staff = readAlertState(sqlite).config, year = Number(today.slice(0, 4));
+    const missing = (today.slice(5, 7) === "12" ? [year, year + 1] : [year]).filter((y) => !staff.holidayYears.includes(y));
+    if (staff.enabled && missing.length) problems.push(`직원 알림: ${missing.join(", ")}년 공휴일 설정이 없어 그해에는 알림이 나가지 않습니다.`);
+  }
+  return problems;
+}
+
+/** 바깥 감시가 5분마다 여는 주소. 정해진 글자만 보내고 거래처, 금액, 작업 이름은 보내지 않는다. */
+export function registerStatusPage(app: Express) {
+  app.get("/status", async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    res.type("text/plain; charset=utf-8");
+    try { res.send((await automationProblems()).length ? "CHECK · 확인 필요" : "KNIT-OK · 정상"); }
+    catch (e) { console.error("[automation] 상태 확인 실패", e); res.status(500).send("CHECK · 확인 필요"); }
+  });
 }
 
 // ===== 라우트 =====
@@ -554,8 +620,30 @@ function safeBackupName(raw: string): string | null {
 
 export function registerAutomationRoutes(app: Express) {
   ensureRows();
+  registerStatusPage(app);
 
-  app.get("/api/admin/automation", requireOwner, (_req, res) => {
+  // 바깥 백업 목록과 내려받기. 내려받은 파일은 잠금이 풀린 장부라 '백업' 화면에서 바로 되살릴 수 있다.
+  const offsite = "/api/admin/automation/offsite";
+  app.get(offsite, requireOwner, async (_req, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    const missing = offsiteMissing();
+    if (missing.length) return res.json({ missing, files: [], error: "" });
+    try { res.json({ missing, files: await listOffsite(), error: "" }); }
+    catch (e: any) { res.json({ missing, files: [], error: e.message }); }
+  });
+  app.get(offsite + "/:name", requireOwner, async (req, res) => {
+    try {
+      const name = String(req.params.name), data = await openOffsite(name);
+      const actor = await storage.getCustomer(req.session.userId!);
+      await storage.logActivity({ actorUserId: req.session.userId!, actorEmail: actor?.email ?? "", actorRole: "owner", action: "backup.offsite_download",
+        targetType: "automation", targetId: "offsite_backup", summary: `바깥 백업 내려받음: ${name}` });
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Content-Disposition", `attachment; filename="${name.replace(".gz.enc", "")}"`);
+      res.type("application/octet-stream").send(data);
+    } catch (e: any) { res.status(502).json({ message: e.message }); }
+  });
+
+  app.get("/api/admin/automation", requireOwner, async (_req, res) => {
     const jobs = JOBS.map((def) => {
       const row = getRow(def.key)!;
       return {
@@ -591,6 +679,7 @@ export function registerAutomationRoutes(app: Express) {
       backupDir: backupDir(),
       backupTotalSize: backups.reduce((s, f) => s + f.size, 0),
       kakaoReady: isKakaoConfigured(),
+      problems: await automationProblems(),
       serverTimeKst: kstNow().toISOString().slice(0, 16).replace("T", " "),
     });
   });

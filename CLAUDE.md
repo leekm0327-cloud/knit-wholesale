@@ -56,8 +56,17 @@
 - `ecount_check` — 매일 08:30: 처리완료·비매장·비샘플 주문 중 판매전표 미전송/중복, 품목코드 없는 상품을 세어 있으면 카톡+알림센터.
 - `privacy_cleanup` — 매일 04:30: 보관 기간이 지난 기록 삭제(§11). 이 작업만 처음부터 켜져 있습니다.
 - `inactive_customers` — 정한 요일 09:00: 주문 주기 넘긴 거래처(`buildCustomerActivity`)를 카톡+알림센터.
-- `backup` — 기존.
+- `backup` — 기존. 같은 볼륨에만 남습니다.
+- `offsite_backup` — 매일 04:10(처음에는 꺼짐): 장부를 암호로 잠가 Cloudflare R2에 보내고 다시 받아 열어 봅니다. 아래 '바깥 백업과 감시' 참고.
+- 정한 시각에 실패하면 한 시간 뒤 한 번 더 돌고, 또 실패하면 문자로도 알립니다. **새 작업은 하루에 두 번 돌아도 괜찮게 만듭니다**(전표 생성처럼 두 번 하면 안 되는 일은 넣지 않습니다).
 - 켜는 것은 관리자 → 자동화 화면에서 합니다. 켜는 순간 돌지 않고 다음날부터 돕니다.
+
+### 바깥 백업과 감시 (2026-12-28 추가)
+- `server/offsite-backup.ts`. 환경변수 `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `BACKUP_PASSPHRASE`(20자 이상). 암호를 잃으면 백업을 열 수 없으므로 대표가 Railway 밖에도 보관합니다.
+- 시작일과 보관 기간은 `shared/offsite-backup.ts`에 있고 개인정보 처리방침이 같은 값을 씁니다. **시작일은 새 방침을 올린 날부터 7일이 지난 날이어야 합니다.** 올리는 날이 늦어지면 날짜를 미룹니다.
+- 되살리기: 자동화 화면에서 내려받아 '백업' 화면에 올립니다. 사이트가 열리지 않으면 R2에서 받은 파일을 `node script/open-offsite-backup.mjs 받은파일 새파일.db`로 엽니다.
+- `/status`는 로그인 없이 열리며 `KNIT-OK` 또는 `CHECK`만 보냅니다. **거래처, 금액, 작업 이름을 넣지 않습니다.** 자세한 이유는 대표의 자동화 화면에만 나옵니다.
+- 시험: `script/tests/offsite-backup.test.ts`
 
 ### 거래처 화면 (2026-09-04 추가)
 - `/statement` 거래처용 월별 거래내역서 — `GET /api/account/transactions`, 관리자 거래내역서와 같은 `StatementDoc` 컴포넌트를 씁니다(인쇄 CSS 공유).
