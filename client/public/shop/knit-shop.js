@@ -2,6 +2,19 @@
    Wholesale 관리자의 '쇼핑몰 정비'에서 켜고 끈다. 끄면 바로 예전 화면으로 돌아간다. */
 (function () {
   'use strict';
+  /* 새 디자인(포레스트) 미리보기. 주소 뒤에 ?knit=forest 를 붙여 연 사람에게만 보이고, ?knit=off 로 끈다. */
+  if (window.knitShop) return;
+  try {
+    var q = (location.search.match(/[?&]knit=(forest|off)/) || [])[1];
+    if (q === 'forest') sessionStorage.setItem('knitForest', '1');
+    if (q === 'off') sessionStorage.removeItem('knitForest');
+    if (sessionStorage.getItem('knitForest') === '1' && document.readyState === 'loading') {
+      var me = document.currentScript.src, base = me.replace(/knit-shop\.js.*$/, 'forest/'), old = document.querySelector('link[href*="/shop/knit-shop.css"]');
+      if (old) old.parentNode.removeChild(old);
+      document.write('<link rel="stylesheet" href="' + base + 'knit-shop.css"><script src="' + base + 'knit-shop.js"><\/script>');
+      return;
+    }
+  } catch (e) { /* 저장 공간을 쓸 수 없으면 지금 디자인을 그대로 보여 준다 */ }
   if (window.self !== window.top) return; // '빠른 담기' 창 안에서는 동작하지 않는다
   var root = document.documentElement;
   root.classList.add('kc');
