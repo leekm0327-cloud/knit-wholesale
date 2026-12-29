@@ -378,9 +378,9 @@ export async function sendOrderAcceptedEmail(payload: OrderAcceptedPayload, base
 
 const CONTACT_HTML = `<div style="margin-top:20px;padding:16px;background:#f9f9f9;border:1px solid #ebebeb;">
         <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.1em;color:#888;margin-bottom:10px;">문의</div>
-        <p style="margin:0;">· 카카오톡 채널: <a href="http://pf.kakao.com/_xiLQFG/chat" style="color:#111;">http://pf.kakao.com/_xiLQFG/chat</a><br>· 이메일: knitcoffee00@gmail.com · 전화 070-7717-0613</p>
+        <p style="margin:0;">· 카카오톡 채널: <a href="http://pf.kakao.com/_xiLQFG/chat" style="color:#111;">http://pf.kakao.com/_xiLQFG/chat</a><br>· 이메일: knitcoffee00@gmail.com · 전화 010-8412-0613</p>
       </div>`;
-const CONTACT_TEXT = `문의는 아래로 부탁드립니다.\n  · 카카오톡 채널: http://pf.kakao.com/_xiLQFG/chat\n  · 이메일: knitcoffee00@gmail.com · 전화 070-7717-0613\n`;
+const CONTACT_TEXT = `문의는 아래로 부탁드립니다.\n  · 카카오톡 채널: http://pf.kakao.com/_xiLQFG/chat\n  · 이메일: knitcoffee00@gmail.com · 전화 010-8412-0613\n`;
 
 function shell(title: string, bodyHtml: string): string {
   return `<!doctype html>

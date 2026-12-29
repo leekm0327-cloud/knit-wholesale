@@ -9,7 +9,7 @@ export function BusinessInfo() {
       <p><span>대표 이강민</span> <span>사업자등록번호 714-21-01743</span></p>
       <p><span>통신판매업 2024-서울중구-0555</span> <span>호스팅 Railway</span></p>
       <p>서울특별시 중구 소월로2길 30 남산트라팰리스 1층 107호</p>
-      <p><a href="tel:07077170613">070-7717-0613</a> <a href="mailto:knitcoffee00@gmail.com">knitcoffee00@gmail.com</a></p>
+      <p><a href="tel:01084120613">010-8412-0613</a> <a href="mailto:knitcoffee00@gmail.com">knitcoffee00@gmail.com</a></p>
     </address>
   );
 }

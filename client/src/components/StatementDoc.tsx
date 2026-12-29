@@ -50,7 +50,7 @@ export const SELLER = {
   address: "서울특별시 중구 소월로2길 30 남산트라팰리스 1층 107호",
   bizType: "도소매",
   bizItem: "가공식품",
-  phone: "070-7717-0613",
+  phone: "010-8412-0613",
   bankName: "국민은행",
   bankAccount: "098937-04-011092",
   bankHolder: "이강민(니트커피)",

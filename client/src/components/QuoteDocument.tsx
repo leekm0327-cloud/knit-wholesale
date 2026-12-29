@@ -37,7 +37,7 @@ function Header({ guide = false, date = "", consulting = false }) {
 function Footer({ quote, validity = false }: { quote: QuoteView; validity?: boolean }) {
   return <footer className="q-footer">
     {validity && <p className="q-validity">본 견적은 <strong>발행일로부터 {quote.validDays}일간 유효</strong>합니다.</p>}
-    <p className="q-contact">니트커피 · 070-7717-0613</p>
+    <p className="q-contact">니트커피 · 010-8412-0613</p>
     <p className="q-address">서울특별시 중구 소월로2길 30 남산트라팰리스 1층 107호</p>
   </footer>;
 }
