@@ -21,7 +21,7 @@ export const siteBranches: { title: string; sites: CompanySite[] }[] = [
     { id: "teknita", name: "테니타 온라인몰", url: "https://teknita.knitcoffee.co.kr", phase: "판매 준비 중", check: true },
   ] },
   { title: "사업자", sites: [
-    { id: "partner", name: "Partner", url: "https://partner.knitcoffee.co.kr", phase: "카드 결제 준비 중", check: true, manage: { label: "관리자", href: "https://partner.knitcoffee.co.kr/partnership/admin/" } },
+    { id: "partner", name: "Partner", url: "https://partner.knitcoffee.co.kr", phase: "카드 결제 준비 중", check: true, totals: true, manage: { label: "관리자", href: "https://partner.knitcoffee.co.kr/partnership/admin/" } },
     { id: "wholesale", name: "Wholesale", url: WHOLESALE_ORIGIN, phase: "판매 중", check: true, tasks: ["orders", "inquiries", "chat", "visits"], manage: { label: "주문", href: "/admin/orders" } },
   ] },
   { title: "함께 일하는 사람", sites: [
@@ -33,12 +33,13 @@ export const siteBranches: { title: string; sites: CompanySite[] }[] = [
 /** up: 열림, down: 안 열림, unsure: 답은 왔지만 정상인지 알 수 없음 */
 export type SiteCheck = "up" | "down" | "unsure";
 export const SITE_CHECK_LABEL: Record<SiteCheck, string> = { up: "열림", down: "안 열림", unsure: "직접 확인" };
-export type GroupOrderTotals = { demo: boolean; count: number; amount: number; wait: number };
+/** 다른 사이트가 보낸 최근 7일 합계와 그곳에서 처리할 일. open: 지금 주문을 받는지 */
+export type SiteTotals = { open: boolean; count: number; amount: number; tasks: { title: string; count: number; href: string }[] };
 export type CompanySites = {
   checkedAt: number; today: string;
   checks: Record<string, SiteCheck>;
   /** 최근 7일 도매 주문. 매장 내부 주문, 샘플, 취소는 뺀다. 부가세 포함 금액이다. */
   wholesale: { count: number; amount: number } | null;
-  /** 단체주문이 보낸 최근 7일 합계와 매장이 확인할 주문 수. 읽지 못하면 null */
-  groupOrder: GroupOrderTotals | null;
+  /** 단체주문과 Partner가 보낸 합계. 읽지 못한 곳은 null */
+  totals: Record<string, SiteTotals | null>;
 };
