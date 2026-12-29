@@ -5,6 +5,7 @@ export type CompanySite = {
   id: string; name: string; url: string;
   phase: string;                             // 지금 어디까지 열었는지. 단계가 바뀌면 고친다
   check?: true;                              // 서버가 열리는지 확인하는 우리 사이트
+  totals?: true;                             // 서버가 건수와 금액만 받아 오는 우리 사이트
   live?: "cafe24" | "smartstore";            // 최근 주문을 판매처에서 바로 읽는 곳
   tasks?: string[];                          // 토탈 대시보드의 할 일 가운데 이 사이트에서 생긴 것
   manage?: { label: string; href: string };  // 처리하는 곳
@@ -12,7 +13,7 @@ export type CompanySite = {
 export const siteBranches: { title: string; sites: CompanySite[] }[] = [
   { title: "니트커피 손님", sites: [
     { id: "cafe24", name: "니트커피 공식몰", url: "https://knitcoffee.co.kr", phase: "판매 중", check: true, live: "cafe24", tasks: ["reviews"], manage: { label: "주문", href: "/admin/cafe24-orders" } },
-    { id: "group-order", name: "단체주문", url: "https://order.knitcoffee.co.kr", phase: "체험용", check: true, manage: { label: "매장 화면", href: "https://order.knitcoffee.co.kr/shop" } },
+    { id: "group-order", name: "단체주문", url: "https://order.knitcoffee.co.kr", phase: "체험용", check: true, totals: true, manage: { label: "매장 화면", href: "https://order.knitcoffee.co.kr/shop" } },
     { id: "smartstore", name: "스마트스토어", url: "https://smartstore.naver.com/knitcoffee", phase: "판매 중", live: "smartstore", manage: { label: "주문", href: "/admin/smartstore-orders" } },
     { id: "coupang", name: "쿠팡", url: "https://wing.coupang.com", phase: "쿠팡 윙에서 확인", manage: { label: "쿠팡 윙", href: "https://wing.coupang.com" } },
   ] },
@@ -32,9 +33,12 @@ export const siteBranches: { title: string; sites: CompanySite[] }[] = [
 /** up: 열림, down: 안 열림, unsure: 답은 왔지만 정상인지 알 수 없음 */
 export type SiteCheck = "up" | "down" | "unsure";
 export const SITE_CHECK_LABEL: Record<SiteCheck, string> = { up: "열림", down: "안 열림", unsure: "직접 확인" };
+export type GroupOrderTotals = { demo: boolean; count: number; amount: number; wait: number };
 export type CompanySites = {
   checkedAt: number; today: string;
   checks: Record<string, SiteCheck>;
   /** 최근 7일 도매 주문. 매장 내부 주문, 샘플, 취소는 뺀다. 부가세 포함 금액이다. */
   wholesale: { count: number; amount: number } | null;
+  /** 단체주문이 보낸 최근 7일 합계와 매장이 확인할 주문 수. 읽지 못하면 null */
+  groupOrder: GroupOrderTotals | null;
 };

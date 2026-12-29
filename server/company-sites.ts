@@ -1,9 +1,12 @@
 import type { Express, RequestHandler } from "express";
 import type Database from "better-sqlite3";
-import { siteBranches, type CompanySites, type SiteCheck } from "../shared/company-sites";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { z } from "zod";
+import { siteBranches, type CompanySites, type GroupOrderTotals, type SiteCheck } from "../shared/company-sites";
 import { effectiveOrderYmd, kstYmdFromTs } from "../shared/orderDate";
 import { dayPlus } from "../shared/staff-alerts";
 
+const GROUP_ORDER_TOTALS = "https://order.knitcoffee.co.kr/api/totals";
 const TIMEOUT = 6000, KEEP = 2 * 60000;
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -16,6 +19,18 @@ export async function checkSite(url: string, get: Fetch = fetch): Promise<SiteCh
   } catch { return "down"; }
 }
 
+const whole = z.number().int().nonnegative();
+const totalsShape = z.object({ demo: z.boolean(), count: whole, amount: z.number().int(), wait: whole });
+/** 단체주문의 합계. 서버가 켜질 때 만든 열쇠로 서명하고, 단체주문은 /api/site-key의 공개 열쇠로 확인한다. 건수와 금액만 받는다. */
+export async function readGroupOrder(privateKey: Parameters<typeof sign>[2], time: number, get: Fetch = fetch): Promise<GroupOrderTotals | null> {
+  try {
+    const r = await get(GROUP_ORDER_TOTALS, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT),
+      headers: { "x-hq-time": String(time), "x-hq-sign": sign(null, Buffer.from(`group-order\n${time}`), privateKey).toString("base64url") } });
+    if (!r.ok) throw new Error(String(r.status));
+    return totalsShape.parse(await r.json());
+  } catch (e) { console.error("[company-sites] group-order", e instanceof Error ? e.message : e); return null; }
+}
+
 export function recentWholesale(db: Database.Database, today: string) {
   const from = dayPlus(today, -6);
   const rows = db.prepare("SELECT created_at AS createdAt,ecount_date AS ecountDate,total_amount AS amount FROM orders WHERE status<>'cancelled' AND is_store_order<>1 AND is_sample=0")
@@ -26,16 +41,20 @@ export function recentWholesale(db: Database.Database, today: string) {
 
 export function registerCompanySites(app: Express, db: Database.Database, owner: RequestHandler, get: Fetch = fetch, now = () => Date.now()) {
   const own = siteBranches.flatMap((b) => b.sites).filter((s) => s.check);
-  let kept: { at: number; checks: Promise<Record<string, SiteCheck>> } | undefined;
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519"), jwk = publicKey.export({ format: "jwk" });
+  let kept: { at: number; checks: Promise<Record<string, SiteCheck>>; groupOrder: Promise<GroupOrderTotals | null> } | undefined;
+  // 공개 열쇠라 누구나 봐도 된다. 다시 켜면 바뀐다.
+  app.get("/api/site-key", (_req, res) => { res.setHeader("Cache-Control", "no-store"); res.json(jwk); });
   app.get("/api/admin/company-sites", owner, async (_req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     // 여러 번 열어도 우리 사이트를 연달아 두드리지 않는다.
     if (!kept || now() - kept.at > KEEP)
-      kept = { at: now(), checks: Promise.all(own.map(async (s) => [s.id, await checkSite(s.url, get)] as const)).then(Object.fromEntries) };
+      kept = { at: now(), checks: Promise.all(own.map(async (s) => [s.id, await checkSite(s.url, get)] as const)).then(Object.fromEntries),
+        groupOrder: readGroupOrder(privateKey, now(), get) };
     const today = kstYmdFromTs(now());
     let wholesale: CompanySites["wholesale"] = null;
     try { wholesale = recentWholesale(db, today); } catch (e) { console.error("[company-sites] wholesale", e); }
-    const body: CompanySites = { checkedAt: kept.at, today, checks: await kept.checks, wholesale };
+    const body: CompanySites = { checkedAt: kept.at, today, checks: await kept.checks, wholesale, groupOrder: await kept.groupOrder };
     res.json(body);
   });
 }
