@@ -150,3 +150,15 @@ html.kf body :is(b,strong,h1,h2,h3,h4,b *,strong *,h1 *,h2 *,h3 *,h4 *){font-wei
 push-script-onsite-campaign-factory{display:none!important}
 body>div:has(>push-script-onsite-campaign-factory){display:none!important}
 .kf .kf-sr{margin-top:88px}@media(max-width:760px){.kf .kf-sr{margin-top:60px}}
+/* 좁은 화면에서 고른 옵션 이름이 세로로 찢어지지 않게 */
+.kf .kc-detail .option_product .product.product{flex:1 0 auto;width:auto}.kf .kc-detail .option_product .product span{width:auto;white-space:nowrap}
+/* 상품 옵션 */
+.kf .kc-detail .productOption tr:not(.displaynone):not(.displaynone){grid-template-columns:1fr;margin:0 0 20px!important}
+.kf .kc-detail .productOption.productOption th{line-height:1.5!important;padding:0 0 4px!important;color:var(--sub)!important;text-align:left}
+.kc-opt.kc-opt button{color:var(--ink);line-height:1.3;white-space:nowrap}.kc-opt.kc-opt button.on{text-decoration:none}
+.kc-opt.kc-opt button:focus-visible{outline:2px solid var(--k);outline-offset:2px}.kc-opt.kc-opt button:disabled{color:#7b828a}
+.kc-opt.kc-opt{display:flex;flex-wrap:nowrap;justify-content:space-between;gap:0;border-bottom:1px solid #c5ccc8;min-height:0}
+.kc-opt.kc-opt button{flex:1 1 auto;position:relative;min-height:50px;font-size:17px;letter-spacing:-.02em;color:#6b727a;text-align:center}.kc-opt.kc-opt:not(:has(button:nth-child(4))) button{flex-basis:50%;font-size:22px}
+.kc-opt.kc-opt button::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--k);transform:scaleX(0);transition:transform .2s}.kc-opt.kc-opt button.on::after{transform:none}
+.kc-opt.kc-opt button.on{color:var(--k);font-weight:560!important}@media(max-width:1020px){.kc-opt.kc-opt button{font-size:15px}}@media(min-width:761px) and (max-width:1020px){.kc-opt.kc-opt button{font-size:13px}}
+@media(hover:hover){.kc-opt.kc-opt button:not(:disabled):hover{color:var(--k)}}

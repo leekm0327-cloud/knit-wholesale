@@ -199,6 +199,8 @@
         if (!real.length) { box.appendChild(el('span', 'kc-wait', '용량을 먼저 골라 주세요')); return; }
         real.forEach(function (o) {
           var b = el('button', s.value === o.value ? 'on' : ''), sold = /품절/.test(o.text);
+          var ds0 = $$('.productOption select'), kw = function (v) { var d = window.option_stock_data; try { d = typeof d === 'string' ? JSON.parse(d) : d; } catch (e) { d = 0; } for (var k in d || {}) if (String(d[k].option_value).split('-')[0] === v) return num(String(parseInt(d[k].option_price, 10))); return 0; }, wo = ds0[0] === s && real.length > 1 && kw(o.value) !== kw(real[real[0] === o ? 1 : 0].value) ? kw(o.value) : 0;
+          if (wo) b.setAttribute('data-won', won(wo));
           b.type = 'button'; b.textContent = o.text.replace(/\s*\([^)]*\)/g, '').replace(/\s*\[품절\]/, '').trim() + (sold ? ' 품절' : '');
           b.title = o.text; b.disabled = o.disabled || sold; b.setAttribute('aria-pressed', s.value === o.value);
           b.onclick = function () {
