@@ -25,8 +25,13 @@ export function serveStatic(app: Express, db: Database.Database) {
   };
   app.get("/index.html", page);
   app.use(express.static(distPath, {index: false, setHeaders(res, filePath) {
-    // 자사몰(knitcoffee.co.kr)이 불러 가는 디자인 파일. 주소 끝의 v 값이 바뀌면 새로 받는다.
-    if (filePath.startsWith(path.join(distPath, 'shop') + path.sep)) res.setHeader('Cache-Control', 'public, max-age=3600');
+    // 자사몰(knitcoffee.co.kr)이 불러 가는 디자인 파일. 카페24에 적힌 주소는 그대로라 화면 파일은 1분마다 새것인지 확인한다.
+    // 사진은 바꿀 때마다 새 폴더(v7, v8…)에 넣으므로 오래 두어도 된다.
+    const shop = path.join(distPath, 'shop') + path.sep;
+    if (filePath.startsWith(shop)) {
+      const file = filePath.slice(shop.length);
+      res.setHeader('Cache-Control', /^v\d+[\\/]/.test(file) ? 'public, max-age=31536000, immutable' : /^(knit-shop|preview)\./.test(file) ? 'public, max-age=60' : 'public, max-age=3600');
+    }
   }}));
 
   // fall through to index.html if the file doesn't exist
