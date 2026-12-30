@@ -21,6 +21,6 @@ assert.equal(await get("link.knitcoffee.co.kr", "/"), page);
 assert.equal(await get("wholesale.knitcoffee.co.kr", "/link"), page);
 for (const host of ["wholesale.knitcoffee.co.kr", "hq.knitcoffee.co.kr"]) assert.match(await get(host, "/"), /id="root"/);
 // 사진이 빠지지 않았는지
-for (const [, file] of page.matchAll(/url\((\/shop[^)]+)\)/g)) assert.ok(existsSync("client/public" + file), file);
+for (const [, file] of page.matchAll(/(?:url\(|src=")(\/[^)"]+)/g)) assert.ok(existsSync("client/public" + file), file);
 server.close();
 console.log("link page ok");
