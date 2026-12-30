@@ -24,6 +24,11 @@ export function serveStatic(app: Express, db: Database.Database) {
     res.type("html").send(siteHtml(index, site));
   };
   app.get("/index.html", page);
+  // 인스타그램 프로필에 넣는 링크 모음. link.knitcoffee.co.kr은 첫 화면이 바로 이 페이지다.
+  app.get(["/", "/link"], (req, res, next) => {
+    if (req.path === "/" && req.hostname !== "link.knitcoffee.co.kr") return next();
+    res.sendFile(path.resolve(distPath, "link.html"));
+  });
   app.use(express.static(distPath, {index: false, setHeaders(res, filePath) {
     // 자사몰(knitcoffee.co.kr)이 불러 가는 디자인 파일. 카페24에 적힌 주소는 그대로라 화면 파일은 1분마다 새것인지 확인한다.
     // 사진은 바꿀 때마다 새 폴더(v7, v8…)에 넣으므로 오래 두어도 된다.

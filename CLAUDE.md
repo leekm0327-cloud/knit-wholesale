@@ -431,6 +431,9 @@
 - 로그인 쿠키는 주소마다 따로라 본사와 도매에 각각 로그인합니다. 관리자 요청의 Origin 확인은 `fromAdmin`을 씁니다. 다른 하위 사이트(Partner, 테니타)는 허용하지 않습니다.
 - 메뉴를 나눈 것이지 권한을 나눈 것이 아닙니다. 권한은 지금처럼 서버의 `requireAdmin`·`requireOwner`가 막습니다. 시험: `script/tests/sites.test.ts`
 
+### 인스타그램 링크 페이지 (2026-12-31 추가)
+- `/link`(`client/public/link.html`, 연결은 `server/static.ts`). `link.knitcoffee.co.kr`로 들어오면 첫 화면이 이 페이지입니다. 사이트를 새로 열거나 영업시간이 바뀌면 여기도 고칩니다. 시험: `script/tests/link-page.test.ts`(먼저 빌드)
+
 ### 도움말
 - `client/src/pages/Help.tsx`는 2026-12-26에 실제 화면 기준으로 새로 썼습니다. 주문 흐름이나 상태 이름을 바꾸면 도움말도 같이 고칩니다.
 
