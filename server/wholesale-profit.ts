@@ -1,4 +1,4 @@
-// 도매 손익 자세히 보기. 읽기만 한다. 매출과 이익은 재무제표 결과를 쓰고, 여기서는 그 안을 거래처, 상품, 비용 항목으로 나눈다.
+// 도매 손익 자세히 보기. 여기서는 읽기만 하고, 비용 구분은 cost-sides가 바꾼다. 매출과 이익은 재무제표 결과를 쓰고, 여기서는 그 안을 거래처, 상품, 비용 항목으로 나눈다.
 import type { Express, RequestHandler } from "express";
 import type Database from "better-sqlite3";
 import { effectiveOrderYmd, kstYmdFromTs } from "../shared/orderDate";
@@ -61,7 +61,7 @@ function readCosts(db: DB, sector: "wholesale" | "common", from: string, to: str
     const item = items.get(e.category); if (item?.type === "none") continue;
     const amount = item?.vat === 0 ? e.amount : Math.round(e.amount / 1.1), category = e.category || "미분류";
     const c = found.get(category) ?? { category, amount: 0, store: STORE_COSTS.has(category), entries: [] };
-    c.amount += amount; c.entries.push({ date: e.date, name: e.name, amount }); found.set(category, c);
+    c.amount += amount; c.entries.push({ id: e.id, date: e.date, name: e.name, amount }); found.set(category, c);
   }
   return Array.from(found.values()).sort((a, b) => b.amount - a.amount);
 }

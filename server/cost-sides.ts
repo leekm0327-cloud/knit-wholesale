@@ -9,7 +9,7 @@ import type Database from "better-sqlite3";
 import { z } from "zod";
 import { STOCK_ITEM, type CostPool, type CostSideGroup, type CostSides } from "../shared/cost-sides";
 import { kstYmdFromTs } from "../shared/orderDate";
-import type { FinancialStatement } from "../shared/schema";
+import { SECTOR_LABEL, sectorSchema, type FinancialStatement } from "../shared/schema";
 import { Conflict, safeRoute } from "./auto-job";
 import type { BankLive } from "./bank-review";
 import { merchantKey } from "./expense-import";
@@ -142,6 +142,18 @@ export function registerCostSides(app: Express, db: DB, owner: RequestHandler, d
       return [has("store") && `매장으로 ${sum("store")}원`, has("stock") && `재고로 ${sum("stock")}원`].filter(Boolean).join(", ") + ` 옮겼습니다. 다음부터 저절로 넣을 곳 ${detail.rules.filter((r) => !r.after.ask).length}곳`;
     })();
   }
+  const oneInput = z.object({ id: z.number().int().positive(), from: sectorSchema, to: sectorSchema }).refine((p) => p.from !== p.to, "다른 구분을 골라 주세요.");
+  /** 도매 손익에서 비용 한 건의 구분만 바꾼다. 그곳의 다음 비용을 정하는 규칙은 바꾸지 않는다. */
+  function moveOne(body: unknown, actor: number) {
+    const p = oneInput.parse(body);
+    return db.transaction(() => {
+      const e = readSpent(db, "e.id=?", p.id)[0];
+      if (!e || e.sector !== p.from) throw new Conflict("그사이 바뀐 지출입니다. 새로 고친 뒤 다시 확인해 주세요.");
+      const to = { category: e.category, sector: p.to }, detail: Detail = { rows: [{ id: put(e, to, actor), from: { category: e.category, sector: e.sector }, to, amount: e.amount }], rules: [], items: [] };
+      const id = Number(db.prepare("INSERT INTO cost_side_moves(month,detail,actor,at) VALUES(?,?,?,?)").run(e.date.slice(0, 7), JSON.stringify(detail), actor, now()).lastInsertRowid);
+      return { id, message: `${e.name || e.category}: ${SECTOR_LABEL[p.from]}에서 ${SECTOR_LABEL[p.to]}(으)로 바꿨습니다.` };
+    })();
+  }
   function undo(id: number, actor: number): string {
     return db.transaction(() => {
       const last = lastMove();
@@ -167,5 +179,6 @@ export function registerCostSides(app: Express, db: DB, owner: RequestHandler, d
 
   app.get(base, owner, safeRoute(async (req, res) => res.json(await view(monthSchema.parse(req.query.month ?? kstYmdFromTs(now()).slice(0, 7))))));
   app.post(base + "/move", owner, safeRoute(async (req, res) => { const message = move(req.body, actorOf(req)); await log(req, "cost_sides.move", "공통 비용의 구분을 바꿈"); res.json({ message }); }));
+  app.post(base + "/one", owner, safeRoute(async (req, res) => { const r = moveOne(req.body, actorOf(req)); await log(req, "cost_sides.move", "비용 한 건의 구분을 바꿈"); res.json(r); }));
   app.post(base + "/undo/:id", owner, safeRoute(async (req, res) => { const message = undo(z.coerce.number().int().positive().parse(req.params.id), actorOf(req)); await log(req, "cost_sides.undo", message); res.json({ message }); }));
 }

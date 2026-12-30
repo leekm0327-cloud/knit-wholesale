@@ -7,7 +7,7 @@ export type ProfitCell = {
   kg: number; boughtKg: number;    // 원두만 센 무게. boughtKg는 매입가가 있는 것만
 };
 export type ProfitLine = ProfitCell & { date: string };
-export type ProfitEntry = { date: string; name: string; amount: number };
+export type ProfitEntry = { id: number; date: string; name: string; amount: number };
 /** amount는 부가세를 뺀 금액. store: 매장 비용으로 보기로 한 급여와 임대료 */
 export type ProfitCost = { category: string; amount: number; store: boolean; entries: ProfitEntry[] };
 export type ProfitMonth = { month: string; revenue: number; beans: number; profit: number; partial: boolean; storeInCommon: boolean };

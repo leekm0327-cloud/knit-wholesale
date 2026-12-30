@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLayout } from "@/components/AdminLayout";
 import { useAuth } from "@/lib/auth";
-import { won, wonNum } from "@/lib/format";
+import { errMsg, won, wonNum } from "@/lib/format";
 import { HideMoney, useHideMoney } from "@/lib/hide-money";
 import { apiRequest } from "@/lib/queryClient";
+import { SECTORS, SECTOR_LABEL, type Sector } from "@shared/schema";
 import { SORTS, cheap, groupCells, isBean, missingOf, perKg, type ProfitCell, type ProfitCost, type ProfitGroup, type Sort, type WholesaleProfit as Data } from "@shared/wholesale-profit";
 import { SalesChart } from "./SalesChart";
 import "./owner-overview.css";
@@ -28,10 +29,19 @@ function Step({ label, amount, of, strong, children }: { label: string; amount: 
   return <li data-strong={strong || undefined}>{children ? <details><summary>{line}</summary><div className="wp-inside">{children}</div></details> : <p>{line}</p>}</li>;
 }
 
+const sideName = (s: Sector) => (s === "wholesale" ? "도매" : SECTOR_LABEL[s]);
 function Costs({ costs, share }: { costs: ProfitCost[]; share?: number }) {
-  return <ul>{costs.map((c) => <li key={c.category}><details><summary><span>{c.category} <small>{c.entries.length}건</small></span>
+  const client = useQueryClient(), side: Sector = share === undefined ? "wholesale" : "common", [note, setNote] = useState<{ text: string; undo?: number } | null>(null);
+  const send = useMutation({
+    mutationFn: async ({ path, body }: { path: string; body: object }) => (await apiRequest("POST", "/api/admin/cost-sides" + path, body)).json() as Promise<{ message: string; id?: number }>,
+    onSuccess: (r) => setNote({ text: r.message, undo: r.id }), onError: (e) => setNote({ text: errMsg(e) }), onSettled: () => client.invalidateQueries(),
+  });
+  const change = (e: ProfitCost["entries"][number], to: Sector) => { if (confirm(`${day(e.date)} ${e.name || "이 비용"}을(를) ${sideName(side)}에서 ${sideName(to)}(으)로 바꿀까요?`)) send.mutate({ path: "/one", body: { id: e.id, from: side, to } }); };
+  return <>{note && <p className="wp-note" role="status">{note.text} {note.undo && <button type="button" disabled={send.isPending} onClick={() => send.mutate({ path: "/undo/" + note.undo, body: {} })}>되돌리기</button>}</p>}
+    <ul>{costs.map((c) => <li key={c.category}><details><summary><span>{c.category} <small>{c.entries.length}건</small></span>
     <em className="om-won">{wonNum(c.amount)}</em>{share !== undefined && <em className="om-won">{wonNum(Math.round(c.amount * share))}</em>}</summary>
-    <ul className="wp-entries">{c.entries.map((e, i) => <li key={i}><span>{day(e.date)} {e.name || "적은 내용 없음"}</span><em className="om-won">{wonNum(e.amount)}</em></li>)}</ul></details></li>)}</ul>;
+    <ul className="wp-entries">{c.entries.map((e) => <li key={e.id}><span>{day(e.date)} {e.name || "적은 내용 없음"}</span><em className="om-won">{wonNum(e.amount)}</em>
+      <select aria-label={`${day(e.date)} ${e.name} 구분`} value={side} disabled={send.isPending} onChange={(x) => change(e, x.target.value as Sector)}>{SECTORS.map((s) => <option key={s} value={s}>{sideName(s)}</option>)}</select></li>)}</ul></details></li>)}</ul></>;
 }
 
 /** 이익이 실제보다 커 보일 수 있는 이유 */
@@ -97,7 +107,7 @@ function Result({ d, pick }: { d: Data; pick: (range: Range) => void }) {
       <Step label="원가를 뺀 돈" amount={left} of={d.revenue} strong />
       <Step label="− 도매에만 쓴 비용" amount={total(d.direct)} of={d.revenue}>{d.direct.length > 0 && <Costs costs={d.direct} />}</Step>
       <Step label="− 공통 비용 중 도매 몫" amount={d.commonShare} of={d.revenue}>{d.common.length > 0 && <>
-        <p className="ov-quiet">매장과 함께 쓴 비용 <span className="om-won">{won(common)}</span> 가운데 매출 비율인 {percent(d.commonShare, common) || "0%"}를 도매가 냅니다. 왼쪽이 전체 금액, 오른쪽이 도매 몫입니다.</p>
+        <p className="ov-quiet">장부에 ‘공통’으로 적힌 비용 <span className="om-won">{won(common)}</span> 가운데 매출 비율인 {percent(d.commonShare, common) || "0%"}를 도매가 냅니다. 왼쪽이 전체 금액, 오른쪽이 도매 몫입니다. 항목을 펼치면 비용마다 구분을 바꿀 수 있습니다.</p>
         <Costs costs={d.common} share={share} /></>}</Step>
       <Step label="도매 이익" amount={d.profit} of={d.revenue} strong />
     </ol>

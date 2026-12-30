@@ -414,7 +414,7 @@
 - 미리 보여 주는 손익은 `getFinancialStatement`와 1원까지 같아야 합니다. 공통비 나누는 방법을 바꾸면 `sideProfit`도 고칩니다. 시험: `script/tests/cost-sides.test.ts`
 
 ### 도매 손익 (2026-12-30 추가, 대표 전용)
-- `/admin/wholesale-profit`, `server/wholesale-profit.ts`, `shared/wholesale-profit.ts`. 고른 기간의 도매 매출에서 매입, 도매 비용, 공통 비용 몫을 빼 이익이 되는 과정을 거래처별, 상품별, 비용 항목별로 봅니다. 읽기만 합니다.
+- `/admin/wholesale-profit`, `server/wholesale-profit.ts`, `shared/wholesale-profit.ts`. 고른 기간의 도매 매출에서 매입, 도매 비용, 공통 비용 몫을 빼 이익이 되는 과정을 거래처별, 상품별, 비용 항목별로 봅니다. 비용 한 건의 구분(매장, 온라인, 공통 등)을 여기서 바꿀 수 있고(`/api/admin/cost-sides/one`), 그곳의 다음 비용을 정하는 규칙은 바꾸지 않습니다.
 - 매출과 이익은 `getFinancialStatement` 결과를 그대로 씁니다. 나눈 금액을 더하면 재무제표와 1원까지 같아야 합니다.
 - 거래처와 상품의 '남은 돈'은 매출에서 매입만 뺀 금액입니다. 공통 비용은 나눠 싣지 않습니다.
 - 매입 기록이 판 수량보다 적거나, 매입가가 미정이거나, 매입가가 판매가의 절반보다 낮으면 그 줄에 적습니다. 드립백과 잎차는 자동발주가 없어 매입 기록이 없습니다.

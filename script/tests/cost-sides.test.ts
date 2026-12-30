@@ -112,6 +112,12 @@ undone = await http("POST", "/cost-sides/undo/" + d.undo.id); assert.equal(undon
 db.prepare("UPDATE expenses SET sector='common' WHERE id=?").run(leaf); assert.deepEqual(await real(), start);
 assert.equal(db.prepare("SELECT COUNT(*) AS n FROM expense_rules").get().n, 1); assert.equal((await http("POST", "/cost-sides/undo/" + d.undo.id)).status, 409);
 assert.equal(db.prepare("SELECT COUNT(*) AS n FROM bank_live_postings WHERE cancelled_at IS NULL AND bank_id=?").get(pay).n, 1); assert(logs.length >= 4);
+// 한 건만 바꾸기: 통장에서 온 비용도 온라인으로 옮기고 되돌리며, 규칙은 그대로다
+bank("2026-12-10", 33500, "가상이체", "통신비"); const single = () => db.prepare("SELECT id,sector,amount FROM expenses WHERE amount=33500").all() as any[], rulesNow = JSON.stringify(db.prepare("SELECT * FROM expense_rules").all()), one = { id: single()[0].id, from: "common", to: "online" };
+const moved = await http("POST", "/cost-sides/one", one); assert.equal(moved.status, 200, moved.body.message); assert.deepEqual(single().map((x) => x.sector), ["online"]);
+assert.equal((await http("POST", "/cost-sides/one", one)).status, 409); assert.equal((await http("POST", "/cost-sides/one", { ...one, to: "nowhere" })).status, 400);
+session.adminRole = "manager"; assert.equal((await http("POST", "/cost-sides/one", one)).status, 403); session.adminRole = "owner";
+assert.equal((await http("POST", "/cost-sides/undo/" + moved.body.id)).status, 200); assert.deepEqual(single().map((x) => x.sector), ["common"]); assert.equal(JSON.stringify(db.prepare("SELECT * FROM expense_rules").all()), rulesNow);
 // 매출이 없는 달도 계산한다
 assert.deepEqual(sideProfit([{ sector: "common", revenue: 0, cogs: 100, sga: 50, nonOperating: 0 }], [{ pool: "cogs", net: 40, to: "store" }]), { store: -40, wholesale: 0, total: -150 });
 server.close(); console.log("cost-sides ok"); process.exit(0);

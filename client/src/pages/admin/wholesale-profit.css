@@ -25,6 +25,9 @@
 .wp-entries li {display:flex; gap:12px; align-items:baseline; padding:5px 0; color:var(--knit-muted); font-size:12px}
 .wp-groups .wp-entries li {font-size:13px; color:var(--knit-ink)}
 .wp-entries small {display:block}
+body .wp-entries select {font-size:13px; height:32px; width:78px; border-bottom-color:transparent; text-decoration:underline; text-underline-offset:4px}
+.wp-note {margin-bottom:10px; font-size:13px}
+.ov-page .wp-note button {padding:0; min-height:32px; background:none; text-decoration:underline; text-underline-offset:4px}
 .wp-unsure {margin-top:14px; font-size:13px}
 .wp-unsure li {padding:4px 0}
 .wp-unsure a {text-decoration:underline; text-underline-offset:4px; white-space:nowrap}
@@ -92,6 +95,7 @@ body .wp-page select {padding-right:20px; max-width:100%}
 
 @media (max-width:767px) {
   body .wp-page :is(select,input[type=date]) {font-size:16px; height:44px}
+  body .wp-page .wp-entries select {width:92px}
   .wp-period form input {flex:1; min-width:0}
   .wp-period>div {gap:0 18px}
   .wc-tools {display:grid; grid-template-columns:1fr 1fr; gap:8px 20px}
