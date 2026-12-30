@@ -21,13 +21,19 @@ type Moved = { id: number; from: { category: string; sector: string }; to: { cat
 type Detail = { rows: Moved[]; rules: { key: string; before: Rule | null; after: Rule }[]; items: string[] };
 
 /** 2026-12-28 대표 결정: 급여와 임대료는 매장 비용으로 본다. */
-const STORE_COSTS = new Set(["급여", "인건비", "4대보험", "퇴직급여", "임대료"]);
+export const STORE_COSTS = new Set(["급여", "인건비", "4대보험", "퇴직급여", "임대료"]);
 /** '당타행5건'처럼 보낸 곳이 드러나지 않는 통장 적요. 다음 달에 다른 돈일 수 있어 매번 묻는다. */
 const VAGUE = /\d+\s*건|타행|이체|송금|적요 없음/;
 const monthSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, "달을 확인해 주세요.");
 const lastDay = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+/** 그 달 1일부터 말일까지. 이번 달이면 오늘까지. */
+export function monthPeriod(month: string, now: number) {
+  const today = kstYmdFromTs(now), from = month + "-01", end = lastDay(month);
+  if (from > today) throw new Conflict("아직 오지 않은 달입니다.");
+  return { from, to: end < today ? end : today, thisMonth: today.slice(0, 7) };
+}
 
-const readSpent = (db: DB, where: string, ...args: unknown[]) => db.prepare(`SELECT e.id,e.expense_date AS date,e.category,e.amount,e.memo,e.sector,
+export const readSpent = (db: DB, where: string, ...args: unknown[]) => db.prepare(`SELECT e.id,e.expense_date AS date,e.category,e.amount,e.memo,e.sector,
     COALESCE(NULLIF(TRIM(b.remark),''),NULLIF(TRIM(e.memo),''),'') AS name,p.bank_id AS bank,p.id AS posting,p.memo AS postingMemo
   FROM expenses e LEFT JOIN bank_live_postings p ON p.kind='expense' AND p.cancelled_at IS NULL AND p.ledger_id=e.id LEFT JOIN bank_review b ON b.id=p.bank_id WHERE ${where} ORDER BY e.expense_date,e.id`).all(...args) as Spent[];
 
@@ -41,11 +47,7 @@ export function registerCostSides(app: Express, db: DB, owner: RequestHandler, d
   const saveRule = (r: Rule) => db.prepare(`INSERT OR REPLACE INTO expense_rules(merchant_key,sample_name,category,sector,personal,excluded,hits,updated_at,ask)
     VALUES(@merchant_key,@sample_name,@category,@sector,@personal,@excluded,@hits,@updated_at,@ask)`).run(r);
 
-  function period(month: string) {
-    const today = kstYmdFromTs(now()), from = month + "-01", end = lastDay(month);
-    if (from > today) throw new Conflict("아직 오지 않은 달입니다.");
-    return { from, to: end < today ? end : today, thisMonth: today.slice(0, 7) };
-  }
+  const period = (month: string) => monthPeriod(month, now());
   /** 매장으로 옮기면 다음부터 저절로 매장으로 넣어도 되는 곳인지. 항목이 한 가지로만 적힌 곳만 그렇다. */
   function lasting(key: string, name: string, category: string, past: Spent[]): boolean {
     if (!key || !name || VAGUE.test(name)) return false;

@@ -24,7 +24,7 @@ export const sourceAreas: SourceArea[] = [
   { id: "money", title: "돈", question: "얼마 벌고, 얼마 남고, 누구에게 받을까", topics: [
     { id: "pnl", title: "매출과 손익", terms: "이익 재무제표 순이익", origin: { label: "재무제표", href: "/admin/financials" },
       rule: "월 손익은 이 숫자만 씁니다. 따로 만든 지출표는 그날의 참고 자료입니다.",
-      also: [{ label: "경영 대시보드", href: "/admin/dashboard-pnl" }] },
+      also: [{ label: "도매 손익", href: "/admin/wholesale-profit" }, { label: "경영 대시보드", href: "/admin/dashboard-pnl" }] },
     { id: "bank", title: "통장 입출금", terms: "은행 계좌 입금", origin: { label: "통장 내역", href: "/admin/bank-review" },
       rule: "은행 거래를 그대로 가져온 기록입니다. 은행 알림 메일은 확인용입니다." },
     { id: "receivable", title: "거래처 미수금", terms: "채권 외상", origin: { label: "채권 관리", href: "/admin/balances" },

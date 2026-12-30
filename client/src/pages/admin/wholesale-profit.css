@@ -1,0 +1,114 @@
+/* 도매 손익 */
+.wp-page {max-width:960px}
+.wp-first {margin-top:4px}
+.wp-page em, .wp-page i {font-style:normal; font-weight:inherit}
+.wp-page summary {cursor:pointer; list-style:none}
+.wp-page summary::-webkit-details-marker {display:none}
+.wp-page small {font-size:12px; color:var(--knit-muted)}
+.wp-page small[data-loss] {color:var(--knit-alert)}
+.wp-steps {margin-top:12px; border-top:1px solid var(--knit-ink)}
+.wp-steps+.ov-quiet {margin-top:10px}
+.wp-inside>.ov-quiet {margin-bottom:10px}
+.wp-steps>li {border-bottom:1px solid var(--knit-rule)}
+.wp-steps>li:last-child {border-bottom-color:var(--knit-ink)}
+.wp-steps>li>p, .wp-steps>li>details>summary {display:grid; grid-template-columns:minmax(0,1fr) auto 44px; gap:12px; align-items:baseline; min-height:44px; padding:11px 0; font-size:14px}
+.wp-steps :is(p,summary)>small {text-align:right; font-variant-numeric:tabular-nums}
+.wp-steps [data-strong] {font-weight:620}
+.wp-steps [data-strong] em {font-size:17px}
+.wp-steps details>summary>span:first-child::after, .wp-groups summary b>span::after {content:""; display:inline-block; width:5px; height:5px; margin:0 0 3px 8px; border:solid var(--knit-muted); border-width:0 1px 1px 0; transform:rotate(45deg)}
+.wp-steps details[open]>summary>span:first-child::after, .wp-groups details[open]>summary b>span::after {transform:rotate(-135deg); margin-bottom:0}
+.wp-inside {padding:0 0 14px 14px}
+.wp-inside li>details>summary {display:flex; gap:12px; align-items:baseline; min-height:40px; padding:9px 0; border-top:1px solid var(--knit-rule)}
+.wp-inside summary>span, .wp-entries li>span {flex:1; min-width:0}
+.wp-inside summary>em {min-width:76px; text-align:right}
+.wp-entries {padding:0 0 10px 14px}
+.wp-entries li {display:flex; gap:12px; align-items:baseline; padding:5px 0; color:var(--knit-muted); font-size:12px}
+.wp-groups .wp-entries li {font-size:13px; color:var(--knit-ink)}
+.wp-entries small {display:block}
+.wp-unsure {margin-top:14px; font-size:13px}
+.wp-unsure li {padding:4px 0}
+.wp-unsure a {text-decoration:underline; text-underline-offset:4px; white-space:nowrap}
+.wp-page .ov-block {margin-top:34px; margin-bottom:0}
+.wp-tabs, .wp-tabs>div {display:flex; flex-wrap:wrap; gap:0 20px; justify-content:space-between; align-items:center}
+.ov-page :is(.wp-tabs,.wp-period) button {background:none; padding:0; min-height:44px; font-size:14px; color:var(--knit-muted)}
+.ov-page :is(.wp-tabs,.wp-period) [aria-pressed=true] {color:var(--knit-ink); font-weight:620; text-decoration:underline; text-underline-offset:6px}
+.ov-page .wp-period button:is([type=submit],div:last-child>*) {color:var(--knit-ink); font-size:13px; text-decoration:underline; text-underline-offset:4px}
+.ov-page .wp-period button:disabled {color:var(--knit-muted); text-decoration:none}
+.wp-period {margin-bottom:14px}
+.wp-period>div {display:flex; flex-wrap:wrap; gap:0 20px}
+.wp-period form {display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; margin-top:4px}
+body .wp-page :is(select,input[type=date]) {font-size:14px; height:40px; padding:0 4px 0 0; background-color:transparent; border:0; border-bottom:1px solid var(--knit-rule); border-radius:0; color:var(--knit-ink)}
+body .wp-page select {padding-right:20px; max-width:100%}
+.wp-page [aria-busy=true] {opacity:.55}
+.wp-row {display:grid; grid-template-columns:minmax(0,1fr) 72px 84px 76px 88px 92px 88px 48px; gap:0 12px; align-items:baseline; padding:11px 0; font-variant-numeric:tabular-nums}
+.wp-row>:not(:first-child) {text-align:right}
+.wp-row b {font-weight:600}
+.wp-row b small {display:block; font-weight:400}
+.wp-row em {font-weight:600}
+.wp-row i {display:none}
+.wp-row-head {font-size:12px; color:var(--knit-muted); padding:12px 0 6px}
+.wp-groups>li {border-top:1px solid var(--knit-rule)}
+.wp-entries li>small {width:48px; text-align:right}
+.ov-page .wp-months button {background:none; padding:0; min-height:32px; text-decoration:underline; text-decoration-color:var(--knit-rule); text-underline-offset:4px}
+.ov-page .wp-months [aria-current] {font-weight:620; text-decoration-color:currentColor}
+
+/* 제품을 쌓은 막대. 색은 제품에 붙고 순위에 붙지 않는다. 여섯 번째는 '그 밖' */
+.wc-tools {display:flex; flex-wrap:wrap; gap:8px 24px; margin:10px 0 18px}
+.wc-tools label {display:grid; font-size:12px; color:var(--knit-muted); min-width:0}
+.wc-tools select {min-width:96px; max-width:220px}
+.wp-page [data-slot="0"] {background:#257de0}
+.wp-page [data-slot="1"] {background:#f47230}
+.wp-page [data-slot="2"] {background:#00b894}
+.wp-page [data-slot="3"] {background:#f2a600}
+.wp-page [data-slot="4"] {background:#ee7fac}
+.wp-page [data-slot="5"] {background:#a3a3a3}
+.wc-plot {display:grid; grid-template-columns:auto minmax(0,1fr); gap:0 10px}
+.wc-axis {display:flex; flex-direction:column; justify-content:space-between; height:216px; margin-top:-8px; font-size:11px; line-height:16px; text-align:right; color:var(--knit-muted); font-variant-numeric:tabular-nums}
+.wc-scroll {overflow-x:auto}
+.wc-cols {display:flex; height:224px; background:linear-gradient(var(--knit-rule),var(--knit-rule)) 0 0/100% 1px no-repeat, linear-gradient(var(--knit-rule),var(--knit-rule)) 0 100px/100% 1px no-repeat, linear-gradient(#a8a8a8,#a8a8a8) 0 200px/100% 1px no-repeat}
+.ov-page .wc-cols button {position:relative; flex:1; min-width:0; height:224px; padding:0; background:none}
+.wc-cols .wc-track {position:absolute; inset:0 0 auto; display:flex; flex-direction:column-reverse; align-items:center; height:200px}
+.wc-track i {display:block; flex:none; background-clip:padding-box}
+.wc-cols i {width:min(24px,calc(100% - 2px)); box-shadow:inset 0 2px var(--knit-paper)}
+.wc-cols i:last-child {border-radius:6px 6px 0 0}
+.wc-cols small {position:absolute; left:50%; top:204px; transform:translateX(-50%); white-space:nowrap; font-size:11px}
+.wc-cols button:first-child small {left:0; transform:none}
+.wp-page :is(.wc-cols,.wc-rows):has([data-on]) button:not([data-on]) i {opacity:.35}
+.ov-page .wc-rows button {display:grid; grid-template-columns:minmax(92px,22%) minmax(0,1fr) 64px; gap:12px; align-items:center; width:100%; min-height:36px; padding:0; background:none; text-align:left; font-size:13px}
+.wc-rows .wc-track {display:flex; height:16px}
+.wc-rows i {height:100%; box-shadow:inset -2px 0 var(--knit-paper)}
+.wc-rows i:last-child {border-radius:0 6px 6px 0}
+.wc-rows em {text-align:right; font-variant-numeric:tabular-nums}
+.wc-legend {margin:18px 0 6px; max-width:520px; font-variant-numeric:tabular-nums}
+.wc-legend p {display:flex; justify-content:space-between; font-size:14px; padding:6px 0; padding-right:52px}
+.wc-legend :is(b,p em) {font-weight:620}
+.wc-legend li {display:grid; grid-template-columns:10px minmax(0,1fr) auto 40px; gap:12px; align-items:center; padding:5px 0; border-top:1px solid var(--knit-rule)}
+.wc-legend i {width:10px; height:10px; border-radius:2px}
+.wc-legend small {text-align:right}
+.wc-legend [data-none] {color:var(--knit-muted)}
+.wc-table summary {min-height:44px; padding:11px 0; text-decoration:underline; text-underline-offset:4px}
+.wc-table>div {overflow-x:auto}
+.wc-table thead th {white-space:normal; min-width:84px; vertical-align:bottom}
+
+@media (max-width:767px) {
+  body .wp-page :is(select,input[type=date]) {font-size:16px; height:44px}
+  .wp-period form input {flex:1; min-width:0}
+  .wp-period>div {gap:0 18px}
+  .wc-tools {display:grid; grid-template-columns:1fr 1fr; gap:8px 20px}
+  .wc-tools select {width:100%; max-width:none}
+  .wp-groups {margin-top:10px}
+  .wp-row {display:flex; flex-wrap:wrap; gap:2px 10px; font-size:12px; color:var(--knit-muted)}
+  .wp-row b {order:0; flex:1; min-width:60%; font-size:14px; color:var(--knit-ink)}
+  .wp-row>em {order:1; font-size:14px; color:var(--knit-ink)}
+  .wp-row>[data-kg=rate] {order:2; width:34px; font-size:14px; color:var(--knit-ink)}
+  .wp-row-head {display:none}
+  .wp-row::before {content:""; order:3; width:100%}
+  .wp-row>span:not([data-kg]) {order:4}
+  .wp-row>[data-kg=revenue] {order:4}
+  .wp-row::after {content:""; order:5; width:100%}
+  .wp-row>:is([data-kg=price],[data-kg=cost],[data-kg=left]) {order:6}
+  .wp-row>[data-kg=left] {color:var(--knit-ink)}
+  .wp-row>:empty {display:none}
+  .wp-row i {display:inline}
+  .ov-page .wp-months button {min-height:44px}
+}

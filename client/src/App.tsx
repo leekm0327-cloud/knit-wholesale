@@ -59,6 +59,7 @@ const OwnerOverview = lazy(() => import("@/pages/admin/OwnerOverview"));
 const OwnerSources = lazy(() => import("@/pages/admin/OwnerSources"));
 const OnlineSales = lazy(() => import("@/pages/admin/OnlineSales"));
 const AutoLedger = lazy(() => import("@/pages/admin/AutoLedger"));
+const WholesaleProfit = lazy(() => import("@/pages/admin/WholesaleProfit"));
 const CostSides = lazy(() => import("@/pages/admin/CostSides"));
 const OperationsHome = lazy(() => import("@/pages/admin/OperationsHome"));
 const AdminWorkspace = lazy(() => import("@/pages/admin/AdminWorkspace"));
@@ -298,6 +299,7 @@ function AppRouter() {
       <Route path="/admin/store-sales" component={AdminStoreSales} />
       <Route path="/admin/online-sales" component={OnlineSales} />
       <Route path="/admin/auto-ledger" component={AutoLedger} />
+      <Route path="/admin/wholesale-profit" component={WholesaleProfit} />
       <Route path="/admin/cost-sides" component={CostSides} />
       <Route path="/admin/money" component={AdminMoneyEntry} />
       {/* 통합 이전 경로 — 북마크 호환을 위해 통합 페이지로 연결 */}

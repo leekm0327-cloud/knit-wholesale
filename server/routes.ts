@@ -36,6 +36,7 @@ import { registerAutomationRoutes, startAutomation, createBackupFile, runJob } f
 import { ONLINE_JOB, registerOnlineSales } from "./online-sales";
 import { registerAutoLedger } from "./auto-ledger";
 import { registerCostSides } from "./cost-sides";
+import { registerWholesaleProfit } from "./wholesale-profit";
 import { manageUrl, readCardLines } from "./barobill-card";
 import { createTossClient } from "./tossplace-client";
 import { registerSites } from "./sites";
@@ -348,6 +349,7 @@ export async function registerRoutes(
     (key) => runJob(key, "manual"), async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "auto_ledger", targetId: "", summary }));
   registerCostSides(app, sqlite, requireOwner, { bank: bankLive, statement: (from, to) => storage.getFinancialStatement(from, to, false) },
     async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "expense", targetId: "", summary }));
+  registerWholesaleProfit(app, sqlite, requireOwner, (from, to) => storage.getFinancialStatement(from, to));
   registerPurchaseLinks(app, sqlite, requireAdmin);
   const beanFlow = registerBeanFlow(app, sqlite, requireAdmin, requireOwner, {
     credentials: bankConnection, notifyCustomer: notifyProcessed, smsTarget: completionSmsTarget,

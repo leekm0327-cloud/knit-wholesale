@@ -91,7 +91,7 @@ function Detail({ part, d }: { part: OverviewPart; d: Overview }) {
       {inputs.map((i) => <div key={i.key}><dt><Link href={i.href}>{i.label} 입력</Link></dt>
         <dd data-loss={i.late || undefined}>{i.date ? ago(i.days!) : "기록 없음"}</dd><dd>{i.date && `${day(i.date)}까지`}</dd></div>)}
     </dl>}
-    <nav aria-label={`${part.label} 화면`}>{adminNavigation.filter((i) => i.group === part.menu || (part.id === "people" && i.path === "/admin/operations-calendar"))
+    <nav aria-label={`${part.label} 화면`}>{adminNavigation.filter((i) => i.group === part.menu || (part.id === "people" && i.path === "/admin/operations-calendar") || (part.id === "wholesale" && i.path === "/admin/wholesale-profit"))
       .map((i) => <Link key={i.path} href={i.path}>{i.label}</Link>)}</nav>
   </>;
 }
