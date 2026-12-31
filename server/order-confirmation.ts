@@ -32,8 +32,6 @@ export function confirmCustomerOrder(db: BetterSQLite3Database, customerId: numb
       if (p.minOrderQty > 0 && it.qty < p.minOrderQty) throw new OrderConfirmationError(400, `'${p.name}'은(는) 최소 ${p.minOrderQty}개부터 주문 가능합니다. (현재 ${it.qty}개)`);
       // Preserve this customer endpoint's existing override/default price policy.
       const unitPrice = overrides.get(p.id) ?? p.price;
-      // 값을 아직 정하지 않은 상품(0원)이 공짜로 주문되지 않게 한다.
-      if (unitPrice === 0 && !overrides.has(p.id) && !customer.isStore) throw new OrderConfirmationError(400, `'${p.name}'은(는) 가격을 정하는 중입니다. 문의해 주시면 안내해 드리겠습니다.`);
       if (!Number.isSafeInteger(unitPrice) || unitPrice < 0 || !Number.isSafeInteger(unitPrice * it.qty)) throw new OrderConfirmationError(400, "주문 수량 또는 금액이 허용 범위를 벗어났습니다.");
       return { productId: p.id, name: p.name, productName: p.name, category: p.category, unitPrice, qty: it.qty, amount: unitPrice * it.qty };
     });
