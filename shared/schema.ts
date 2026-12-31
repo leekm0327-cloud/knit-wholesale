@@ -33,6 +33,8 @@ export const customers = sqliteTable("customers", {
   // 매장 내부 계정 여부. 1이면 이 계정의 주문은 '매장 내부 발주'로 처리 —
   // 도매 매출/세금계산서(ECOUNT)에서 제외하고, 그 자동발주는 매장(음식점업) 매출원가로 집계.
   isStore: integer("is_store").notNull().default(0),
+  // 전용 패키지 이름 (예: "로고 인쇄 원두 백"). 비어 있으면 기본 포장. 발주 문구와 클라리멘토 화면에 나온다.
+  packageName: text("package_name").notNull().default(""),
   // B-3: 사업자번호 검증/승인 여부 (1=승인, 0=승인대기). 샘플 신청 가능 조건.
   bizVerified: integer("biz_verified").notNull().default(0),
   // B-3: 샘플 사용 여부 (1=이미 샘플 주문함). 승인 고객당 1회 제한.
@@ -551,6 +553,7 @@ export const insertCustomerSchema = createInsertSchema(customers).omit({
   // 아래 값들은 가입자가 스스로 정할 수 없어야 한다 (관리자만 변경 가능).
   // isStore=1 이면 상품을 매입원가로 구매하고 최소주문 검증도 우회되므로 반드시 차단.
   isStore: true,
+  packageName: true,
   bizVerified: true,
   sampleUsed: true,
 });

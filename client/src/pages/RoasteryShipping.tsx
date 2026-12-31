@@ -14,7 +14,7 @@ import { shipmentTrackingNumbers } from '@shared/shipping';
 import './roastery-shipping.css';
 import '@/components/admin-workflow.css';
 
-type Order={id:number;directItems?:{name:string;qty:number}[];notice?:ShippingNoticeRecord|null;firstDispatchNotice?:ShippingNoticeRecord|null;dispatch?:DispatchSummary;confirmed:boolean;hasValidTracking:boolean;orderNo:string;roasteryId:number;createdAt:number;version:number;ready:boolean;cancelled:boolean;packing:string;instruction:string;legacyTracking:boolean;legacyTrackingNo?:string;recipient:{name?:string;business:string;phone?:string;address?:string};items:{name:string;qty:number;weight:string}[];shipment:null|{carrier:string;tracking:string;state:string;version:number;reason:string;changed:boolean}};
+type Order={id:number;directItems?:{name:string;qty:number}[];notice?:ShippingNoticeRecord|null;firstDispatchNotice?:ShippingNoticeRecord|null;dispatch?:DispatchSummary;confirmed:boolean;hasValidTracking:boolean;orderNo:string;roasteryId:number;createdAt:number;version:number;ready:boolean;cancelled:boolean;packing:string;instruction:string;packageName?:string;legacyTracking:boolean;legacyTrackingNo?:string;recipient:{name?:string;business:string;phone?:string;address?:string};items:{name:string;qty:number;weight:string}[];shipment:null|{carrier:string;tracking:string;state:string;version:number;reason:string;changed:boolean}};
 type Draft={orderNo:string;orderId?:number;carrier:string;tracking:string;include:boolean;sourceLine?:number;importWarning?:string};
 type Preview={id:string;rows:{line:number;draftIndex:number;orderId?:number;orderNo:string;carrier:string;tracking:string;error:string;duplicate:boolean;manual:boolean}[]};
 const carriers=['CJ','HANJIN','LOTTE','POST','LOGEN'];
@@ -179,7 +179,7 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
  const found = currentOrders.filter(o => {
    if (!term) return true;
    const numbers = [o.shipment?.tracking, o.legacyTrackingNo, ...(o.dispatch?.consignments.flatMap(shipmentTrackingNumbers) ?? [])];
-   return matchesSearch(term, [o.orderNo, o.recipient.business, ...o.items.map(i => i.name), ...numbers]);
+   return matchesSearch(term, [o.orderNo, o.recipient.business, o.packageName && `전용 패키지 ${o.packageName}`, ...o.items.map(i => i.name), ...numbers]);
  });
  const selectedQueue = queues.find(queue => queue.key === filter) ?? queues[0];
  const visible = found.filter(selectedQueue.matches);
@@ -245,7 +245,7 @@ export default function RoasteryShipping({admin=false}:{admin?:boolean}){
      if ((e.target as Element).closest(".dispatch-actions, .dispatch-box")) editing.current.add(o.id);
    }}
    data-review={management && needsReview(o) ? true : undefined}
-   data-complete={management && isComplete(o) ? true : undefined}><div className="ship-store"><strong>{o.recipient.business||o.recipient.name||o.orderNo}</strong><p className="ship-partner-order-no">{o.orderNo}</p></div>
+   data-complete={management && isComplete(o) ? true : undefined}><div className="ship-store"><strong>{o.recipient.business||o.recipient.name||o.orderNo}</strong><p className="ship-partner-order-no">{o.orderNo}</p>{o.packageName&&<div className="ship-package"><b>전용 패키지</b> {o.packageName}<small>기본 봉투가 아닌 이 패키지에 담아 주세요.</small></div>}</div>
  <div className="ship-brief"><span className="ship-brief-title">포장 단위별 주문 수량</span><ul>{groupPackingLines(o.items).map((item,i)=><li key={i}><span>{item.name}{item.weight&&!item.name.includes(item.weight)&&<small>{item.weight}</small>}</span><strong>{item.qty}EA</strong></li>)}</ul>{!o.items.length&&!o.directItems?.length&&<span>상품 확인 필요</span>}{!!o.directItems?.length&&<p className="ship-muted">니트커피 직접 발송: {o.directItems.map(i=>`${i.name} ${i.qty}개`).join(', ')}</p>}{isPartial(o)&&<p className="ship-muted">위 수량은 전체 주문 기준입니다. 남은 포장 수량은 분할 출고 등록 전에 확인하세요.</p>}</div>
  <div className="ship-work"><span className="ship-status">{dispatchStatus(o)}</span>{o.notice&&<ShippingNotice notice={o.notice} now={clock}/>}
  {o.firstDispatchNotice&&<ShippingNotice notice={o.firstDispatchNotice} now={clock}/>}

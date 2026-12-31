@@ -3,6 +3,7 @@
 // 첨부된 카톡 화면 형식을 그대로 재현:
 //
 // 1. {상호명}
+// - ★ 전용 패키지: {패키지 이름} (기본 봉투 아님)   ← 전용 패키지 거래처만
 // - 주소: {주소}
 // - 연락처: {담당자명} / {전화번호}
 // - 품목:
@@ -24,7 +25,7 @@ interface CustomerSnapshot {
 }
 
 // 주문 하나를 카카오톡 발주 형식 문자열로 변환
-export function orderToKakaoText(order: Pick<Order, "customerSnapshot" | "items" | "note">, sequence = 1): string {
+export function orderToKakaoText(order: Pick<Order, "customerSnapshot" | "items" | "note"> & { packageName?: string }, sequence = 1): string {
   let snap: CustomerSnapshot = {};
   try {
     snap = JSON.parse(order.customerSnapshot) as CustomerSnapshot;
@@ -50,6 +51,7 @@ export function orderToKakaoText(order: Pick<Order, "customerSnapshot" | "items"
 
   const lines: string[] = [];
   lines.push(`${sequence}. ${businessName}`);
+  if (order.packageName) lines.push(`- ★ 전용 패키지: ${order.packageName} (기본 봉투 아님)`);
   lines.push(`- 주소: ${address}`);
   lines.push(`- 연락처: ${managerName} / ${phone}`);
 

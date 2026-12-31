@@ -75,7 +75,7 @@ export default function AdminCustomers() {
       if (scope && balanceData && !balanceError) {
         if (balance === undefined || (scope==="due" ? balance<=0 : scope==="advance" ? balance>=0 : balance!==0)) return false;
       }
-      return matchesSearch(search,[c.businessName,c.managerName,c.phone,c.bizRegNo,c.email,
+      return matchesSearch(search,[c.businessName,c.managerName,c.phone,c.bizRegNo,c.email,c.packageName && `전용 패키지 ${c.packageName}`,
         balance===undefined ? "" : won(balance)]);
     });
     return [...searched].sort((a, b) => {
@@ -298,6 +298,7 @@ export default function AdminCustomers() {
                             {(c as any).isStore ? (
                               <span className="account-internal">매장</span>
                             ) : null}
+                            {c.packageName ? <span className="account-internal" title={c.packageName}>전용 패키지</span> : null}
                             <ApprovalBadge verified={c.bizVerified === 1} />
                           </div>
                         </td>
@@ -368,6 +369,7 @@ export default function AdminCustomers() {
                         {c.businessName}
                       </button>
                       {(c as any).isStore ? <span className="account-internal">매장</span> : null}
+                      {c.packageName ? <span className="account-internal">전용 패키지</span> : null}
                       <ApprovalBadge verified={c.bizVerified === 1} />
                     </div>
                     <div className="account-contact">
@@ -476,6 +478,7 @@ const EMPTY_FORM = {
   defaultAddress: "",
   password: "",
   isStore: false,
+  packageName: "",
 };
 
 function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -501,6 +504,7 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
         defaultAddress: form.defaultAddress.trim(),
         password: form.password,
         isStore: form.isStore,
+        packageName: form.packageName.trim(),
       });
       return res.json();
     },
@@ -549,6 +553,10 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
           <Field label="기본 배송지">
             <Input value={form.defaultAddress} onChange={set("defaultAddress")} placeholder="배송지 주소" data-testid="input-new-default-address" />
           </Field>
+          <Field label="전용 패키지 (비워 두면 기본 포장)">
+            <Input value={form.packageName} onChange={set("packageName")} maxLength={40} placeholder="예: 로고 인쇄 원두 백" aria-describedby="new-package-hint" data-testid="input-new-package-name" />
+            <p id="new-package-hint" className="mt-1 text-xs text-muted-foreground">적어 두면 카카오톡 발주 문구와 클라리멘토 출고 화면에 이 패키지로 표시됩니다.</p>
+          </Field>
           <Field label="초기 비밀번호 (비워두면 사업자등록번호로 자동 설정)">
             <Input type="password" value={form.password} onChange={set("password")} placeholder="비워두면 사업자등록번호" data-testid="input-new-password" />
           </Field>
@@ -593,6 +601,7 @@ function EditCustomerDialog({ customer, onClose }: { customer: PublicCustomer | 
     bizRegNo: "",
     defaultAddress: "",
     isStore: false,
+    packageName: "",
   });
 
   useEffect(() => {
@@ -605,6 +614,7 @@ function EditCustomerDialog({ customer, onClose }: { customer: PublicCustomer | 
         bizRegNo: customer.bizRegNo ?? "",
         defaultAddress: customer.defaultAddress ?? "",
         isStore: !!(customer as any).isStore,
+        packageName: customer.packageName ?? "",
       });
     }
   }, [customer]);
@@ -623,6 +633,7 @@ function EditCustomerDialog({ customer, onClose }: { customer: PublicCustomer | 
         bizRegNo: form.bizRegNo.trim(),
         defaultAddress: form.defaultAddress.trim(),
         isStore: form.isStore,
+        packageName: form.packageName.trim(),
       });
       return res.json();
     },
@@ -673,6 +684,10 @@ function EditCustomerDialog({ customer, onClose }: { customer: PublicCustomer | 
           </div>
           <Field label="기본 배송지">
             <Input value={form.defaultAddress} onChange={set("defaultAddress")} placeholder="배송지 주소" id="account-location" data-testid="input-edit-default-address" />
+          </Field>
+          <Field label="전용 패키지 (비워 두면 기본 포장)">
+            <Input value={form.packageName} onChange={set("packageName")} maxLength={40} placeholder="예: 로고 인쇄 원두 백" aria-describedby="edit-package-hint" data-testid="input-edit-package-name" />
+            <p id="edit-package-hint" className="mt-1 text-xs text-muted-foreground">적어 두면 카카오톡 발주 문구와 클라리멘토 출고 화면에 이 패키지로 표시됩니다.</p>
           </Field>
           <label className="flex cursor-pointer items-start gap-2.5 border-t py-3">
             <input

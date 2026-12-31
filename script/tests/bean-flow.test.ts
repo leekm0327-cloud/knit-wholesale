@@ -283,3 +283,11 @@ test('SOLAPI owner summary requires a single configured recipient and a positive
     assert.equal(messages.length,3);
   }finally{globalThis.fetch=prev;}
 });
+
+test('전용 패키지 거래처는 발주 문구에 패키지 이름이 나온다',()=>{
+  flow.config(true,flow.overview().version,owner.id);
+  const id=place();
+  assert(!job(id).text.includes('전용 패키지'));
+  set("UPDATE customers SET package_name='가상 전용 백' WHERE id=?",current(id).customer_id);
+  assert(job(id).text.includes('★ 전용 패키지: 가상 전용 백'));
+});

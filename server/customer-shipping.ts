@@ -45,6 +45,7 @@ export function registerCustomerOrderReads(app:Express,db:Database.Database,auth
    if (!admin) return res.json(withCustomerShipping(db, order));
    const assigned = order.status === 'done' && db.prepare('SELECT 1 FROM roastery_assignments WHERE order_id=?').get(order.id);
    const dispatch = assigned ? readDispatch(db, order.id) : null;
-   return res.json({...withCustomerShipping(db, order, dispatch), trackingNo:order.trackingNo, dispatch});
+   const customer = db.prepare('SELECT package_name FROM customers WHERE id=?').get(order.customerId) as {package_name:string}|undefined;
+   return res.json({...withCustomerShipping(db, order, dispatch), trackingNo:order.trackingNo, dispatch, packageName:customer?.package_name ?? ''});
  });
 }

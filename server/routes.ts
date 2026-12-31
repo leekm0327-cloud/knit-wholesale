@@ -104,6 +104,8 @@ declare module "express-session" {
   }
 }
 
+const cleanPackageName = (v: unknown) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+
 function toPublic(c: Customer): PublicCustomer {
   if(c.role === "roastery") return {id:c.id,role:c.role,businessName:c.businessName} as PublicCustomer;
   const { password, ...rest } = c;
@@ -1253,6 +1255,7 @@ export async function registerRoutes(
   app.post("/api/admin/customers", requireAdmin, async (req, res) => {
     const { email, businessName, managerName, phone, bizRegNo, defaultAddress, paymentMethod } = req.body;
     const isStore = req.body.isStore ? 1 : 0;
+    const packageName = cleanPackageName(req.body.packageName);
     let { password } = req.body;
     if (!email || !businessName || !managerName || !phone)
       return res.status(400).json({ message: "필수 입력값이 없습니다." });
@@ -1281,6 +1284,7 @@ export async function registerRoutes(
       defaultAddress: defaultAddress ?? "",
       paymentMethod: paymentMethod ?? "transfer",
       isStore,
+      packageName,
     });
     await storage.logActivity({
       ...actor,
@@ -1304,6 +1308,7 @@ export async function registerRoutes(
     for (const k of allowed) if (k in req.body && k !== "password") patch[k] = req.body[k];
     // 매장 내부 계정 토글
     if ("isStore" in req.body) patch.isStore = req.body.isStore ? 1 : 0;
+    if ("packageName" in req.body) patch.packageName = cleanPackageName(req.body.packageName);
     // email 변경 시 taxEmail도 동시 업데이트 (이메일 완전 통합 #43)
     if (typeof patch.email === "string") {
       patch.email = patch.email.trim();

@@ -484,6 +484,8 @@ for (const [table, col] of [
   ["customers", "sample_used INTEGER NOT NULL DEFAULT 0"],
   // 매장 내부 계정 여부 / 발주 부문(매장·도매)
   ["customers", "is_store INTEGER NOT NULL DEFAULT 0"],
+  // 거래처 전용 패키지 이름 (비어 있으면 기본 포장)
+  ["customers", "package_name TEXT NOT NULL DEFAULT ''"],
   ["purchases", "segment TEXT NOT NULL DEFAULT 'wholesale'"],
   // 발주-거래처 연결 (자동발주=주문 거래처, 직접등록=선택/입력)
   ["purchases", "customer_id INTEGER"],
@@ -1066,7 +1068,7 @@ export class DatabaseStorage implements IStorage {
   async getCustomerByBusinessName(name: string) {
     return db.select().from(customers).where(eq(customers.businessName, name)).get();
   }
-  async createCustomer(c: InsertCustomer & { password: string; role?: string; adminRole?: string; bizVerified?: number; isStore?: number }) {
+  async createCustomer(c: InsertCustomer & { password: string; role?: string; adminRole?: string; bizVerified?: number; isStore?: number; packageName?: string }) {
     return db
       .insert(customers)
       .values({
@@ -1083,6 +1085,7 @@ export class DatabaseStorage implements IStorage {
         paymentMethod: c.paymentMethod ?? "transfer",
         bizVerified: c.bizVerified ?? 0,
         isStore: c.isStore ?? 0,
+        packageName: c.packageName ?? "",
         createdAt: Date.now(),
       })
       .returning()

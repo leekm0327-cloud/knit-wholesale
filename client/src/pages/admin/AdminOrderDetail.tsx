@@ -55,7 +55,7 @@ export default function AdminOrderDetail() {
   const handoff = useBeanHandoff(id);
   const job = handoff.data?.job;
 
-  const { data: order, isLoading, isError, refetch } = useQuery<Order & { dispatch?: DispatchSummary | null; shipping?: Shipping | null }>({
+  const { data: order, isLoading, isError, refetch } = useQuery<Order & { packageName?: string; dispatch?: DispatchSummary | null; shipping?: Shipping | null }>({
     queryKey: ["/api/orders", id],
     enabled: !!id,
     staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always',
@@ -239,6 +239,9 @@ export default function AdminOrderDetail() {
                     <Badge className="order-flag-alert" data-testid="badge-quick-request">
                       퀵 요청
                     </Badge>
+                  )}
+                  {order.packageName && (
+                    <Badge className="order-flag-alert" data-testid="badge-package">전용 패키지 · {order.packageName}</Badge>
                   )}
                   {(order as any).isSample === 1 && (
                     <Badge variant="outline" data-testid="badge-sample">

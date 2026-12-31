@@ -289,3 +289,6 @@ body[data-knit-surface=admin] .ship-management [data-review] .ship-status {color
   .ship-management .ship-queues {display:none}
   .ship-management .ship-toolbar .ship-view-select {display:flex}
 }
+
+.ship-package{margin-top:8px;padding:8px 10px;border-left:3px solid #a45e1f;background:#fbf1e4;color:#7d3c17;font-size:14px}
+.ship-package small{display:block;font-size:12px}

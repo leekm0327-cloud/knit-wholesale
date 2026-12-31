@@ -183,6 +183,7 @@ export function createBeanFlow(db:DB, services:Services) {
     const items:OrderItem[]=JSON.parse(o.items), lines=beans(items);
     const text=lines.length && o.status==='done' && isExternal(id) ? orderToKakaoText({
       customerSnapshot:o.customer_snapshot,items:JSON.stringify(lines),note:o.note,
+      packageName:(db.prepare('SELECT package_name FROM customers WHERE id=?').get(o.customer_id) as {package_name:string}|undefined)?.package_name,
     },job.sequence) : '';
     const target=owner?services.smsTarget():null;
     const tax=owner?invoiceState(db,o):'';
