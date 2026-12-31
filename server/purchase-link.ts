@@ -37,12 +37,13 @@ export function purchasePlan(db: any, id: number, preferredSupplierId?: number) 
     // 0원은 아직 정하지 않은 단가이므로 앞선 매입가로 보지 않는다.
     const known = (x:any) => key(x) && Number(x.unitPrice)>0;
     let price = old.find(known)?.unitPrice;
+    // 최근 발주가 확정돼 예전 단가로 남아 있을 수 있어, 상품에 정해 둔 매입가를 먼저 본다.
+    if (price == null && i.productId) price = db.prepare('SELECT cost_price FROM products WHERE id=?').get(i.productId)?.cost_price || null;
     if (price == null && supplier) {
       for (const prev of db.prepare('SELECT items FROM purchases WHERE supplier_id=? ORDER BY created_at DESC,id DESC').all(supplier.id)) {
         const found = parse(prev.items).find(known); if (found) { price=found.unitPrice; break; }
       }
     }
-    if (price == null && i.productId) price = db.prepare('SELECT cost_price FROM products WHERE id=?').get(i.productId)?.cost_price;
     const unitPrice = Number(price ?? 0), qty=Number(i.qty);
     return {productId:i.productId??null,name:i.name,qty,unitPrice,amount:Math.round(qty*unitPrice)};
   });

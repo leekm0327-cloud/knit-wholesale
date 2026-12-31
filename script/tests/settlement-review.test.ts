@@ -87,6 +87,10 @@ assert.equal(purchaseDuplicateCheck(db,{supplierId:1,purchaseDate:'2026-09-18',c
  // 0원 줄이 가장 최근이어도 앞선 매입가를 찾는다.
  const e=fixtureDb();seedOrder(e,1,[{...item(9,1),name:'가상 싱글'}]);applyPurchasePlan(e,1,99);
  e.prepare('INSERT INTO products VALUES(9,25000)').run();seedOrder(e,2,[{...item(9,1),name:'가상 싱글'}]);assert.equal(purchasePlan(e,2).proposed.amount,25000);
+ // 가장 최근 발주가 예전 단가로 확정돼 있어도 상품에 정해 둔 매입가를 쓰고, 비어 있을 때만 최근 발주를 따른다.
+ applyPurchasePlan(e,2,99);e.prepare('UPDATE purchase_links SET locked=1 WHERE order_id=2').run();e.prepare('UPDATE products SET cost_price=21100 WHERE id=9').run();
+ seedOrder(e,5,[{...item(9,1),name:'가상 싱글'}]);assert.equal(purchasePlan(e,5).proposed.amount,21100);assert.equal(purchasePlan(e,2).current?.amount,25000);
+ e.prepare('UPDATE products SET cost_price=0 WHERE id=9').run();assert.equal(purchasePlan(e,5).proposed.amount,25000);
  // 미정이 남은 발주는 확정하지 못한다.
  const a=express();a.use(express.json());a.use((req:any,_r,next)=>{req.session={userId:99};next();});e.prepare('UPDATE products SET cost_price=0').run();seedOrder(e,3,[{...item(8,1),name:'가상 둘'}]);registerPurchaseLinks(a,e,(_q,_r,n)=>n());
  const s=a.listen(0,'127.0.0.1');await new Promise<void>(r=>s.once('listening',r));const u=`http://127.0.0.1:${(s.address() as any).port}/api/admin/orders/3/purchase-check`;
