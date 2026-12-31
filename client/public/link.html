@@ -6,47 +6,54 @@
 <title>니트커피와 테니타</title>
 <meta name="description" content="니트커피, 테니타, 스마트스토어, 파트너로 가는 링크">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#141a16">
 <meta name="format-detection" content="telephone=no">
 <meta property="og:title" content="니트커피와 테니타">
-<meta property="og:image" content="https://wholesale.knitcoffee.co.kr/link-photos/knit.webp">
+<meta property="og:image" content="https://wholesale.knitcoffee.co.kr/link-photos/cafe.webp">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <style>
 *{box-sizing:border-box;margin:0}
-body{background:#fff;color:#141821;font:320 13px/1.6 "Hanken Grotesk","Pretendard Variable",Pretendard,"Apple SD Gothic Neo",sans-serif;word-break:keep-all;-webkit-text-size-adjust:100%}
-main{max-width:560px;height:100svh;min-height:520px;margin:0 auto;display:flex;flex-direction:column}
+body{background:#141a16;color:#fff;font:320 12px/1.5 "Hanken Grotesk","Pretendard Variable",Pretendard,"Apple SD Gothic Neo",sans-serif;word-break:keep-all;-webkit-text-size-adjust:100%}
+main{position:relative;max-width:560px;height:100svh;min-height:500px;margin:0 auto;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-a{color:inherit;text-decoration:none}
-nav{flex:1;display:grid;grid:1fr 1fr/1fr 1fr}
-nav a{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:18px;background:50% 50%/cover no-repeat}
-nav b{display:flex;align-items:center;height:46px;font-weight:420;font-size:20px;letter-spacing:-.01em}
-nav img{display:block;height:44px}
-.dark{color:#fff}
-.knit{background-image:linear-gradient(rgba(12,20,16,.5),rgba(12,20,16,.12) 50%,rgba(12,20,16,.5)),url(/link-photos/knit.webp)}
-.knit img{filter:brightness(0) invert(1)}
-.teknita{background:#f4f2ec url(/link-photos/teknita.webp) 82% 78%/auto 66% no-repeat}
-.smartstore{background-image:url(/link-photos/smartstore.webp)}
-.partner{background-image:linear-gradient(rgba(12,20,16,.55),rgba(12,20,16,.2) 50%,rgba(12,20,16,.55)),url(/link-photos/partner.webp);background-position:72% 50%}
-.group{display:flex;align-items:center;justify-content:space-between;padding:0 18px;min-height:72px;background:#24523e;color:#fff}
-.group b{font-weight:420;font-size:20px;letter-spacing:-.01em}
-footer{display:flex;padding-bottom:env(safe-area-inset-bottom)}
-footer a{flex:1;padding:16px 18px;color:#50544b}
-a:active{opacity:.75}
-a:focus-visible{outline:2px solid #7fa893;outline-offset:-4px}
+/* 사진 네 장이 3.6초마다 바뀐다 */
+.photos,.photos i,.photos:after{position:absolute;inset:0}
+.photos i{background:50% 0/cover;opacity:0;animation:turn 14.4s infinite}
+@keyframes turn{0%,29.2%,100%{opacity:0}4.2%,25%{opacity:1}}
+.photos i:nth-child(1){background-image:url(/link-photos/cafe.webp);background-position:62% 20%;animation-delay:-.6s}
+.photos i:nth-child(2){background:linear-gradient(transparent 46%,#3b3733 67.5%),#3b3733 url(/link-photos/tea.webp) 40% 0/auto 68% no-repeat;animation-delay:3s}
+.photos i:nth-child(3){background-image:url(/link-photos/drip.webp);background-position:46% 0;animation-delay:6.6s}
+.photos i:nth-child(4){background-image:url(/link-photos/door.webp);background-position:78% 0;animation-delay:10.2s}
+.photos:after{content:"";background:linear-gradient(rgba(10,14,12,.06),rgba(10,14,12,.1) 34%,rgba(10,14,12,.66) 58%,rgba(10,14,12,.8))}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+nav{position:relative;padding:0 24px}
+nav a{display:flex;align-items:center;gap:12px;min-height:52px;border-top:1px solid rgba(255,255,255,.42);white-space:nowrap}
+b{flex:1;font-weight:320;font-size:17px;line-height:1.3;letter-spacing:-.01em}
+nav .group{margin:0 -24px;padding:0 24px;min-height:50px;border:0;background:rgba(36,82,62,.72)}
+.group b{font-size:16px}
+svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.1;transition:transform .15s}
+nav a:active svg{transform:translateX(4px)}
+a:active{background-color:rgba(255,255,255,.16)}
+footer{position:relative;display:flex;gap:22px;padding:4px 24px calc(6px + env(safe-area-inset-bottom));font-size:11.5px}
+footer a{padding:14px 0}
+a:focus-visible{outline:2px solid #9cc4b0;outline-offset:-3px}
+@media(max-height:592px){.photos:after{background:linear-gradient(rgba(10,14,12,.08),rgba(10,14,12,.6) 40%,rgba(10,14,12,.8))}}
+@media(prefers-reduced-motion:reduce){.photos i{animation:none}.photos i:first-child{opacity:1}}
 </style>
 </head>
 <body>
 <main>
 <h1>니트커피와 테니타</h1>
+<div class="photos"><i></i><i></i><i></i><i></i></div>
 <nav>
-<a class="knit dark" href="https://knitcoffee.co.kr/"><b><img src="/knit-logo-stacked.svg" alt="Knit Coffee"></b><span>커피</span></a>
-<a class="teknita" href="https://teknita.knitcoffee.co.kr/"><b><img src="/link-photos/teknita-logo.webp" alt="teknita"></b><span>차</span></a>
-<a class="smartstore" href="https://smartstore.naver.com/knitcoffee"><b>Smartstore</b><span>네이버 스마트스토어</span></a>
-<a class="partner dark" href="https://partner.knitcoffee.co.kr/"><b>Partner</b><span>사업자 구매</span></a>
+<a href="https://knitcoffee.co.kr/"><b>Knit Coffee</b><span>커피 구매</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M15.5 6.5 21 12l-5.5 5.5"/></svg></a>
+<a href="https://teknita.knitcoffee.co.kr/"><b>teknita</b><span>차 둘러보기</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M15.5 6.5 21 12l-5.5 5.5"/></svg></a>
+<a href="https://smartstore.naver.com/knitcoffee"><b>Smartstore</b><span>네이버에서 구매</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M15.5 6.5 21 12l-5.5 5.5"/></svg></a>
+<a href="https://partner.knitcoffee.co.kr/"><b>Partner</b><span>사업자 구매</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M15.5 6.5 21 12l-5.5 5.5"/></svg></a>
+<a href="/link/group-order" class="group"><b>Group Order</b><span>단체주문</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M15.5 6.5 21 12l-5.5 5.5"/></svg></a>
 </nav>
-<a class="group" href="/link/group-order"><b>Group Order</b><span>단체주문</span></a>
 <footer><a href="https://www.google.com/maps/search/?api=1&amp;query=%EB%8B%88%ED%8A%B8%EC%BB%A4%ED%94%BC%20%EC%84%9C%EC%9A%B8%20%EC%A4%91%EA%B5%AC%20%EC%86%8C%EC%9B%94%EB%A1%9C2%EA%B8%B8%2030">매장 지도</a><a href="https://pf.kakao.com/_xiLQFG/chat">카카오톡 문의</a></footer>
 </main>
 </body>

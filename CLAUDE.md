@@ -437,7 +437,7 @@
 - 메뉴를 나눈 것이지 권한을 나눈 것이 아닙니다. 권한은 지금처럼 서버의 `requireAdmin`·`requireOwner`가 막습니다. 시험: `script/tests/sites.test.ts`
 
 ### 인스타그램 링크 페이지 (2026-12-31 추가)
-- `/link`(`client/public/link.html`, 연결은 `server/static.ts`). 니트커피, 테니타, 스마트스토어, Partner 네 곳이 같은 크기로 나란히 있는 관문입니다(대표 결정). `link.knitcoffee.co.kr`로 들어오면 첫 화면이 이 페이지입니다. 단체주문(`/link/group-order`)은 단체주문 서버가 체험용이면 카카오톡 문의로, 실제 주문을 받으면 단체주문으로 저절로 보냅니다. 시험: `script/tests/link-page.test.ts`(먼저 빌드)
+- `/link`(`client/public/link.html`, 연결은 `server/static.ts`). 니트커피, 테니타, 스마트스토어, Partner 네 곳으로 가는 관문입니다. 화면 가득한 사진 네 장이 바뀌고, 그 위에 네 곳이 같은 비중의 줄로 놓입니다. 작고 가는 글자와 선을 쓰고 밝은 칸은 쓰지 않으며, 단체주문은 맨 아래 옅은 초록 띠입니다(대표 결정). `link.knitcoffee.co.kr`로 들어오면 첫 화면이 이 페이지입니다. 단체주문(`/link/group-order`)은 단체주문 서버가 체험용이면 카카오톡 문의로, 실제 주문을 받으면 단체주문으로 저절로 보냅니다. 시험: `script/tests/link-page.test.ts`(먼저 빌드)
 
 ### 도움말
 - `client/src/pages/Help.tsx`는 2026-12-26에 실제 화면 기준으로 새로 썼습니다. 주문 흐름이나 상태 이름을 바꾸면 도움말도 같이 고칩니다.
