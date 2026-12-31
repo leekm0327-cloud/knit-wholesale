@@ -5,7 +5,7 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { requestSite, siteHtml } from "./sites";
 
-export function serveStatic(app: Express, db: Database.Database) {
+export function serveStatic(app: Express, db: Database.Database, get: typeof fetch = fetch) {
   const distPath = path.resolve(__dirname, "public");
   // pplx.app 배포 환경에서는 정적 파일이 S3에서 직접 서빙되므로
   // 백엔드 sandbox 내에 dist/public 폴더가 없을 수 있습니다. 그 경우 정적 서빙을 건너뜁니다.
@@ -28,6 +28,12 @@ export function serveStatic(app: Express, db: Database.Database) {
   app.get(["/", "/link"], (req, res, next) => {
     if (req.path === "/" && req.hostname !== "link.knitcoffee.co.kr") return next();
     res.sendFile(path.resolve(distPath, "link.html"));
+  });
+  // 단체주문이 체험용이거나 시험 결제 중이면 카카오톡 문의로 보내고, 실제 주문을 받기 시작하면 저절로 단체주문으로 보낸다.
+  app.get("/link/group-order", async (_req, res) => {
+    const c: any = await get("https://order.knitcoffee.co.kr/api/config", { signal: AbortSignal.timeout(3000) }).then((r) => r.ok ? r.json() : null).catch(() => null);
+    res.setHeader("Cache-Control", "no-store");
+    res.redirect(302, c?.demo === false && c.pay !== "test" ? "https://order.knitcoffee.co.kr/" : "https://pf.kakao.com/_xiLQFG/chat");
   });
   app.use(express.static(distPath, {index: false, setHeaders(res, filePath) {
     // 자사몰(knitcoffee.co.kr)이 불러 가는 디자인 파일. 카페24에 적힌 주소는 그대로라 화면 파일은 1분마다 새것인지 확인한다.
