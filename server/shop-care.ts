@@ -6,7 +6,7 @@ import type {ShopCare,ShopCareItem,ShopCareKey} from '../shared/cafe24';
  * 자사몰(카페24) 정비. 대표 계정이 '쇼핑몰 정비' 화면에서 누를 때만 카페24 값을 바꾼다.
  * 바꾸기 전 값을 cafe24_shop_care에 남기고, 되돌릴 때는 우리가 넣은 값이 그대로인 것만 되돌린다.
  */
-const VERSION=9; // client/public/shop 파일을 바꾸면 올린다
+const VERSION=10; // client/public/shop 파일을 바꾸면 올린다
 const FAQ_BOARD=3;
 const RETAIL=[11,24,25,26,28,38,39,40]; // 지금 파는 상품
 const OLD=[29,30,31,32]; // 예전 사업자용 1kg과 샘플
