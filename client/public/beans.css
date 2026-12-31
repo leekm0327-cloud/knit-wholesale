@@ -1,0 +1,40 @@
+:root{--paper:#f7f5ef;--white:#fefdfb;--ink:#211e1a;--muted:#57514a;--line:#d8d1c6;--field:#8b8275;--band:#ece6da}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}img{max-width:100%;height:auto;display:block}a{color:inherit;text-underline-offset:4px}
+:focus-visible{outline:2px solid #815631;outline-offset:3px}
+.wrap{width:min(100% - 40px,1120px);margin-inline:auto}
+.bar{display:flex;justify-content:space-between;align-items:center;min-height:68px;font-size:14px}
+.bar a{display:inline-flex;align-items:center;min-height:44px}
+.hero{display:grid;grid-template-columns:1fr 1.1fr;gap:clamp(28px,5vw,72px);align-items:center;padding-block:32px 88px}
+.hero img{aspect-ratio:5/4;object-fit:cover;width:100%}
+h1{font-size:clamp(36px,4.9vw,60px);line-height:1.14;letter-spacing:-.05em;font-weight:680}
+.hero p{margin-top:20px;color:var(--muted);font-size:17px;max-width:36ch}
+.actions{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-top:28px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:12px 22px;background:var(--ink);color:var(--white);border:0;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
+.btn:hover{background:#40362e}.btn:disabled{opacity:.6;cursor:wait}
+.text{min-height:44px;display:inline-flex;align-items:center}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px clamp(28px,5vw,72px);padding-block:72px}
+h2{font-size:clamp(25px,2.6vw,32px);line-height:1.28;letter-spacing:-.04em;font-weight:660}
+.split>div:first-child p{margin-top:12px;color:var(--muted)}
+#price{border-top:1px solid var(--line)}
+.beans li{display:flex;justify-content:space-between;gap:20px;padding:20px 0;border-bottom:1px solid var(--line)}
+.beans li:first-child{padding-top:0}h3{font-size:20px;letter-spacing:-.03em;line-height:1.4}
+.sub{font-size:14px;color:var(--muted)}
+.beans strong{white-space:nowrap;font-size:20px;font-variant-numeric:tabular-nums;text-align:right;font-weight:650}
+.beans small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.band{background:var(--band)}
+.fields,form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}form{grid-template-columns:repeat(2,minmax(0,1fr))}
+label{display:grid;gap:6px;font-size:14px;font-weight:600;align-content:end}
+input,select,textarea{width:100%;min-height:48px;padding:10px 12px;font:inherit;font-size:16px;font-weight:400;color:var(--ink);background:var(--white);border:1px solid var(--field);border-radius:0}
+::placeholder{color:#6d655c;opacity:1}.wide{grid-column:1/-1}.trap{position:absolute;left:-9999px}
+output{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;margin:26px 0 10px}
+output b{font-size:clamp(28px,3.6vw,42px);letter-spacing:-.04em;line-height:1.2;font-variant-numeric:tabular-nums}
+.shops{display:grid;grid-template-columns:repeat(6,1fr);gap:26px 16px}.shops li{grid-column:span 2}.shops li:nth-child(-n+2){grid-column:span 3}
+.shops img{aspect-ratio:5/4;object-fit:cover;width:100%;margin-bottom:10px}.shops strong,.shops span{display:block;line-height:1.5}.shops span{font-size:14px;color:var(--muted)}
+details{border-bottom:1px solid var(--line)}summary{padding:16px 0;font-weight:600;cursor:pointer}details p{padding-bottom:18px;color:var(--muted)}
+#ask-result:empty{display:none}
+footer{padding-block:32px 48px;font-size:13px;color:var(--muted)}
+@media(max-width:760px){.hero,.split{grid-template-columns:minmax(0,1fr)}.hero{padding-block:20px 56px}.split{padding-block:52px}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}.fields label:first-child{grid-column:1/-1}.shops li,.shops li:nth-child(-n+2){grid-column:span 3}.shops li:first-child{grid-column:1/-1}}
+@media(max-width:420px){form{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

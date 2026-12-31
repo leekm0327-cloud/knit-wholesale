@@ -31,6 +31,7 @@ import { registerStaffRoutes } from "./staff-routes";
 import { registerPopupNoticeRoutes } from "./popup-notice";
 import { registerNoticeMessageRoutes } from "./notice-message";
 import { registerOfferListRoutes } from "./offer-list";
+import { registerBeanSupplyPage } from "./bean-supply-page";
 import { registerCustomerActivityRoutes } from "./customer-activity";
 import { registerAutomationRoutes, startAutomation, createBackupFile, runJob } from "./automation";
 import { ONLINE_JOB, registerOnlineSales } from "./online-sales";
@@ -206,6 +207,9 @@ async function recomputeOrderItems(
     const unitPrice = isStore
       ? ((prod as any).costPrice ?? 0)
       : (overrideMap.get(it.productId) ?? prod.price);
+    // 값을 아직 정하지 않은 상품(0원)이 거래처 화면에서 공짜로 주문되지 않게 한다. 관리자 입력은 막지 않는다.
+    if (!isStore && !skipMinQty && it.qty > 0 && unitPrice <= 0 && !overrideMap.has(it.productId))
+      return { ok: false, message: `'${prod.name}'은(는) 가격을 정하는 중입니다. 문의해 주시면 안내해 드리겠습니다.` };
     items.push({
       productId: it.productId,
       name: prod.name,
@@ -3633,6 +3637,7 @@ export async function registerRoutes(
   registerPopupNoticeRoutes(app);
   registerNoticeMessageRoutes(app);
   registerOfferListRoutes(app, requireAdmin, storage);
+  registerBeanSupplyPage(app, storage);
   registerCustomerActivityRoutes(app);
   registerAutomationRoutes(app);
   registerAlimtalkRoutes(app);

@@ -299,6 +299,7 @@ export default function Login() {
         </section>
       </main>
       <PublicFooter>
+        <a href="/beans">원두 납품 안내와 도매가</a>
         <Link href="/inquiry" onClick={() => markInquiryType("wholesale")}>원두 납품 문의</Link>
         <a href="https://pf.kakao.com/_xiLQFG" target="_blank" rel="noopener noreferrer">카카오톡 문의</a>
         <Link href="/admin/login" data-testid="link-admin-login">관리자 로그인</Link>
