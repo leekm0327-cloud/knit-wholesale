@@ -83,7 +83,7 @@
     var a = function (href, t, cur) { return '<a href="' + href + '"' + (cur ? ' aria-current="page"' : '') + '>' + t + '</a>'; };
     var bar = el('header', 'mk-nav', '<nav class="kf-nav" aria-label="쇼핑 메뉴">' + GROUPS.map(function (g) {
       return '<span class="kf-dp">' + a(g[1], g[0], on(g)) + '<span class="kf-dd">' + g[2].map(function (n) { return '<a href="' + link(n) + '">' + pic(P[n].pics[0]) + '<b>' + P[n].n + '</b><span>' + (P[n].s || P[n].d) + '</span></a>'; }).join('') + '</span></span>';
-    }).join('') + a('/about.html', 'Store', store) + '</nav><a class="mk-brand" href="/index.html" aria-label="니트커피 홈">' + LOGO + '</a><div class="mk-utility"><a class="kf-w" href="' + PARTNER + '">Partnership</a><button type="button" class="kf-w" data-kf="search">검색</button><a class="kf-w" href="' + (inn ? '/myshop/index.html">마이페이지' : '/member/login.html">로그인') + '</a><a href="/order/basket.html" class="kf-cart">장바구니</a><button type="button" class="kf-m" data-kf="menu">메뉴</button></div>');
+    }).join('') + a('/about.html', 'Store', store) + '</nav><a class="mk-brand" href="/index.html" aria-label="니트커피 홈">' + LOGO + '</a><div class="mk-utility"><a class="kf-w" href="' + PARTNER + '">Partnership</a><button type="button" class="kf-w" data-kf="search">검색</button><a class="kf-w" href="' + (inn ? '/myshop/index.html">마이페이지' : '/member/login.html">로그인</a><a class="kf-w" href="' + orders() + '">주문조회') + '</a><a href="/order/basket.html" class="kf-cart">장바구니</a><button type="button" class="kf-m" data-kf="menu">메뉴</button></div>');
     document.body.insertBefore(bar, document.body.firstChild);
     var cart = $('.kf-cart', bar), cnt = $('.EC-Layout-Basket-count, .EC-Layout_Basket-count');
     if (cnt) {
@@ -92,7 +92,7 @@
     }
     var fix = function () { bar.classList.toggle('on', window.scrollY > 8); }; fix(); addEventListener('scroll', fix, { passive: true });
     var sheet = {
-      menu: function () { return '<div class="kf-menu">' + GROUPS.map(function (g) { return a(g[1], g[0], on(g)); }).join('') + a('/about.html', 'Store', store) + '<hr>' + a(PARTNER, 'Partnership') + '<button type="button" data-kf="search">검색</button>' + (inn ? a('/myshop/index.html', '마이페이지') : a('/member/login.html', '로그인')) + a('/board/faq/list.html?board_no=3', 'FAQ') + '</div>'; },
+      menu: function () { return '<div class="kf-menu">' + GROUPS.map(function (g) { return a(g[1], g[0], on(g)); }).join('') + a('/about.html', 'Store', store) + '<hr>' + a(PARTNER, 'Partnership') + '<button type="button" data-kf="search">검색</button>' + (inn ? a('/myshop/index.html', '마이페이지') : a('/member/login.html', '로그인') + a(orders(), '주문조회')) + a('/board/faq/list.html?board_no=3', 'FAQ') + '</div>'; },
       search: function () { return '<form action="/product/search.html" method="get" role="search"><input type="search" name="keyword" aria-label="상품 검색" placeholder="상품 검색" autocomplete="off" required><button>검색</button></form><ul>' + ORDER.map(function (n) { return '<li><a href="' + link(n) + '" data-find="' + [P[n].n, P[n].k, P[n].d, P[n].s].concat.apply([P[n].n, P[n].k, P[n].d, P[n].s], P[n].rows || []).join(' ').toLowerCase() + '">' + pic('c-p-' + n) + '<b>' + P[n].n + '</b><span>' + P[n].s + '</span></a></li>'; }).join('') + '</ul>'; }
     };
     var dlg, from;
@@ -108,11 +108,14 @@
     document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-kf]'); if (b) open(b.getAttribute('data-kf'), b); });
   }
 
+  // 비회원은 로그인 화면을 거치지 않고 바로 조회 칸으로 간다
+  function orders() { return $('a[href*="/Member/logout"]') ? '/myshop/order/list.html' : '/protected/member_passport_order.html?noMemberOrder=T&returnUrl=%2Fmyshop%2Forder%2Flist.html'; }
+
   /* 하단 */
   function footer() {
     var f = $('footer.footer'), inner = f && $('.footer__inner', f);
     if (!inner) return;
-    f.appendChild(el('div', 'kc-foot', '<div class="kf-logo">' + LOGO + '</div><div><p>서울 중구 소월로2길 30</p><p>' + hours() + '</p></div><div class="kf-l"><a href="/about.html">Store</a><a href="/board/free/list.html?board_no=1">Notice</a><a href="/board/faq/list.html?board_no=3">FAQ</a><a href="/board/product/list.html?board_no=6">Q&amp;A</a><a href="' + PARTNER + '">Partnership</a><a href="https://www.instagram.com/knitcoffee_official/">Instagram</a><a href="https://smartstore.naver.com/knitcoffee">스마트스토어</a></div><div class="kf-co">니트 커피 (knit coffee), 대표 이강민<br>사업자등록번호 714-21-01743<br>통신판매업 2024-서울중구-0555<br>서울특별시 중구 소월로2길 30 남산트라팰리스 상가동 107호<br>고객센터 <a href="tel:01084120613">010-8412-0613</a>, 평일 09:00–17:00<br><a href="mailto:knitcoffee00@gmail.com">knitcoffee00@gmail.com</a><br>국민은행 098937-04-011092, 이강민(니트커피)<br>Hosting by 카페24(주)<p><a href="/member/agreement.html">이용약관</a><a href="/member/privacy.html"><strong>개인정보처리방침</strong></a><a href="/shopinfo/guide.html">이용안내</a></p></div>'));
+    f.appendChild(el('div', 'kc-foot', '<div class="kf-logo">' + LOGO + '</div><div><p>서울 중구 소월로2길 30</p><p>' + hours() + '</p></div><div class="kf-l"><a href="' + orders() + '">주문조회</a><a href="/about.html">Store</a><a href="/board/free/list.html?board_no=1">Notice</a><a href="/board/faq/list.html?board_no=3">FAQ</a><a href="/board/product/list.html?board_no=6">Q&amp;A</a><a href="' + PARTNER + '">Partnership</a><a href="https://www.instagram.com/knitcoffee_official/">Instagram</a><a href="https://smartstore.naver.com/knitcoffee">스마트스토어</a></div><div class="kf-co">니트 커피 (knit coffee), 대표 이강민<br>사업자등록번호 714-21-01743<br>통신판매업 2024-서울중구-0555<br>서울특별시 중구 소월로2길 30 남산트라팰리스 상가동 107호<br>고객센터 <a href="tel:01084120613">010-8412-0613</a>, 평일 09:00–17:00<br><a href="mailto:knitcoffee00@gmail.com">knitcoffee00@gmail.com</a><br>국민은행 098937-04-011092, 이강민(니트커피)<br>Hosting by 카페24(주)<p><a href="/member/agreement.html">이용약관</a><a href="/member/privacy.html"><strong>개인정보처리방침</strong></a><a href="/shopinfo/guide.html">이용안내</a></p></div>'));
     f.classList.add('kc-done');
   }
 
