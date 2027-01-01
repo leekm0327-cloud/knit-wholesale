@@ -68,4 +68,5 @@ export function registerCompanySites(app: Express, db: Database.Database, owner:
     const body: CompanySites = { checkedAt: kept.at, today, checks: await kept.checks, wholesale, totals: await kept.totals };
     res.json(body);
   });
+  return { partnerTotals: () => readTotals("partner", privateKey, now(), get) };
 }

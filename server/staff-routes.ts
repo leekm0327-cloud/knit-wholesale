@@ -10,6 +10,7 @@ import { registerWorkspaceFeatures } from "./workspace-features";
 import { registerAdminOperations } from "./admin-operations";
 import { registerOwnerOverview } from "./owner-overview";
 import { registerCompanySites } from "./company-sites";
+import { watchPartnerOrders } from "./partner-order-alert";
 import { registerSupplyWorkflow } from "./supply-workflow";
 import { sqlite } from "./storage";
 // 직원 내부 관리 시스템 — API
@@ -145,7 +146,7 @@ export function registerStaffRoutes(app: Express, storage: IStorage) {
   registerSupplyWorkflow(app, sqlite, requireStaff, requireAdmin, (id,kind,name,now)=>queueSupplyAlert(sqlite,id,kind,name,now));
   registerAdminOperations(app, sqlite, requireAdmin);
   registerOwnerOverview(app, sqlite, requireOwner, storage as any);
-  registerCompanySites(app, sqlite, requireOwner);
+  watchPartnerOrders(sqlite, registerCompanySites(app, sqlite, requireOwner).partnerTotals);
   registerWorkspaceFeatures(app, sqlite, { admin: requireAdmin, owner: requireOwner, staff: requireStaff }, storage);
   seedOwnerStaff();
   importEspressoHistory();
