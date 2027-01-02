@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import {z} from 'zod';
-import type {SmartstoreConnection,SmartstoreOrder,SmartstoreDetail,SmartstoreOrderPage} from '../shared/smartstore';
+import type {SmartstoreConnection,SmartstoreQuestion,SmartstoreOrder,SmartstoreDetail,SmartstoreOrderPage} from '../shared/smartstore';
 import {smartstoreStatusNames,smartstoreCarriers} from '../shared/smartstore';
 export class SmartstoreError extends Error{constructor(public code:string,message:string,public status=502){super(message);}}
 export type SmartstoreConfig={clientId:string;clientSecret:string};
@@ -87,6 +87,24 @@ export function createSmartstoreClient(config:SmartstoreConfig|null,fetcher:type
     if(date<q.start)return {orders,next:null,fetchedAt:new Date(now()).toISOString()};
    }
    return {orders,next:{date,page},fetchedAt:new Date(now()).toISOString()};
+  },
+  /** 답하지 않은 최근 90일 문의. 권한이 없어도 주문 연결 상태는 그대로 두려고 checked를 쓰지 않는다. */
+  async openQuestions():Promise<SmartstoreQuestion[]>{
+   const to=new Date(now()+9*3600000).toISOString().slice(0,10),from=new Date(Date.parse(to)-89*86400000).toISOString().slice(0,10);
+   async function all(path:string,query:Record<string,string>,key:string){
+    const out:Record<string,unknown>[]=[];
+    for(let page=1;page<=50;page++){
+     const raw=await read(path+'?'+new URLSearchParams({...query,answered:'false',page:String(page),size:'100'}));
+     const part=z.array(rec).safeParse(raw[key]);if(!part.success)throw new SmartstoreError('invalid_response','네이버 문의 목록을 읽지 못했습니다.');
+     out.push(...part.data.filter(q=>q.answered!==true));
+     if(page>=(num(raw.totalPages)??0))return out;
+    }
+    throw new SmartstoreError('limit','네이버 문의가 많아 다 읽지 못했습니다.',409);
+   }
+   const product=await all('/v1/contents/qnas',{fromDate:from+'T00:00:00.000+09:00',toDate:to+'T23:59:59.999+09:00'},'contents');
+   const customer=await all('/v1/pay-user/inquiries',{startSearchDate:from,endSearchDate:to},'content');
+   return [...product.map(q=>({id:'q'+txt(q.questionId),type:'상품 문의',product:txt(q.productName),text:txt(q.question),at:txt(q.createDate)})),
+    ...customer.map(q=>({id:'i'+txt(q.inquiryNo),type:[txt(q.category),'문의'].filter(Boolean).join(' '),product:txt(q.productName),text:[txt(q.title),txt(q.inquiryContent)].filter(Boolean).join(' · '),at:txt(q.inquiryRegistrationDateTime)}))];
   },
   async action(idInput:unknown,input:unknown){
    const id=smartstoreId.parse(idInput);

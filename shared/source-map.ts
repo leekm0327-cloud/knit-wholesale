@@ -54,7 +54,7 @@ export const sourceAreas: SourceArea[] = [
       also: [{ label: "견적서", href: "/admin/quotes" }] },
     { id: "online", title: "스마트스토어와 자사몰", terms: "네이버 카페24 온라인", origin: { label: "스마트스토어 주문", href: "/admin/smartstore-orders" },
       rule: "주문은 판매처가 원본입니다. 매출은 온라인 매출 반영을 켜면 매일 저절로 들어옵니다.",
-      also: [{ label: "자사몰 주문", href: "/admin/cafe24-orders" }, { label: "온라인 매출 반영", href: "/admin/online-sales" }] },
+      also: [{ label: "자사몰 주문", href: "/admin/cafe24-orders" }, { label: "온라인 매출 반영", href: "/admin/online-sales" }, { label: "온라인 처리함", href: "/admin/online-inbox" }] },
     { id: "partner", title: "파트너몰", terms: "B2B 임직원", origin: { label: "파트너몰", href: "https://partner.knitcoffee.co.kr" },
       rule: "주문과 회원이 별도로 저장됩니다. 이 관리자 매출에는 자동으로 들어오지 않습니다." },
     { id: "teknita", title: "테니타 온라인몰", terms: "teknita 차 잎차 솜 모시 비단", origin: { label: "테니타 온라인몰", href: "https://teknita.knitcoffee.co.kr" },

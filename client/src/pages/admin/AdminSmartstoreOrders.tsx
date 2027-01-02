@@ -1,5 +1,5 @@
 import { OrderActions } from "@/components/orders/OrderActions";
-import { kstDay, saveCsv } from "@/components/orders/order-tools";
+import { kstDay, pickedOrder, saveCsv } from "@/components/orders/order-tools";
 import { OnlineHeading, OrderRange, OnlineOrders, OnlineError, localTime } from "@/components/orders/OnlineOrderView";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -18,7 +18,7 @@ export default function AdminSmartstoreOrders(){
  const [progress, setProgress] = useState("");
  const [number, setNumber] = useState("");
  const [formError, setFormError] = useState("");
- const [selected, setSelected] = useState("");
+ const [selected, setSelected] = useState(pickedOrder);
  const [filter, setFilter] = useState(() => ({ start: kstDay(-29), end: kstDay() }));
  const connection=useQuery<SmartstoreConnection>({queryKey:['/api/admin/smartstore/status'],queryFn:()=>getJson('/api/admin/smartstore/status'),enabled:isAdmin,retry:false,staleTime:0});
  // Configuration is not represented as a successful live connection. First query verifies it.

@@ -24,6 +24,7 @@ import "@/pages/admin/admin-operations.css";
 
 export const menuTerms: Record<string, string> = {
   "/admin/overview": "토탈 대시보드 한눈에 대표 경영 현황 매출 이익 판매처 사이트",
+  "/admin/online-inbox": "할 일 쿠팡 네이버 스마트스토어 자사몰 주문 문의 취소 반품 교환 재고 품절",
   "/admin/online-sales": "온라인몰 스마트스토어 매출 자동 입력 취소 환불",
   "/admin/auto-ledger": "토스포스 매장 매출 통장 카드 비용 지출 자동 입력 분류",
   "/admin/personal": "대표 개인 가계부 생활비 개인 지출 가져온 돈 대신 낸 돈",

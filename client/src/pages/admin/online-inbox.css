@@ -1,0 +1,34 @@
+.ib-page {word-break:keep-all}
+.ib-sum {font-size:22px;line-height:1.5;margin:18px 0 6px}
+.ib-sum em {font-style:normal;color:var(--knit-alert);margin-left:14px;font-size:16px}
+.ib-sum small {color:var(--knit-muted);margin-left:14px;font-size:13px}
+.ib-group {margin-top:34px}
+.ib-group h2 {border-bottom:1px solid var(--knit-ink);padding-bottom:10px}
+.ib-group h2 span {color:var(--knit-muted);font-weight:400;margin-left:4px}
+.ib-group>p {margin-top:12px}
+.ib-group a:not(li>a) {text-decoration:underline;text-underline-offset:3px}
+.ib-group>ul>li {border-bottom:1px solid var(--knit-rule)}
+.ib-group li>a {display:grid;grid-template-columns:190px minmax(0,1fr) auto 16px;gap:4px 18px;align-items:center;min-height:64px;padding:12px 0;font-size:14px;line-height:1.55}
+.ib-group li>a:hover .ib-title {text-decoration:underline;text-underline-offset:3px}
+.ib-meta {display:flex;flex-wrap:wrap;gap:0 8px;font-size:13px}
+.ib-meta b {font-weight:600}
+.ib-meta em {font-style:normal;color:var(--knit-alert);font-weight:600}
+.ib-title small {display:block;color:var(--knit-muted);font-size:13px}
+.ib-time {display:grid;justify-items:end;color:var(--knit-muted);font-size:12px;white-space:nowrap}
+.ib-group [data-late] .ib-time span:last-child {color:var(--knit-alert)}
+.ib-channels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 32px;margin-top:16px}
+.ib-channels h3 {font-size:14px;font-weight:600;margin-bottom:6px}
+.ib-channels p,.ib-channels small {color:var(--knit-muted);font-size:13px;line-height:1.6}
+.ib-channels li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:7px 0;border-top:1px solid var(--knit-rule);font-size:13px}
+.ib-channels li b {font-weight:600}
+.ib-channels small {grid-column:1/-1;font-size:12px}
+.ib-channels [data-alert=true] small {color:var(--knit-alert)}
+@media (max-width:767px) {
+  .ib-sum {font-size:19px}
+  .ib-group li>a {grid-template-columns:minmax(0,1fr) 16px;grid-template-areas:"meta go" "title title" "time time";padding:14px 0}
+  .ib-meta {grid-area:meta}
+  .ib-title {grid-area:title}
+  .ib-time {grid-area:time;display:flex;gap:12px}
+  .ib-group li>a>svg {grid-area:go}
+  .ib-channels {grid-template-columns:minmax(0,1fr)}
+}

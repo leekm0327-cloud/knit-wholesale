@@ -34,6 +34,7 @@ import { registerOfferListRoutes } from "./offer-list";
 import { registerCustomerActivityRoutes } from "./customer-activity";
 import { registerAutomationRoutes, startAutomation, createBackupFile, runJob } from "./automation";
 import { ONLINE_JOB, registerOnlineSales } from "./online-sales";
+import { registerOnlineInbox } from "./online-inbox";
 import { registerAutoLedger } from "./auto-ledger";
 import { registerCostSides } from "./cost-sides";
 import { registerCostItems } from "./cost-items";
@@ -347,6 +348,7 @@ export async function registerRoutes(
   // 같은 연결을 함께 쓴다. 따로 만들면 카페24 인증 갱신과 네이버 조회 간격이 어긋난다.
   registerOnlineSales(app, sqlite, requireOwner, { cafe24, smartstore }, () => runJob(ONLINE_JOB, "manual"),
     async (req, action, targetId, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "online_sales", targetId, summary }));
+  registerOnlineInbox(app, requireAdmin, { cafe24, smartstore });
   const bankConnection = registerBankReview(app, sqlite, requireOwner);
   registerAutoLedger(app, sqlite, requireOwner, { toss: createTossClient(), bank: bankLive, cards: async (from, to) => readCardLines(from, to, bankConnection("production")), manage: async (source) => manageUrl(source, bankConnection("production")) },
     (key) => runJob(key, "manual"), async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "auto_ledger", targetId: "", summary }));

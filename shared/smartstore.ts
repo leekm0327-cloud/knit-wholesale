@@ -2,6 +2,8 @@ export const smartstoreStatusNames:Record<string,string>={PAYMENT_WAITING:'결�
 export type SmartstoreConnection={state:'not_configured'|'ready'|'connected'|'error';message:string;checkedAt?:string};
 export type SmartstoreOrder={id:string;orderId:string;orderedAt:string;paidAt:string;buyerName:string;name:string;option:string;quantity:number|null;remainingQuantity:number|null;amount:number|null;remainingAmount:number|null;status:string;placeStatus:string;shippingDueDate:string;claimStatus:string;/** 배송비를 한 번만 세는 묶음 번호 */packageId:string;/** 주문할 때 받은 배송비. 착불은 0 */shippingFee:number};
 export type SmartstoreDetail={order:SmartstoreOrder;recipient:{name:string;phones:string[];zipcode:string;address:string;message:string};delivery:{carrier:string;trackingNo:string;status:string;sentAt:string;deliveredAt:string;wrongTracking:boolean};hasClaims:boolean;fetchedAt:string};
+/** 답하지 않은 문의. 손님 이름과 아이디는 옮기지 않는다. */
+export type SmartstoreQuestion={id:string;type:string;product:string;text:string;at:string};
 export type SmartstoreOrderPage={orders:SmartstoreOrder[];date:string;page:number;pageSize:number;hasMore:boolean;fetchedAt:string};
 
 export const smartstoreCarriers:Record<string,string>={CJGLS:'CJ대한통운',HYUNDAI:'롯데택배',HANJIN:'한진택배',KGB:'로젠택배',EPOST:'우체국택배',KDEXP:'경동택배',DAESIN:'대신택배',ILYANG:'일양로지스',CVSNET:'GS택배',CUPARCEL:'CU택배'};

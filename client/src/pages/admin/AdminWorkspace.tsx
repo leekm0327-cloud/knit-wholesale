@@ -12,7 +12,7 @@ import "./admin-finance.css";
 
 const sections: Record<string, { title: string; paths: string[] }[]> = {
  online: [
-  { title: "채널별 주문", paths: ["smartstore-orders", "cafe24-orders"] },
+  { title: "채널별 주문", paths: ["online-inbox", "smartstore-orders", "cafe24-orders"] },
   { title: "리뷰와 방문", paths: ["review-alerts", "web-analytics"] },
   { title: "쇼핑몰 관리", paths: ["shop-care"] },
  ],

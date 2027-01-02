@@ -57,6 +57,7 @@ const Statement = lazy(() => import("@/pages/Statement"));
 const AdminLogin = lazy(() => import("@/pages/admin/AdminLogin"));
 const OwnerOverview = lazy(() => import("@/pages/admin/OwnerOverview"));
 const OwnerSources = lazy(() => import("@/pages/admin/OwnerSources"));
+const OnlineInbox = lazy(() => import("@/pages/admin/OnlineInbox"));
 const OnlineSales = lazy(() => import("@/pages/admin/OnlineSales"));
 const AutoLedger = lazy(() => import("@/pages/admin/AutoLedger"));
 const WholesaleProfit = lazy(() => import("@/pages/admin/WholesaleProfit"));
@@ -297,6 +298,7 @@ function AppRouter() {
       <Route path="/admin/expense-import" component={AdminExpenseImport} />
       <Route path="/admin/espresso" component={AdminEspresso} />
       <Route path="/admin/store-sales" component={AdminStoreSales} />
+      <Route path="/admin/online-inbox" component={OnlineInbox} />
       <Route path="/admin/online-sales" component={OnlineSales} />
       <Route path="/admin/auto-ledger" component={AutoLedger} />
       <Route path="/admin/wholesale-profit" component={WholesaleProfit} />

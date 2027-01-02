@@ -37,6 +37,7 @@ export const adminNavigation = [
  {path:"/admin/personal",label:"개인",owner:true,group:"overview"},
  {path:"/admin/company-sites",label:"사이트",owner:true,group:"overview"},
  {path:"/admin/sources",label:"자료 지도",owner:true,group:"overview"},
+ {path:"/admin/online-inbox",label:"온라인 처리함",owner:false,group:"online"},
  {path:"/admin/online-sales",label:"온라인 매출 반영",owner:true,group:"online"},
  {path:"/admin/auto-ledger",label:"매출·비용 자동 반영",owner:true,group:"finance"},
  {path:"/admin/wholesale-profit",label:"도매 손익",owner:true,group:"finance"},
@@ -349,4 +350,4 @@ export function navigationFor(site: Site) {
 export function activeAdminItem(location: string) {
   return [...adminNavigation].sort((a,b)=>b.path.length-a.path.length).find(i=>location===i.path || location.startsWith(i.path+'/'));
 }
-export const moduleHref = (id: string) => id === 'today' ? '/admin' : id === 'overview' ? '/admin/overview' : id === 'online' ? '/admin/smartstore-orders' : '/admin/workspace/'+id;
+export const moduleHref = (id: string) => id === 'today' ? '/admin' : id === 'overview' ? '/admin/overview' : id === 'online' ? '/admin/online-inbox' : '/admin/workspace/'+id;
