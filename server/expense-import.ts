@@ -8,7 +8,7 @@
 
 import { personalCategoryFor } from "./owner-money";
 import type { Express, Request, Response, NextFunction } from "express";
-import { sqlite, storage } from "./storage";
+import { currentCategory, sqlite, storage } from "./storage";
 import { SECTORS, type Sector } from "@shared/schema";
 
 sqlite.exec(`
@@ -138,11 +138,11 @@ type Rule = { merchantKey: string; category: string; sector: string; personal: n
 
 function loadRules(): Map<string, Rule> {
   const rows = sqlite.prepare("SELECT * FROM expense_rules").all() as any[];
-  const m = new Map<string, Rule>();
+  const m = new Map<string, Rule>(), now = currentCategory();
   for (const r of rows)
     m.set(r.merchant_key, {
       merchantKey: r.merchant_key,
-      category: r.category,
+      category: now(r.category),
       sector: r.sector,
       personal: r.personal,
       excluded: r.excluded ?? 0,
@@ -161,12 +161,12 @@ function learnFromHistory(): Map<string, { category: string; sector: string; con
     .prepare("SELECT memo, category, sector FROM expenses WHERE memo <> '' ORDER BY id DESC LIMIT 5000")
     .all() as { memo: string; category: string; sector: string }[];
 
-  const tally = new Map<string, Map<string, number>>();
+  const tally = new Map<string, Map<string, number>>(), now = currentCategory();
   for (const r of rows) {
     const k = merchantKey(r.memo);
     if (!k) continue;
     const inner = tally.get(k) ?? new Map<string, number>();
-    const combo = `${r.category}||${r.sector}`;
+    const combo = `${now(r.category)}||${r.sector}`;
     inner.set(combo, (inner.get(combo) ?? 0) + 1);
     tally.set(k, inner);
   }

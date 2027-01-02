@@ -139,7 +139,8 @@ export default function AdminMoneyEntry() {
   });
 
   // 고정비 항목명 + '기타'. 고정비 항목에 이미 '기타'가 있으면 중복되므로 이름 기준으로 중복 제거.
-  const expenseCategories = Array.from(new Set([...(items ?? []).map((i) => i.name), ETC_CATEGORY]));
+  // 지난 지출을 고칠 때는 지금 숨긴 옛 항목도 보여 준다.
+  const expenseCategories = Array.from(new Set([...(items ?? []).map((i) => i.name), ETC_CATEGORY, ...(editingId && category ? [category] : [])]));
   const catMap = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
   const searchText = term.trim().toLowerCase().replace(/,/g,"");
   const matches = useMemo(() => (...fields: unknown[]) =>

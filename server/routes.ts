@@ -36,6 +36,7 @@ import { registerAutomationRoutes, startAutomation, createBackupFile, runJob } f
 import { ONLINE_JOB, registerOnlineSales } from "./online-sales";
 import { registerAutoLedger } from "./auto-ledger";
 import { registerCostSides } from "./cost-sides";
+import { registerCostItems } from "./cost-items";
 import { registerWholesaleProfit } from "./wholesale-profit";
 import { manageUrl, readCardLines } from "./barobill-card";
 import { createTossClient } from "./tossplace-client";
@@ -351,6 +352,8 @@ export async function registerRoutes(
     (key) => runJob(key, "manual"), async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "auto_ledger", targetId: "", summary }));
   registerCostSides(app, sqlite, requireOwner, { bank: bankLive, statement: (from, to) => storage.getFinancialStatement(from, to, false) },
     async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "expense", targetId: "", summary }));
+  registerCostItems(app, sqlite, requireOwner, bankLive,
+    async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "fixed_cost_item", targetId: "", summary }));
   registerWholesaleProfit(app, sqlite, requireOwner, (from, to) => storage.getFinancialStatement(from, to));
   registerPurchaseLinks(app, sqlite, requireAdmin);
   const beanFlow = registerBeanFlow(app, sqlite, requireAdmin, requireOwner, {
@@ -1922,11 +1925,6 @@ export async function registerRoutes(
     res.json(await storage.listFixedCostItems(includeInactive));
   });
 
-  // 권장 항목 세트 추가 (없는 것만)
-  app.post("/api/admin/fixed-cost-items/seed-recommended", requireOwner, async (_req, res) => {
-    res.json(await storage.seedRecommendedCostItems());
-  });
-
   app.post("/api/admin/fixed-cost-items", requireOwner, async (req, res) => {
     const parsed = insertFixedCostItemSchema.safeParse(req.body);
     if (!parsed.success)
@@ -1949,6 +1947,7 @@ export async function registerRoutes(
     if (typeof req.body.name === "string") patch.name = req.body.name;
     if (typeof req.body.sortOrder === "number") patch.sortOrder = req.body.sortOrder;
     if (typeof req.body.active === "number") patch.active = req.body.active;
+    if (patch.active === 1) patch.mergedInto = ""; // 다시 쓰기로 한 항목은 합친 항목으로 바꾸지 않는다
     // 기본 부문 / 비용 구분(손익 집계 위치)도 수정 가능해야 함
     if (typeof req.body.sector === "string" && (SECTORS as readonly string[]).includes(req.body.sector)) patch.sector = req.body.sector;
     if (typeof req.body.costType === "string" && (COST_TYPES as readonly string[]).includes(req.body.costType)) patch.costType = req.body.costType;

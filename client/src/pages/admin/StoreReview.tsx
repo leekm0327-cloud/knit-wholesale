@@ -159,7 +159,7 @@ export function LaborTrend({userId,today}:Context) {
         </>}
       </div>;
     })}
-    <p>매장 장부에서 급여와 임금 등 인건비 항목만 합산합니다. 공통 비용과 장부에 없는 미지급액은 빠집니다.</p>
+    <p>매장 장부에서 급여, 4대보험, 퇴직급여 등 인건비 항목만 합산합니다. 공통 비용과 장부에 없는 미지급액은 빠집니다.</p>
     <Link href="/admin/expenses">지출 내역 확인 →</Link>
   </section>;
 }

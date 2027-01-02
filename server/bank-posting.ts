@@ -23,6 +23,7 @@ export function registerBankPosting(app:Express,db:Database.Database,owner:Reque
   res.json({environment,history:db.prepare(`SELECT * FROM ${table} WHERE bank_id=? ORDER BY id DESC`).all(id),categories:db.prepare("SELECT name,sector FROM fixed_cost_items WHERE active=1 AND cost_type IN ('cogs','sga','nonop') ORDER BY sort_order,id").all()});
  }));
  // checked: 비용 자동 반영은 겹치는 기록을 먼저 가려내고, 부가세 납부처럼 손익에서 빠지는 항목도 지출 장부에 적는다. 손익 제외는 재무제표가 한다.
+ // 지난 지출의 부문만 바꿀 때는 지금 숨긴 옛 항목으로도 다시 적는다.
  const postInsideTransaction=(id:number,p:z.infer<typeof request>,actor:number,checked=false)=>{
   let postingId:number|bigint=0;
    const row=get(id);
@@ -40,7 +41,7 @@ export function registerBankPosting(app:Express,db:Database.Database,owner:Reque
    if(p.kind==='payment'){
     if(p.category||p.sector||!p.customerId||!db.prepare("SELECT id FROM customers WHERE id=? AND role='customer'").get(p.customerId))throw new Error('수금 거래처를 선택해 주세요.');
    }else{
-    if(p.customerId||!p.category||!p.sector||!db.prepare(`SELECT id FROM fixed_cost_items WHERE name=? AND active=1${checked?'':" AND cost_type IN ('cogs','sga','nonop')"}`).get(p.category))throw new Error('사용 중인 비용 항목과 사업 부문을 선택해 주세요.');
+    if(p.customerId||!p.category||!p.sector||!db.prepare(`SELECT id FROM fixed_cost_items WHERE name=?${checked?'':" AND active=1 AND cost_type IN ('cogs','sga','nonop')"}`).get(p.category))throw new Error('사용 중인 비용 항목과 사업 부문을 선택해 주세요.');
    }
 
    if(environment==='production'&&!checked){

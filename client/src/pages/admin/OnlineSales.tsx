@@ -112,7 +112,7 @@ export default function OnlineSales() {
         </table>
         {s.days.length > 30 && <button type="button" className="os-check" onClick={() => setAll(!all)}>{all ? "최근 30일만 보기" : "더 이전 날짜 보기"}</button>}
         <p className="ov-quiet os-note">결제한 날 기준. 배송비와 부가세를 포함하고, 취소·환불을 뺀 금액입니다. 최근 30일은 확인할 때마다 다시 계산합니다.
-          판매 수수료는 빼지 않으므로 <Link href="/admin/money">지출</Link>에 ‘지급수수료’로 적어 주세요. 쿠팡 매출은 들어오지 않습니다.
+          판매 수수료는 빼지 않으므로 <Link href="/admin/money">지출</Link>에 ‘수수료·배송비’로 적어 주세요. 쿠팡 매출은 들어오지 않습니다.
           {other > 0 && ` 예치금이나 네이버포인트로 결제한 ${won(other)}은 온라인몰 금액에서 빠져 있을 수 있습니다.`}</p>
       </section>
     </>}

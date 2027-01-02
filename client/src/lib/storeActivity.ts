@@ -22,7 +22,7 @@ export function shiftStage(day: string, end: string | undefined, now: number) {
 
 // Use the booked categories only. Never estimate wages from attendance or
 // treat the absence of an expense category as a zero payroll.
-const payLabels = new Set(["인건비","급여","급료","급료와임금","직원급여","임금","아르바이트비","알바비","일용급여","급여및임금","급여및상여"]);
+const payLabels = new Set(["인건비","급여","급료","급료와임금","직원급여","임금","아르바이트비","알바비","일용급여","급여및임금","급여및상여","4대보험","퇴직급여"]);
 export function payrollBreakdown(rows: DashboardSummary["expenseByCategory"]) {
   const matched = rows.filter(r => payLabels.has(r.category.replace(/\s+/g, "")));
   return {

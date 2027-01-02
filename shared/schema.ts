@@ -304,6 +304,8 @@ export const fixedCostItems = sqliteTable("fixed_cost_items", {
   // 입력 금액에 부가세가 포함되어 있는지 (1=포함/과세, 0=미포함/면세·불공제).
   // 손익은 공급가액 기준이므로 1이면 ÷1.1 하여 집계한다. 인건비·4대보험·이자·보험료 등은 0.
   vatIncluded: integer("vat_included").notNull().default(1),
+  // 비용 항목 줄이기로 합쳐 숨긴 항목이면 합친 항목 이름
+  mergedInto: text("merged_into").notNull().default(""),
   createdAt: integer("created_at").notNull(),
 });
 

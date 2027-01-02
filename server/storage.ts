@@ -496,6 +496,8 @@ for (const [table, col] of [
   ["fixed_cost_items", "cost_type TEXT NOT NULL DEFAULT 'sga'"],
   // 지출 항목의 부가세 포함 여부 (손익을 공급가액 기준으로 집계하기 위함)
   ["fixed_cost_items", "vat_included INTEGER NOT NULL DEFAULT 1"],
+  // 다른 항목으로 합쳐 숨긴 항목이면 합친 항목 이름 (비용 항목 줄이기)
+  ["fixed_cost_items", "merged_into TEXT NOT NULL DEFAULT ''"],
   // 주문 시점의 매장 내부 계정 여부 스냅샷 (-1 = 미기록 → 거래처 현재값으로 판정)
   ["orders", "is_store_order INTEGER NOT NULL DEFAULT -1"],
   // 견적서 '받는 분' 정보(선택) — 사업자등록번호/담당자/연락처
@@ -545,6 +547,12 @@ try {
   }
 } catch (e: any) {
   console.warn("[migration] fixed_cost_items vat_included seed", e?.message);
+}
+
+/** 합쳐서 숨긴 비용 항목이면 지금 쓰는 항목 이름을 준다. 지난 기록으로 새 지출의 항목을 고를 때 쓴다. */
+export function currentCategory() {
+  const merged = new Map((sqlite.prepare("SELECT name,merged_into AS now FROM fixed_cost_items WHERE merged_into<>''").all() as { name: string; now: string }[]).map((r) => [r.name, r.now]));
+  return (name: string) => merged.get(name) ?? name;
 }
 
 // ===== 주문 매장여부 스냅샷 백필 (1회) =====
@@ -986,7 +994,6 @@ export interface IStorage {
   deleteExpense(id: number): Promise<void>;
   bulkRecategorizeExpenses(ids: number[], patch: { category?: string; sector?: string }): Promise<number>;
   suggestExpenseClassification(memo: string): Promise<{ category: string; sector: string; basedOn: number } | null>;
-  seedRecommendedCostItems(): Promise<{ added: string[] }>;
   bulkImportLegacy(p: { sales?: any[]; expenses?: any[]; personal?: any[] }): Promise<{ sales: number; expenses: number; personal: number }>;
   getDashboardSummary(from: string, to: string, granularity: DashboardGranularity, sector?: "all" | Sector): Promise<DashboardSummary>;
   getFinancialStatement(from: string, to: string, allocate?: boolean, includeBreakdown?: boolean): Promise<FinancialStatement>;
@@ -1829,51 +1836,7 @@ export class DatabaseStorage implements IStorage {
     for (const e of hit) m.set(`${e.category}||${(e as any).sector || "common"}`, (m.get(`${e.category}||${(e as any).sector || "common"}`) ?? 0) + 1);
     const best = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
     const [category, sector] = best[0].split("||");
-    return { category, sector, basedOn: best[1] };
-  }
-
-  // 권장 지출 항목 세트 — 없는 것만 추가 (기존 항목은 건드리지 않음)
-  async seedRecommendedCostItems(): Promise<{ added: string[] }> {
-    const RECOMMENDED: { name: string; costType: string; sector: string; vat?: 0 | 1 }[] = [
-      // 매출원가
-      { name: "식자재(매장)", costType: "cogs", sector: "store" },
-      { name: "포장·부자재", costType: "cogs", sector: "common" },
-      { name: "생산 외주(도매)", costType: "cogs", sector: "wholesale" },
-      // 판매관리비
-      { name: "급여", costType: "sga", sector: "common", vat: 0 },
-      { name: "4대보험", costType: "sga", sector: "common", vat: 0 },
-      { name: "퇴직급여", costType: "sga", sector: "common", vat: 0 },
-      { name: "관리비", costType: "sga", sector: "common" },
-      { name: "소프트웨어·구독료", costType: "sga", sector: "common" },
-      { name: "지급수수료", costType: "sga", sector: "common" },
-      { name: "차량비", costType: "sga", sector: "common" },
-      { name: "물류비", costType: "sga", sector: "online" },
-      { name: "여비교통비", costType: "sga", sector: "common" },
-      { name: "교육훈련비", costType: "sga", sector: "common" },
-      { name: "시설관리·보안", costType: "sga", sector: "store" },
-      { name: "소모품·비품", costType: "sga", sector: "store" },
-      { name: "수선비", costType: "sga", sector: "store" },
-      // 영업외비용
-      { name: "이자비용", costType: "nonop", sector: "common", vat: 0 },
-      // 비용 아님
-      { name: "부가세·세금 납부", costType: "none", sector: "common", vat: 0 },
-      { name: "자산 취득(장비)", costType: "none", sector: "common" },
-      { name: "사업주 개인", costType: "none", sector: "common", vat: 0 },
-    ];
-    const existing = new Set((await this.listFixedCostItems()).map((i) => i.name));
-    const maxOrder = (await this.listFixedCostItems()).reduce((m, i) => Math.max(m, i.sortOrder), 0);
-    const added: string[] = [];
-    let order = maxOrder;
-    for (const r of RECOMMENDED) {
-      if (existing.has(r.name)) continue;
-      order += 1;
-      db.insert(fixedCostItems).values({
-        name: r.name, sortOrder: order, active: 1, sector: r.sector, costType: r.costType,
-        vatIncluded: r.vat ?? 1, createdAt: Date.now(),
-      } as any).run();
-      added.push(r.name);
-    }
-    return { added };
+    return { category: currentCategory()(category), sector, basedOn: best[1] };
   }
 
   // 과거 회계자료(Numbers 리포트 등) 일괄 이관 — 1회성 마이그레이션용.
