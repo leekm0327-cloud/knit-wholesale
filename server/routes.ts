@@ -35,6 +35,7 @@ import { registerCustomerActivityRoutes } from "./customer-activity";
 import { registerAutomationRoutes, startAutomation, createBackupFile, runJob } from "./automation";
 import { ONLINE_JOB, registerOnlineSales } from "./online-sales";
 import { registerOnlineInbox } from "./online-inbox";
+import { registerOrderHub } from "./order-hub";
 import { registerAutoLedger } from "./auto-ledger";
 import { registerCostSides } from "./cost-sides";
 import { registerCostItems } from "./cost-items";
@@ -94,7 +95,7 @@ import {
   type PurchaseItem,
 } from "@shared/schema";
 import { isValidBizRegNo } from "@shared/bizRegNo";
-import { effectiveOrderYm } from "@shared/orderDate";
+import { effectiveOrderYm, kstYmdFromTs } from "@shared/orderDate";
 import { eq } from "drizzle-orm";
 import crypto from "node:crypto";
 
@@ -348,7 +349,7 @@ export async function registerRoutes(
   // 같은 연결을 함께 쓴다. 따로 만들면 카페24 인증 갱신과 네이버 조회 간격이 어긋난다.
   registerOnlineSales(app, sqlite, requireOwner, { cafe24, smartstore }, () => runJob(ONLINE_JOB, "manual"),
     async (req, action, targetId, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "online_sales", targetId, summary }));
-  registerOnlineInbox(app, requireAdmin, { cafe24, smartstore });
+  const onlineInbox = registerOnlineInbox(app, requireAdmin, { cafe24, smartstore });
   const bankConnection = registerBankReview(app, sqlite, requireOwner);
   registerAutoLedger(app, sqlite, requireOwner, { toss: createTossClient(), bank: bankLive, cards: async (from, to) => readCardLines(from, to, bankConnection("production")), manage: async (source) => manageUrl(source, bankConnection("production")) },
     (key) => runJob(key, "manual"), async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "auto_ledger", targetId: "", summary }));
@@ -3630,7 +3631,9 @@ export async function registerRoutes(
 
   // ===== Board (게시판) =====
   registerBoardRoutes(app, storage);
-  registerStaffRoutes(app, storage);
+  const companySites = registerStaffRoutes(app, storage);
+  registerOrderHub(app, sqlite, { admin: requireAdmin, owner: requireOwner }, onlineInbox, { cafe24, smartstore, coupang: onlineInbox.coupang }, companySites.orders,
+    async (req, action, summary) => storage.logActivity({ ...(await getActor(req)), action, targetType: "order_file", targetId: kstYmdFromTs(Date.now()), summary }));
   registerPopupNoticeRoutes(app);
   registerNoticeMessageRoutes(app);
   registerOfferListRoutes(app, requireAdmin, storage);

@@ -5,6 +5,8 @@ export type InboxChannel = keyof typeof INBOX_CHANNELS;
 export type InboxKind = keyof typeof INBOX_KINDS;
 export type InboxItem = {
   id: string; state: string; title: string; note?: string;
+  lines?: { name: string; qty: number | null }[];   // 상품과 수량. 통합 주문 목록과 엑셀이 쓴다
+  ref?: string;        // 쿠팡 주문번호. 같은 주문의 취소 요청을 찾는다
   at: string;          // 들어온 시각. 재고는 빈 값
   due?: string;        // 이때까지 처리. 지나면 늦은 일로 위에 올린다
   href: string;        // 처리하는 화면

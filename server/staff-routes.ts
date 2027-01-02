@@ -146,7 +146,8 @@ export function registerStaffRoutes(app: Express, storage: IStorage) {
   registerSupplyWorkflow(app, sqlite, requireStaff, requireAdmin, (id,kind,name,now)=>queueSupplyAlert(sqlite,id,kind,name,now));
   registerAdminOperations(app, sqlite, requireAdmin);
   registerOwnerOverview(app, sqlite, requireOwner, storage as any);
-  watchPartnerOrders(sqlite, registerCompanySites(app, sqlite, requireOwner).partnerTotals);
+  const companySites = registerCompanySites(app, sqlite, requireOwner);
+  watchPartnerOrders(sqlite, companySites.partnerTotals);
   registerWorkspaceFeatures(app, sqlite, { admin: requireAdmin, owner: requireOwner, staff: requireStaff }, storage);
   seedOwnerStaff();
   importEspressoHistory();
@@ -1115,6 +1116,7 @@ export function registerStaffRoutes(app: Express, storage: IStorage) {
     const staffId = req.query.staffId ? Number(req.query.staffId) : undefined;
     res.json(await staffStorage.listDessertLogs(from, to, staffId));
   });
+  return companySites;
 }
 
 async function logIfPossible(

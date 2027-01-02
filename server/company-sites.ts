@@ -42,6 +42,24 @@ export async function readTotals(id: string, privateKey: Parameters<typeof sign>
   } catch (e) { console.error("[company-sites]", id, e instanceof Error ? e.message : e); return null; }
 }
 
+/** 처리 전 주문과 지난달 1일 이후 주문. 손님 이름, 연락처, 주소는 받지 않고, 와도 버린다. */
+const orderSites = { partner: "https://partner.knitcoffee.co.kr", teknita: "https://teknita.knitcoffee.co.kr", "group-order": "https://order.knitcoffee.co.kr" } as const;
+const feedShape = z.object({ open: z.boolean(), orders: z.array(z.object({
+  no: z.string().max(60), at: whole, stage: z.enum(["new", "ready", "claim", "sent"]), state: z.string().max(40), lines: z.array(z.object({ name: z.string().max(200), qty: z.number().int() })),
+  due: whole.nullable(), amount: z.number().int(), client: z.string().max(100).optional(),
+  /** 테니타 상품. net은 부가세와 배송비를 뺀 금액, 정확히 알 수 없으면 null */
+  tea: z.array(z.object({ name: z.string().max(200), net: z.number().nullable() })) })).max(5000) });
+export type OrderSite = keyof typeof orderSites;
+export type SiteOrders = z.infer<typeof feedShape>;
+export async function readOrders(id: OrderSite, privateKey: Parameters<typeof sign>[2], time: number, get: Fetch = fetch): Promise<SiteOrders | "missing"> {
+  const r = await get(orderSites[id] + "/api/hq-orders", { redirect: "error", signal: AbortSignal.timeout(TIMEOUT),
+    headers: { "x-hq-time": String(time), "x-hq-sign": sign(null, Buffer.from(`${id}\n${time}`), privateKey).toString("base64url") } });
+  // 아직 주문 읽기를 올리지 않은 사이트다. 0건과 구분한다.
+  if (r.status === 404) return "missing";
+  if (!r.ok) throw new Error(String(r.status));
+  return feedShape.parse(await r.json());
+}
+
 export function recentWholesale(db: Database.Database, today: string) {
   const from = dayPlus(today, -6);
   const rows = db.prepare("SELECT created_at AS createdAt,ecount_date AS ecountDate,total_amount AS amount FROM orders WHERE status<>'cancelled' AND is_store_order<>1 AND is_sample=0")
@@ -68,5 +86,5 @@ export function registerCompanySites(app: Express, db: Database.Database, owner:
     const body: CompanySites = { checkedAt: kept.at, today, checks: await kept.checks, wholesale, totals: await kept.totals };
     res.json(body);
   });
-  return { partnerTotals: () => readTotals("partner", privateKey, now(), get) };
+  return { partnerTotals: () => readTotals("partner", privateKey, now(), get), orders: (id: OrderSite) => readOrders(id, privateKey, now(), get) };
 }

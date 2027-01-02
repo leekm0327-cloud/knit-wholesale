@@ -1,0 +1,100 @@
+/* 새 본사 화면. 색, 선, 버튼 모양은 파트너몰 관리 화면을 따른다. 모든 규칙은 .hub 아래에만 쓴다. */
+.hub{--line:#d8dbd3;--field:#a9afa5;--ink:#1d2720;--muted:#62685f;--green:#29372e;--wait:#905213;--late:#954636;--ok:#34543d;min-height:100dvh;background:#fcfcfa;color:var(--ink);font:13px/1.65 "Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;overflow-x:clip}
+.hub *{min-width:0}
+.hub h1,.hub h2,.hub b,.hub strong,.hub th{font-weight:400}
+.hub ul,.hub ol{list-style:none;margin:0;padding:0}
+.hub h1{font-size:clamp(20px,2.44vw,26px);line-height:1.25;letter-spacing:-.035em;margin:0 0 8px}
+.hub h2{font-size:14px;margin:0;padding:15px 0;border-bottom:1px solid var(--line)}
+.hub h2 small{color:var(--wait)}
+.hub small{font-size:12px;color:var(--muted)}
+.hub .lead{margin:0 0 20px;color:var(--muted)}
+.hub .lead b,.hub .late-text{color:var(--late)}
+.hub .note{color:var(--muted);font-size:12px;margin:12px 0;max-width:72ch}
+.hub .missing{color:var(--wait)}
+.hub .empty{padding:46px 0;text-align:center;color:var(--muted);margin:0}
+.hub .zero,.hub .off{color:var(--muted)}
+.hub header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px 5vw;border-bottom:1px solid var(--line)}
+.hub .brand{display:flex;align-items:center;gap:13px;min-height:44px;font-size:14px;flex:none}
+.hub nav{display:flex;gap:28px}
+.hub nav a,.hub .tabs button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.hub nav span,.hub .tabs span{padding-bottom:4px;border-bottom:1px solid transparent}
+.hub [aria-current] span,.hub [aria-pressed=true] span,.hub nav a:hover span{border-color:currentColor}
+.hub main{width:min(90%,1040px);margin:36px auto 80px}
+.hub footer{display:flex;justify-content:space-between;align-items:center;width:min(90%,1040px);margin:0 auto;padding:14px 0 30px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+.hub .checked{display:flex;justify-content:flex-end;align-items:center;gap:16px;color:var(--muted);font-size:12px}
+.hub .tabs{display:flex;flex-wrap:wrap;gap:0 22px}
+.hub .tabs button{border:0;padding:0;color:var(--muted)}
+.hub .tabs [aria-pressed=true]{color:var(--ink)}
+.hub .tabs b{font-size:11.5px;color:var(--wait);padding-bottom:5px}
+.hub .bar{display:flex;flex-wrap:wrap;gap:4px 26px;align-items:center;justify-content:space-between}
+.hub button{font:inherit;min-height:44px;background:transparent;border:1px solid var(--field);border-radius:0;padding:9px 16px;cursor:pointer}
+.hub button:disabled{opacity:.45;cursor:default}
+.hub .main{background:var(--green);border-color:var(--green);color:#fff}
+.hub .plain{border:0;padding:0;text-decoration:underline;text-underline-offset:4px;color:var(--muted)}
+.hub input:is([type=search],[type=number]){display:block;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--field);border-radius:0;background:transparent;color:var(--ink);font:inherit;padding:9px 0}
+.hub input[type=checkbox]{width:18px;height:18px;accent-color:var(--green)}
+.hub .find{display:block;width:min(100%,260px);font-size:12px;color:var(--muted)}
+.hub :focus-visible{outline:2px solid #6f796c;outline-offset:3px}
+.hub .group{margin-top:40px;border-top:1px solid var(--ink)}
+.hub .tight{margin-top:14px}
+.hub .row{border-bottom:1px solid var(--line)}
+.hub .line{display:grid;grid-template-columns:112px 1fr 190px 110px;align-items:center;gap:6px 18px;width:100%;padding:14px 0;text-align:left;border:0}
+.hub .ch{color:var(--muted);font-size:12px}
+.hub .what small,.hub dd small,.hub .sale small,.hub .links small{display:block}
+.hub .ch small{display:inline!important}
+.hub .num{text-align:right;font-variant-numeric:tabular-nums}
+.hub .state::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:currentColor;vertical-align:.1em}
+.hub .state.wait{color:var(--wait)}
+.hub .state.late{color:var(--late)}
+.hub .state.done{color:var(--muted)}
+.hub .open{padding:0 0 22px 130px}
+.hub dl{margin:0}
+.hub dl div{display:grid;grid-template-columns:130px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.hub dt{color:var(--muted);font-size:12px}
+.hub dd{margin:0}
+.hub dd strong{font-size:20px}
+.hub .go{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:4px}
+.hub .num.go{justify-content:flex-end}
+.hub .files{margin:6px 0 20px}
+.hub .files>div:first-child{display:flex;flex-wrap:wrap;gap:10px}
+.hub .files details{margin:4px 0;color:var(--muted)}
+.hub .files summary{min-height:32px;cursor:pointer;color:var(--wait)}
+.hub .flow{display:grid;grid-template-columns:repeat(4,1fr)}
+.hub .flow li{padding:6px 20px 18px;border-left:1px solid var(--line)}
+.hub .flow li:first-child{padding-left:0;border:0}
+.hub .flow button{display:flex;align-items:baseline;gap:10px;width:100%;border:0;padding:8px 0;text-align:left}
+.hub .flow b{font-size:20px}
+.hub table{width:100%;border-collapse:collapse}
+.hub th,.hub td{height:48px;padding:2px 0;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+.hub th:first-child{text-align:left}
+.hub thead th{font-size:12px;color:var(--muted)}
+.hub td button{min-width:44px;border:0;padding:0;text-align:right;text-decoration:underline;text-underline-offset:4px}
+.hub .links{display:grid;grid-template-columns:repeat(4,1fr);gap:0 28px}
+.hub .links li{padding:12px 0;border-bottom:1px solid var(--line)}
+.hub .links a{display:flex;align-items:center;min-height:30px}
+.hub .sale{display:grid;grid-template-columns:112px 1fr auto;gap:4px 18px;align-items:center;padding:12px 0}
+.hub .total{border-color:var(--ink)}
+.hub .person{display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--line)}
+@media(max-width:760px){
+.hub header{flex-wrap:wrap;gap:4px;padding:12px 6vw 4px}
+.hub nav{width:100%;justify-content:space-between;gap:4px}
+.hub main,.hub footer{width:88%}
+.hub main{margin-top:18px}
+.hub .line{grid-template-columns:1fr auto;gap:2px 14px}
+.hub .what{grid-column:1/-1;grid-row:2}
+.hub .line .state{justify-self:end}
+.hub .line .num{grid-column:1/-1;justify-self:start}
+.hub .line .num:empty{display:none}
+.hub .open{padding-left:0}
+.hub .tabs{gap:0 18px}
+.hub .find{width:100%}
+.hub input:is([type=search],[type=number]){font-size:16px}
+.hub .flow,.hub .links{grid-template-columns:1fr 1fr}
+.hub .flow li,.hub .flow li:first-child{padding:4px 10px 14px 0;border:0;border-bottom:1px solid var(--line)}
+.hub .sale{grid-template-columns:1fr auto}
+.hub .sale .ch{grid-column:1/-1}
+.hub thead th{font-size:11px}
+.hub dl div{grid-template-columns:110px 1fr}
+}
+
+.hub .rate{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:12px 0}.hub .rate label{flex:0 1 160px}

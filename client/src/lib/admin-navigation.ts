@@ -33,6 +33,7 @@ export const adminModules = [
   }
 ];
 export const adminNavigation = [
+ {path:"/admin/next",label:"새 본사 화면",owner:true,group:"overview"},
  {path:"/admin/overview",label:"전체 현황",owner:true,group:"overview"},
  {path:"/admin/personal",label:"개인",owner:true,group:"overview"},
  {path:"/admin/company-sites",label:"사이트",owner:true,group:"overview"},

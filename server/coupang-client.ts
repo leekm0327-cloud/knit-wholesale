@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { dayPlus, kstDay } from "../shared/staff-alerts";
 
-export class CoupangError extends Error { constructor(public code: string, message: string) { super(message); } }
+export class CoupangError extends Error { constructor(public code: string, message: string) { super(message); this.name = "CoupangError"; } }
 export type CoupangConfig = { accessKey: string; secretKey: string; vendorId: string; issued: string };
 export function coupangConfig(env: NodeJS.ProcessEnv = process.env): CoupangConfig | null {
   const accessKey = env.COUPANG_ACCESS_KEY?.trim() ?? "", secretKey = env.COUPANG_SECRET_KEY?.trim() ?? "", vendorId = env.COUPANG_VENDOR_ID?.trim() ?? "";
@@ -69,7 +69,35 @@ export function createCoupangClient(config: CoupangConfig, fetcher: typeof fetch
   /** 오늘까지 28일을 7일씩. 문의와 교환은 한 번에 7일까지만 조회된다. */
   const weeks = () => [0, 7, 14, 21].map((n) => ({ from: dayPlus(kstDay(now()), -n - 6), to: dayPlus(kstDay(now()), -n) }));
   const month = () => ({ from: dayPlus(kstDay(now()), -29), to: kstDay(now()) });
+  /** 그 달 1일부터 말일까지. 아직 오지 않은 날은 뺀다. */
+  const span = (month: string, last: string) => { const end = dayPlus(dayPlus(month + "-28", 4).slice(0, 7) + "-01", -1); return { from: month + "-01", to: end < last ? end : last }; };
   return {
+    /** 그 달의 모든 발주서. 반품이 끝난 주문은 쿠팡이 목록에서 뺀다. */
+    async sheets(month: string) {
+      const { from, to } = span(month, kstDay(now())), out: CoupangRow[] = [];
+      for (const status of ["ACCEPT", "INSTRUCT", "DEPARTURE", "DELIVERING", "FINAL_DELIVERY", "NONE_TRACKING"])
+        out.push(...await byToken(`${OPEN}/v5/vendors/${vendorId}/ordersheets`, { createdAtFrom: from + "+09:00", createdAtTo: to + "+09:00", status, maxPerPage: "50" }));
+      return out;
+    },
+    /** 로켓그로스 주문. 한 번에 30일까지라 31일은 나눠 읽는다. */
+    async growth(month: string) {
+      const { from, to } = span(month, kstDay(now())), mid = month + "-15", out: CoupangRow[] = [], day = (d: string) => d.replaceAll("-", "");
+      for (const [a, b] of to <= mid ? [[from, to]] : [[from, mid], [dayPlus(mid, 1), to]])
+        out.push(...await byToken(`/v2/providers/rg_open_api/apis/api/v1/vendors/${vendorId}/rg/orders`, { paidDateFrom: day(a), paidDateTo: day(b) }));
+      return out;
+    },
+    /** 쿠팡이 그 달에 매출로 확정하거나 환불한 내역. 어제까지만 조회된다. */
+    async revenue(month: string) {
+      const { from, to } = span(month, dayPlus(kstDay(now()), -1)), out: CoupangRow[] = [];
+      if (to < from) return out;
+      for (let token = "", page = 0; page < 100; page++) {
+        const body = await get(`${OPEN}/v1/revenue-history`, { vendorId, recognitionDateFrom: from, recognitionDateTo: to, token, maxPerPage: "50" });
+        out.push(...list(body.data));
+        token = body.hasNext && body.nextToken ? String(body.nextToken) : "";
+        if (!token) return out;
+      }
+      throw new CoupangError("limit", "쿠팡 매출 내역이 많아 다 읽지 못했습니다.");
+    },
     async orders() {
       const { from, to } = month(), out: CoupangRow[] = [];
       for (const status of ["ACCEPT", "INSTRUCT"])

@@ -25,7 +25,7 @@ const naverClaims: Record<string, string> = { CANCEL_REQUEST: "취소 요청", C
 export function smartstoreItems(orders: SmartstoreOrder[]): Record<"order" | "claim", InboxItem[]> {
   const out: Record<"order" | "claim", InboxItem[]> = { order: [], claim: [] };
   for (const o of orders) {
-    const base = { id: o.id, title: qty(o.name, o.remainingQuantity ?? o.quantity), note: o.option || undefined, at: o.paidAt, href: "/admin/smartstore-orders" };
+    const base = { id: o.id, title: qty(o.name, o.remainingQuantity ?? o.quantity), lines: [{ name: o.name, qty: o.remainingQuantity ?? o.quantity }], note: o.option || undefined, at: o.paidAt, href: "/admin/smartstore-orders" };
     // 철회되거나 일부만 취소된 주문은 남은 수량을 보내야 하므로 보낼 주문으로 센다.
     if (naverClaims[o.claimStatus]) out.claim.push({ ...base, state: naverClaims[o.claimStatus] });
     else if (o.status === "PAYED" && o.remainingQuantity !== 0) out.order.push({ ...base, state: o.placeStatus === "OK" ? "발송 대기" : "발주 확인 전", due: o.shippingDueDate || undefined });
@@ -37,7 +37,7 @@ export function cafe24Items(orders: Cafe24OrderPage["orders"]): Record<"order" |
   // 카페24로 함께 모인 스마트스토어 주문은 스마트스토어에서 센다.
   for (const o of orders) if (o.place !== "shopn") {
     const add = (kind: "order" | "claim", items: typeof o.items) => items.length && out[kind].push({ id: o.id, state: Array.from(new Set(items.map((i) => cafe24StatusNames[i.status] ?? i.status))).join(", "),
-      title: items.map((i) => qty(i.name, i.quantity)).join(", "), note: items.map((i) => i.option).filter(Boolean).join(", ") || undefined, at: o.orderedAt, href: "/admin/cafe24-orders" });
+      title: items.map((i) => qty(i.name, i.quantity)).join(", "), lines: items.map((i) => ({ name: i.name, qty: i.quantity })), note: items.map((i) => i.option).filter(Boolean).join(", ") || undefined, at: o.orderedAt, href: "/admin/cafe24-orders" });
     add("order", o.items.filter((i) => ["N10", "N20", "N21", "N22"].includes(i.status)));
     add("claim", o.items.filter((i) => /^(C[0-3]|R[0-3]|E[0-3])/.test(i.status)));
   }
@@ -48,12 +48,12 @@ const asked: Record<string, string> = { RU: "출고 중지 요청", UC: "반품 
 export const coupangReads: { key: string; kind: InboxKind; read: (c: CoupangClient) => Promise<InboxItem[]> }[] = [
   { key: "coupang-orders", kind: "order", read: async (c) => (await c.orders()).map((o) => {
     const items = rows(o.orderItems), due = items.map((i) => kst(i.estimatedShippingDate)).filter(Boolean).sort()[0];
-    return { id: text(o.shipmentBoxId), state: o.status === "INSTRUCT" ? "발송 대기" : "발주 확인 전", title: items.map((i) => qty(text(i.vendorItemName), i.shippingCount)).join(", ") || "상품명 확인 필요", at: kst(o.paidAt || o.orderedAt), due, href: WING };
+    return { id: text(o.shipmentBoxId), ref: text(o.orderId), state: o.status === "INSTRUCT" ? "발송 대기" : "발주 확인 전", title: items.map((i) => qty(text(i.vendorItemName), i.shippingCount)).join(", ") || "상품명 확인 필요", lines: items.map((i) => ({ name: text(i.vendorItemName), qty: Number(i.shippingCount) || null })), at: kst(o.paidAt || o.orderedAt), due, href: WING };
   }) },
   { key: "coupang-claims", kind: "claim", read: async (c) => [
-    ...(await c.returns()).map((r) => ({ id: text(r.receiptId), state: asked[text(r.asked)], title: rows(r.returnItems).map((i) => qty(text(i.vendorItemName), i.cancelCount)).join(", ") || `주문 ${text(r.orderId)}`,
+    ...(await c.returns()).map((r) => ({ id: text(r.receiptId), ref: text(r.orderId), state: asked[text(r.asked)], title: rows(r.returnItems).map((i) => qty(text(i.vendorItemName), i.cancelCount)).join(", ") || `주문 ${text(r.orderId)}`, lines: rows(r.returnItems).map((i) => ({ name: text(i.vendorItemName), qty: Number(i.cancelCount) || null })),
       note: text(r.cancelReasonCategory2) || text(r.cancelReasonCategory1) || undefined, at: kst(r.createdAt), href: WING })),
-    ...(await c.exchanges()).map((r) => ({ id: "e" + text(r.exchangeId), state: asked[text(r.asked)], title: `주문 ${text(r.orderId)}`, at: kst(r.createdAt), href: WING }))] },
+    ...(await c.exchanges()).map((r) => ({ id: "e" + text(r.exchangeId), ref: text(r.orderId), state: asked[text(r.asked)], title: `주문 ${text(r.orderId)}`, at: kst(r.createdAt), href: WING }))] },
   { key: "coupang-questions", kind: "question", read: async (c) => [
     ...(await c.questions()).map((q) => ({ id: text(q.inquiryId), state: "상품 문의", title: clip(text(q.content)), at: kst(q.inquiryAt), due: answerBy(kst(q.inquiryAt)), href: WING })),
     ...(await c.callCenter()).map((q) => ({ id: "c" + text(q.inquiryId), state: q.asked === "TRANSFER" ? "고객센터 이관" : "고객센터 문의", title: clip(text(q.content)), note: text(q.itemName) || undefined, at: kst(q.inquiryAt), due: answerBy(kst(q.inquiryAt)), href: WING }))] },
@@ -73,6 +73,8 @@ export const coupangReads: { key: string; kind: InboxKind; read: (c: CoupangClie
 export function createOnlineInbox(clients: InboxClients, coupang: { config: CoupangConfig | null; error: string; client: CoupangClient | null }, now = () => Date.now()) {
   type Kept = { items: InboxItem[]; readAt: number; error: string };
   const kept = new Map<string, Kept>();
+  // 통합 주문 목록이 금액과 보낸 주문까지 보려고 같은 조회 결과를 함께 쓴다. 메모리에만 있다.
+  const raw: { smartstore: SmartstoreOrder[]; cafe24: Cafe24OrderPage["orders"] } = { smartstore: [], cafe24: [] };
   const meta: { key: string; channel: InboxChannel; kind: InboxKind }[] = [
     ...(["smartstore", "cafe24"] as const).flatMap((channel) => (["order", "claim"] as const).map((kind) => ({ key: `${channel}-${kind}`, channel, kind }))),
     { key: "smartstore-question", channel: "smartstore", kind: "question" },
@@ -104,7 +106,7 @@ export function createOnlineInbox(clients: InboxClients, coupang: { config: Coup
         orders.push(...part.orders);
         if (!part.hasMore) break;
       }
-      const s = smartstoreItems(orders); return [s.order, s.claim];
+      raw.smartstore = orders; const s = smartstoreItems(orders); return [s.order, s.claim];
     });
   }
   async function readCafe24() {
@@ -116,7 +118,7 @@ export function createOnlineInbox(clients: InboxClients, coupang: { config: Coup
         orders.push(...part.orders);
         if (!part.hasMore) break;
       }
-      const s = cafe24Items(orders); return [s.order, s.claim];
+      raw.cafe24 = orders; const s = cafe24Items(orders); return [s.order, s.claim];
     });
   }
   async function readCoupang() {
@@ -124,6 +126,7 @@ export function createOnlineInbox(clients: InboxClients, coupang: { config: Coup
   }
   let running: Promise<unknown> | null = null, startedAt = 0;
   return {
+    raw,
     refresh(force = false) {
       if (!running && (force || now() - startedAt > KEEP)) {
         startedAt = now();
@@ -146,10 +149,11 @@ export function createOnlineInbox(clients: InboxClients, coupang: { config: Coup
 export function registerOnlineInbox(app: Express, admin: RequestHandler, clients: InboxClients) {
   let config: CoupangConfig | null = null, error = "";
   try { config = coupangConfig(); } catch (e) { error = (e as Error).message; }
-  const inbox = createOnlineInbox(clients, { config, error, client: config && createCoupangClient(config) });
+  const coupang = config && createCoupangClient(config), inbox = createOnlineInbox(clients, { config, error, client: coupang });
   app.get("/api/admin/online-inbox", admin, (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     void inbox.refresh(req.query.refresh === "1");
     res.json(inbox.view());
   });
+  return { ...inbox, coupang };
 }

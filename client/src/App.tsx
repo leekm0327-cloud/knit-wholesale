@@ -57,6 +57,7 @@ const Statement = lazy(() => import("@/pages/Statement"));
 const AdminLogin = lazy(() => import("@/pages/admin/AdminLogin"));
 const OwnerOverview = lazy(() => import("@/pages/admin/OwnerOverview"));
 const OwnerSources = lazy(() => import("@/pages/admin/OwnerSources"));
+const OrderHub = lazy(() => import("@/pages/admin/OrderHub"));
 const OnlineInbox = lazy(() => import("@/pages/admin/OnlineInbox"));
 const OnlineSales = lazy(() => import("@/pages/admin/OnlineSales"));
 const AutoLedger = lazy(() => import("@/pages/admin/AutoLedger"));
@@ -154,7 +155,7 @@ function AppRouter() {
 
   // Include portaled dialogs. Keep partner shipping and standalone print views independent.
   const section = path.split(/[/?]/)[1];
-  const surface = user?.role === "roastery" || ["roastery", "invoice", "quote"].includes(section)
+  const surface = user?.role === "roastery" || path.startsWith("/admin/next") || ["roastery", "invoice", "quote"].includes(section)
     ? null : section === "admin" || section === "staff" ? section : "partner";
   useLayoutEffect(() => {
     if (!surface) return;
@@ -298,6 +299,7 @@ function AppRouter() {
       <Route path="/admin/expense-import" component={AdminExpenseImport} />
       <Route path="/admin/espresso" component={AdminEspresso} />
       <Route path="/admin/store-sales" component={AdminStoreSales} />
+      <Route path="/admin/next/:view?" component={OrderHub} />
       <Route path="/admin/online-inbox" component={OnlineInbox} />
       <Route path="/admin/online-sales" component={OnlineSales} />
       <Route path="/admin/auto-ledger" component={AutoLedger} />
