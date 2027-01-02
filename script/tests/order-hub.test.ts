@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { bonusOf, type HubFile, type OrderHub } from "../../shared/order-hub";
 import { CJ_COLUMNS } from "../../server/order-labels";
 import { readWorkbook } from "../../server/settlement-files";
-const { app, coupangChecked, labels, logs, sqlite } = await import("./order-hub.fixture");
+const { app, coupangChecked, inbox, labels, logs, sqlite } = await import("./order-hub.fixture");
 
 const quiet = console.error; console.error = () => {};
 const server = app.listen(0, "127.0.0.1"), base = `http://127.0.0.1:${await new Promise<number>((ok) => server.on("listening", () => ok((server.address() as AddressInfo).port)))}`, api = base + "/api/admin/order-hub";
@@ -73,6 +73,9 @@ try {
   // 윙과 맞춰 보기 전에는 쿠팡 금액을 확정처럼 더하지 않는다
   coupangChecked.on = false; const un = (await hub(1)).months[0]; coupangChecked.on = true;
   assert.equal(un.sales.find((s) => s.channel === "coupang")!.total, null); assert.equal(un.tea.filter((t) => t.channel === "coupang").reduce((n, t) => n + t.net, 0), 0);
+  // 문의만 못 읽었으면 주문까지 못 읽은 것으로 보이지 않는다
+  const see = inbox.view; inbox.view = () => { const v = see(); return { ...v, sources: v.sources.map((s: any) => s.kind === "question" ? { ...s, state: "error", message: "권한", readAt: 0 } : s) }; };
+  const part = (await hub(1)).sources.find((s) => s.channel === "smartstore")!; assert.equal(part.state, "ok"); assert.match(part.message, /문의를 읽지 못했습니다/); assert(part.readAt); inbox.view = see;
   // 이미 송장이 있는 공식몰 주문은 다시 접수하지 않고, 어제 담은 주문도 다시 담지 않는다
   const mallDetail = labels.cafe24.detail; labels.cafe24.detail = async (id: string) => ({ ...await mallDetail(id), shipments: [{ trackingNo: "1" }] });
   sqlite.prepare("UPDATE order_file_sent SET at=at-86400000 WHERE key LIKE '%W-0109-04'").run();
@@ -88,7 +91,7 @@ try {
   await client.sheets("2026-12"); await client.growth("2026-12"); await client.growth("2027-01"); await client.revenue("2027-01");
   const ask = (path: string, ...keys: string[]) => asked.filter((u) => u.pathname.includes(path)).map((u) => keys.map((k) => u.searchParams.get(k)).join("~"));
   assert.deepEqual(new Set(ask("ordersheets", "createdAtFrom", "createdAtTo")), new Set(["2026-12-01+09:00~2026-12-31+09:00"])); assert.equal(ask("ordersheets", "status").length, 6);
-  assert.deepEqual(ask("rg/orders", "paidDateFrom", "paidDateTo"), ["20261201~20261215", "20261216~20261231", "20270101~20270112"]);
+  assert.deepEqual(ask("rg/orders", "paidDateFrom", "paidDateTo"), ["20261201~20261215", "20261215~20270101", "20270101~20270113"]);
   assert.deepEqual(ask("revenue-history", "recognitionDateFrom", "recognitionDateTo", "token"), ["2027-01-01~2027-01-11~"]);
 
   const page = readFileSync("client/src/App.tsx", "utf8"); assert.match(page, /path="\/admin\/next\/:view\?"/);

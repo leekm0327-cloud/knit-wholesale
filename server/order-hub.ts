@@ -19,8 +19,8 @@ import { workbook } from "./xlsx";
 type DB = Database.Database;
 type Inbox = Pick<ReturnType<typeof createOnlineInbox>, "raw" | "refresh" | "view">;
 type TeaLine = { channel: HubChannel; month: string; name: string; net: number | null };
-/** 쿠팡 윙의 금액과 맞춰 보기 전에는 합계와 성과금에 넣지 않는다. 맞으면 on을 true로 고친다. */
-export const coupangChecked = { on: false };
+/** 2026년 12월 금액을 쿠팡 윙과 맞춰 봤다(2027-01-02). 다시 어긋나면 false로 두어 합계와 성과금에서 뺀다. */
+export const coupangChecked = { on: true };
 const KEEP = 2 * 60000, SALES_KEEP = 30 * 60000, VAT = 1.1, sites: OrderSite[] = ["partner", "teknita", "group-order"];
 const siteHref: Record<OrderSite, string> = { partner: "https://partner.knitcoffee.co.kr/partnership/admin/orders/", teknita: "https://teknita.knitcoffee.co.kr/admin/", "group-order": "https://order.knitcoffee.co.kr/shop" };
 const DIRECT = "직접 발송 대기";
@@ -93,8 +93,10 @@ function onlineOrders(inbox: Inbox, sold: CoupangSale[]) {
   for (const o of paidCafe24(inbox.raw.cafe24)) { const at = time(o.paidAt);
     if (at) for (const i of o.items) if (teaName.test(i.name)) tea.push({ channel: "cafe24", month: monthOf(at), name: i.name, net: null }); }
   const sources = (["cafe24", "smartstore", "coupang"] as const).map((channel): HubSource => {
-    const own = view.sources.filter((s) => s.channel === channel), pick = own.find((s) => s.state === "error") ?? own.find((s) => s.state !== "ok") ?? own[0];
-    return { channel, state: pick.state, message: pick.message, readAt: Math.min(...own.filter((s) => s.kind !== "question" && s.kind !== "stock").map((s) => s.readAt)) };
+    const own = view.sources.filter((s) => s.channel === channel), main = own.filter((s) => s.kind === "order" || s.kind === "claim"), pick = main.find((s) => s.state === "error") ?? main.find((s) => s.state !== "ok") ?? main[0];
+    // 문의나 재고만 못 읽었으면 주문은 그대로 믿을 수 있다.
+    const side = pick.state === "ok" && own.find((s) => s.state === "error");
+    return { channel, state: pick.state, message: side ? `${side.kind === "question" ? "문의" : "재고"}를 읽지 못했습니다. ${side.message}` : pick.message, readAt: Math.min(...main.map((s) => s.readAt)) };
   });
   return { orders, asks, tea, sources, running: view.running };
 }

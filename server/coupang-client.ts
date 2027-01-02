@@ -79,10 +79,10 @@ export function createCoupangClient(config: CoupangConfig, fetcher: typeof fetch
         out.push(...await byToken(`${OPEN}/v5/vendors/${vendorId}/ordersheets`, { createdAtFrom: from + "+09:00", createdAtTo: to + "+09:00", status, maxPerPage: "50" }));
       return out;
     },
-    /** 로켓그로스 주문. 한 번에 30일까지라 31일은 나눠 읽는다. */
+    /** 로켓그로스 주문. 한 번에 30일까지라 나눠 읽는다. 쿠팡은 끝 날짜의 주문을 빼고 주므로(2027-01-02 윙과 대조) 다음 날을 넣는다. */
     async growth(month: string) {
       const { from, to } = span(month, kstDay(now())), mid = month + "-15", out: CoupangRow[] = [], day = (d: string) => d.replaceAll("-", "");
-      for (const [a, b] of to <= mid ? [[from, to]] : [[from, mid], [dayPlus(mid, 1), to]])
+      for (const [a, b] of to < mid ? [[from, dayPlus(to, 1)]] : [[from, mid], [mid, dayPlus(to, 1)]])
         out.push(...await byToken(`/v2/providers/rg_open_api/apis/api/v1/vendors/${vendorId}/rg/orders`, { paidDateFrom: day(a), paidDateTo: day(b) }));
       return out;
     },
