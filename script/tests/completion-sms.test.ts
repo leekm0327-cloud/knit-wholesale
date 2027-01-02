@@ -279,3 +279,55 @@ test('verified missing LMS title can only be corrected by an owner once, never f
     assert.equal(job().tax,'issued');
   }finally{globalThis.fetch=original;server.close();}
 });
+
+test('문자 없이 완료: 소유자만, 완료 문자가 실패한 주문만, 아무것도 보내지 않고 기록만 남긴다',async()=>{
+  const buyer=customer('완료 예시').id;
+  const open=async(result:typeof remote.sms,target:string|null=to)=>{
+    remote.target=to;remote.sms=result;
+    const {id}=order(buyer);
+    flow.tick(flow.detail(id,true)!.dueAt);
+    const revision=flow.detail(id,true)!.revision;
+    remote.onIssue=()=>{remote.target=target;};
+    await flow.share(id,owner.id,revision,true);
+    remote.onIssue=()=>{};remote.target=to;
+    return id;
+  };
+  const server=app.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const address=server.address();
+  if(!address||typeof address==='string')throw Error('fixture');
+  const post=(id:number,role='owner',payload:object={confirmed:true})=>new Promise<number>((resolve,reject)=>{
+    const req=request({host:'127.0.0.1',port:address.port,method:'POST',path:'/api/admin/bean-flow/'+id+'/finish-without-sms',
+      headers:{'Content-Type':'application/json','X-Test-Role':role}},res=>{res.resume();resolve(res.statusCode!);});
+    req.on('error',reject);req.end(JSON.stringify(payload));
+  });
+  const records=()=>['orders','tax_invoice_drafts','tax_invoice_order_links','purchases']
+    .map(t=>JSON.stringify(sqlite.prepare('SELECT * FROM '+t).all()));
+  const finished=(id:number)=>sqlite.prepare("SELECT actor_user_id AS actor FROM activity_logs WHERE action='bean.finish_without_sms' AND target_id=?").all(String(id));
+  try {
+    const rejected=await open('rejected'),unknown=await open('unknown'),blocked=await open('accepted',null),sent=await open('accepted');
+    assert.deepEqual([rejected,unknown,blocked,sent].map(id=>flow.detail(id,true)!.sms),['rejected','unknown','blocked','accepted']);
+    const before=records(),calls=[sms.length,soap.length];
+    assert.equal(await post(rejected,'manager'),403);
+    assert.equal(await post(rejected,'owner',{}),409);
+    assert.equal(await post(sent),409); // already complete
+    for(const id of [rejected,unknown,blocked]){
+      const kept=flow.detail(id,true)!.sms;
+      assert.equal(await post(id),200);
+      const job=flow.detail(id,true)!;
+      assert.deepEqual([job.stage,job.problem,job.sms,job.tax],['complete','',kept,'issued']);
+      assert.equal(await post(id),409);
+      assert.deepEqual(finished(id).map((r:any)=>r.actor),[owner.id]);
+    }
+    flow.tick(Date.now()+300000);
+    assert.deepEqual(records(),before);
+    assert.deepEqual([sms.length,soap.length],calls);
+    // A review for any other reason can't be closed this way.
+    const other=await open('rejected');
+    sqlite.prepare("UPDATE bean_flow_jobs SET sms='none' WHERE order_id=?").run(other);
+    assert.equal(await post(other),409);
+    sqlite.prepare("UPDATE bean_flow_jobs SET sms='rejected' WHERE order_id=?").run(other);
+    sqlite.prepare("UPDATE tax_invoice_drafts SET state='unknown' WHERE id=(SELECT draft_id FROM tax_invoice_order_links WHERE order_id=? AND active=1)").run(other);
+    assert.equal(await post(other),409);
+  }finally{remote.onIssue=()=>{};server.close();}
+});

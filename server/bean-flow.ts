@@ -7,7 +7,7 @@ import {z} from 'zod';
 import {customers, orders, type OrderItem, type Order, type Customer} from '../shared/schema';
 import {orderToKakaoText} from '../shared/kakaoFormat';
 import {kstYmdFromTs} from '../shared/orderDate';
-import type {BeanEntry, BeanHandoff, BeanOverview, BeanStage, SummaryState} from '../shared/bean-flow';
+import {smsFailed, type BeanEntry, type BeanHandoff, type BeanOverview, type BeanStage, type SummaryState} from '../shared/bean-flow';
 import type {BankCredentials, BankEnvironment} from './bank-connection';
 import type {CompletionReceipt} from './completion-sms';
 import {applyPurchasePlan, purchasePlan, unpriced} from './purchase-link';
@@ -330,6 +330,17 @@ export function createBeanFlow(db:DB, services:Services) {
     await sendReservedSummary(id,sms);
   }
 
+  // Closes the job only. The failed SMS state stays as the record and nothing is sent.
+  function finishWithoutSms(id:number,actor:number){
+    db.transaction(()=>{
+      const job=getJob(id),o=getOrder(id);
+      if(!liveOwner(db,actor)||!o||o.status!=='done'||!job?.shared_at||job.stage!=='review'||!smsFailed(job.sms))throw stale();
+      if(!['issued','external'].includes(invoiceState(db,o)))throw new Conflict('세금계산서 발행을 먼저 확인해 주세요.');
+      db.prepare("UPDATE bean_flow_jobs SET stage='complete',problem='' WHERE order_id=?").run(id);
+      audit(actor,id,'bean.finish_without_sms','완료 문자 없이 처리 완료 · '+o.order_no);
+    }).immediate();
+  }
+
   // Only an owner's explicit "sent" action can create an invoice. No timer or GET can issue.
   async function share(id:number,actor:number,revision:string,issue:boolean){
     const saved=db.transaction(()=>{
@@ -421,7 +432,7 @@ export function createBeanFlow(db:DB, services:Services) {
     JOIN tax_invoice_order_links l ON j.order_id=l.order_id AND l.environment='production' AND l.active=1
     JOIN tax_invoice_drafts d ON d.id=l.draft_id AND d.environment=l.environment
     WHERE j.order_id=? AND j.stage='shared' AND d.state='sending'`).get(id);
-  return {eligible,enqueue,tick,config,share,refreshSms,correctSubject,overview,issuing,detail:(id:number,owner:boolean)=>detail(id,owner)?.data??null};
+  return {eligible,enqueue,tick,config,share,refreshSms,correctSubject,finishWithoutSms,overview,issuing,detail:(id:number,owner:boolean)=>detail(id,owner)?.data??null};
 }
 
 export function startBeanTimer(server:Server, flow:{tick:()=>void}) {
@@ -471,6 +482,12 @@ export function registerBeanFlow(app:Express,db:DB,admin:RequestHandler,owner:Re
     const data=z.object({confirmed:z.literal(true),correction:z.string().length(64)}).strict().parse(req.body);
     const {checkCompletionSms}=await import('./alimtalk');
     await flow.correctSubject(id,req.session.userId!,checkCompletionSms,data.correction);
+    res.json({job:flow.detail(id,true)});
+  }));
+  app.post(base+'/:id/finish-without-sms',owner,safe((req,res)=>{
+    const id=orderId.parse(req.params.id);
+    z.object({confirmed:z.literal(true)}).strict().parse(req.body);
+    flow.finishWithoutSms(id,req.session.userId!);
     res.json({job:flow.detail(id,true)});
   }));
   app.post(base+'/:id/shared',owner,safe(async(req,res)=>{

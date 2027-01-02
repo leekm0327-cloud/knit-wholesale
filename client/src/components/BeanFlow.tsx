@@ -4,7 +4,7 @@ import {ArrowRight, Check, ChevronDown, Copy, Send, Settings2, Share2} from 'luc
 import {useAuth} from '@/lib/auth';
 import {apiRequest, queryClient} from '@/lib/queryClient';
 import {errMsg, won} from '@/lib/format';
-import type {BeanEntry, BeanHandoff, BeanOverview, BeanStage} from '@shared/bean-flow';
+import {smsFailed, type BeanEntry, type BeanHandoff, type BeanOverview, type BeanStage} from '@shared/bean-flow';
 import './bean-flow.css';
 
 const base='/api/admin/bean-flow';
@@ -88,6 +88,7 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
   const [smsResult,setSmsResult]=useState('');
   const [correction,setCorrection]=useState<string|null>(null);
   const [confirmSms,setConfirmSms]=useState(false);
+  const [confirmFinish,setConfirmFinish]=useState(false);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
@@ -112,6 +113,19 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
     finally{
       await Promise.all([base,'/api/admin/alimtalk','/api/admin/operations/tasks']
         .map(key=>queryClient.invalidateQueries({queryKey:[key]})));
+      lock.current=false;setBusy(false);
+    }
+  };
+  const finish=async()=>{
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setError('');setSmsResult('');setCorrection(null);
+    try {
+      const res=await apiRequest('POST',base+'/'+job.id+'/finish-without-sms',{confirmed:true});
+      queryClient.setQueryData([base,String(job.id)],await res.json());
+    }catch(e){setError(errMsg(e));}
+    finally{
+      setConfirmFinish(false);
+      await queryClient.invalidateQueries({queryKey:[base]});
       lock.current=false;setBusy(false);
     }
   };
@@ -158,8 +172,8 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
     </>}
     {job.sharedAt&&<div className="bf-row">
       <Check size={16}/> 카톡 전송 확인됨
-      {job.sms==='delivered'?' · 완료 문자 발송됨(솔라피 기준)':job.sms==='accepted'?' · 완료 문자 접수됨':job.sms==='sending'?' · 문자 접수 중':''}
-      {job.tax&&['accepted','unknown','delivered','rejected'].includes(job.sms)&&
+      {job.sms==='delivered'?' · 완료 문자 발송됨(솔라피 기준)':job.sms==='accepted'?' · 완료 문자 접수됨':job.sms==='sending'?' · 문자 접수 중':final&&smsFailed(job.sms)?' · 완료 문자 없이 처리함':''}
+      {job.tax&&['accepted','unknown','delivered','rejected'].includes(job.sms)&&!(final&&smsFailed(job.sms))&&
         <button type="button" className="bf-link" disabled={busy} onClick={()=>smsAction(false)}>{busy?'확인 중…':'문자 결과 조회'}</button>}
     </div>}
     {smsResult&&<p role="status" className="whitespace-pre-line">{smsResult}</p>}
@@ -173,6 +187,15 @@ export function BeanHandoffPanel({job,copy}:{job:BeanHandoff;copy:(text:string)=
           <button type="button" className="bf-button" disabled={busy} onClick={()=>setConfirmSms(false)}>취소</button>
         </div>
       </div>:<button type="button" className="bf-link" disabled={busy} onClick={()=>setConfirmSms(true)}>제목 보완 후 발송 검토</button>
+    )}
+    {['issued','external'].includes(job.tax)&&job.sharedAt&&job.stage==='review'&&smsFailed(job.sms)&&(
+      confirmFinish?<div className="bf-review">
+        <p>완료 문자를 보내지 않고 이 주문을 처리 완료로 끝내요. 주문, 금액, 세금계산서는 바뀌지 않고 처리 기록에 남아요.</p>
+        <div className="bf-actions">
+          <button type="button" className="bf-button bf-main" disabled={busy} onClick={finish}>{busy?'처리 중…':'문자 없이 완료'}</button>
+          <button type="button" className="bf-button" disabled={busy} onClick={()=>setConfirmFinish(false)}>취소</button>
+        </div>
+      </div>:<div className="bf-actions"><button type="button" className="bf-button" disabled={busy} onClick={()=>setConfirmFinish(true)}>문자 없이 완료</button></div>
     )}
     {job.tax&&job.stage!=='waiting'&&<div className="bf-tax">
       <div className="bf-head"><strong>{reuse?'기존 영수 문서 확인':invoice?'영수 세금계산서':'세금계산서 · '+(taxes[job.tax]||job.tax)}</strong>
