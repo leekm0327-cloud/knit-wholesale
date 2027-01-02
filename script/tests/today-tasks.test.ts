@@ -7,7 +7,7 @@ import { needsDepositReview, todayTaskHref } from '../../shared/today-tasks';
 const db: any = new DatabaseSync(':memory:');
 const now = Date.parse('2026-09-27T02:00:00Z');
 db.exec(`
-CREATE TABLE orders(id INTEGER PRIMARY KEY,order_no TEXT,customer_snapshot TEXT,created_at INTEGER,desired_date TEXT,total_amount INTEGER,status TEXT,customer_id INTEGER,is_sample INTEGER DEFAULT 0,is_store_order INTEGER DEFAULT 0);
+CREATE TABLE orders(id INTEGER PRIMARY KEY,order_no TEXT,customer_snapshot TEXT,created_at INTEGER,desired_date TEXT,total_amount INTEGER,status TEXT,customer_id INTEGER,is_sample INTEGER DEFAULT 0,is_store_order INTEGER DEFAULT 0,ecount_date TEXT NOT NULL DEFAULT '');
 CREATE TABLE customers(id INTEGER PRIMARY KEY,is_store INTEGER);
 CREATE TABLE bank_review(id INTEGER PRIMARY KEY,environment TEXT,at TEXT,remark TEXT,deposit INTEGER,withdraw INTEGER,state TEXT,account TEXT);
 CREATE TABLE bank_live_postings(id INTEGER PRIMARY KEY,bank_id INTEGER,cancelled_at INTEGER);
@@ -19,8 +19,8 @@ CREATE TABLE supply_orders(id INTEGER PRIMARY KEY,vendor TEXT,body TEXT,order_da
 CREATE TABLE supply_order_meta(order_id INTEGER,status TEXT);
 INSERT INTO customers VALUES(1,0),(2,1);
 `);
-function order(id: number, status: string, options: Partial<{ total: number; sample: number; store: number; customer: number }> = {}) {
-  db.prepare('INSERT INTO orders VALUES(?,?,?,?,?,?,?,?,?,?)').run(id, `DEMO-${id}`, '{"businessName":"예시 거래처"}', now + id, '', options.total ?? 11000, status, options.customer ?? 1, options.sample ?? 0, options.store ?? 0);
+function order(id: number, status: string, options: Partial<{ total: number; sample: number; store: number; customer: number; at: string; date: string }> = {}) {
+  db.prepare('INSERT INTO orders VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id, `DEMO-${id}`, '{"businessName":"예시 거래처"}', options.at ? Date.parse(options.at) : now + id, '', options.total ?? 11000, status, options.customer ?? 1, options.sample ?? 0, options.store ?? 0, options.date ?? '');
 }
 for (let id=1;id<=5;id++) order(id, 'pending');
 order(6,'cancelled');
@@ -29,6 +29,8 @@ order(18,'done',{sample:1}); order(19,'done',{store:1}); order(20,'done',{store:
 order(21,'done',{total:0}); order(22,'done',{total:-1000});
 order(23,'done',{store:0,customer:2}); // explicit external order remains eligible
 order(24,'done',{store:-1,customer:1});
+// Hidden on the tax invoice screen: effective date up to 2026-09-08 (KST).
+order(30,'done',{at:'2026-09-08T23:59:59+09:00'}); order(31,'done',{date:'2026-09-08'});
 for (const [id,state] of [[11,'draft'],[12,'rejected'],[13,'sending'],[14,'unknown'],[15,'issued'],[16,'external'],[17,'cancelled']] as const) {
   db.prepare('INSERT INTO tax_invoice_drafts VALUES(?,?,?)').run(`DOC-${id}`,'production',state);
   db.prepare('INSERT INTO tax_invoice_order_links VALUES(?,?,?,?,?)').run(id,id,'production',1,`DOC-${id}`);
@@ -59,6 +61,11 @@ assert(get('schedule').items.some(r=>r.id===3&&r.title.includes('맞교대')));
 db.exec("UPDATE schedule_change_requests SET status='cancelled' WHERE id=3");
 assert.equal(read().checkedAt,now);
 assert.deepEqual(read(false).groups.map(g=>g.key),['orders','supply']);
+// From 2026-09-09 (KST) they count again, by order time or by the assigned date.
+db.exec(`UPDATE orders SET created_at=${Date.parse('2026-09-09T00:00:00+09:00')} WHERE id=30;
+UPDATE orders SET created_at=${Date.parse('2026-08-01T12:00:00+09:00')},ecount_date='2026-09-09' WHERE id=31;`);
+assert.equal(get('invoices').count,10); assert.deepEqual(get('invoices').items.map(r=>r.id).slice(0,2),[31,30]);
+db.exec('DELETE FROM orders WHERE id IN (30,31)');
 // Read-only, including repeated polls.
 const changes = db.prepare('SELECT total_changes() AS n').get().n;
 read(); read(); assert.equal(db.prepare('SELECT total_changes() AS n').get().n,changes);

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { todayTaskHref, type TodayTaskGroup, type TodayTaskItem, type TodayTasksResponse } from '../shared/today-tasks';
+import { TAX_INVOICE_VISIBLE_AFTER } from '../shared/tax-invoice-visibility';
 
 const previewLimit = 3;
 const dateOf = (at: number) => new Date(at + 9 * 3600000).toISOString().slice(0, 10);
@@ -35,13 +36,15 @@ export function readTodayTasks(db: Database.Database, owner: boolean, now = Date
       r => ({ id: r.id, title: r.remark || '적요 없음', detail: `${r.at.slice(0,4)}-${r.at.slice(4,6)}-${r.at.slice(6,8)} · ${r.state === 'customer' ? '거래처 지정 · 장부 반영 대기' : '미확인'}`, amount: r.deposit, href: todayTaskHref('/admin/bank-review', 'deposits', r.id) }));
 
     // Same eligibility as the order invoice queue: completed, paid-value external
-    // orders, excluding samples and current/legacy internal store orders.
+    // orders, excluding samples and current/legacy internal store orders, and
+    // the old orders that screen hides (same effective date: ecount_date, else KST).
     group({ key: 'invoices', category: '정산', title: '세금계산서 발행·확인', description: '처리 완료된 외부 유상 주문 · 운영 발행 기준', href: todayTaskHref('/admin/tax-invoices', 'invoices') },
       `FROM orders o LEFT JOIN customers c ON c.id=o.customer_id
        LEFT JOIN tax_invoice_order_links l ON l.order_id=o.id AND l.environment='production' AND l.active=1
        LEFT JOIN tax_invoice_drafts d ON d.id=l.draft_id AND d.environment='production'
        WHERE o.status='done' AND o.total_amount>0 AND o.is_sample<>1 AND o.is_store_order<>1
        AND NOT (o.is_store_order=-1 AND COALESCE(c.is_store,0)=1)
+       AND COALESCE(NULLIF(o.ecount_date,''),date(o.created_at/1000,'unixepoch','+9 hours'))>'${TAX_INVOICE_VISIBLE_AFTER}'
        ${todayInvoiceExclusionClause(db)}
        AND (l.id IS NULL OR COALESCE(d.state,'unknown') NOT IN ('issued','external'))`,
       'o.id,o.order_no,o.customer_snapshot,o.total_amount,l.id AS link_id,d.state', 'o.created_at,o.id',
