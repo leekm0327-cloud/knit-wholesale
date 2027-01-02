@@ -42,6 +42,17 @@ try {
       ['tea_200', '테니타', '잎차 200g', 0, 0, 0], ['tea_30', '테니타', '잎차 30g', 0, 0, 6]]);
     assert(all().filter(p => p.category.startsWith('tea_')).every(p => p.available === 1 && p.hidden === 0 && p.costPrice === 0 && JSON.parse(p.detailJson).thumbnailImage.startsWith('/tea/')));
   });
+  test('모시의 예전 설명만 새 문구로 바꾸고 직접 고친 설명은 둔다', () => {
+    const set = (sku: string, description: string) => db.update(products).set({ detailJson: JSON.stringify({ description, specifications: '그대로' }) }).where(eq(products.id, bySku(sku).productId!)).run();
+    const detail = (sku: string) => JSON.parse(all().find(p => p.id === bySku(sku).productId)!.detailJson);
+    const first = { bulk: all().find(p => p.id === bySku('mosi-200').productId)!.detailJson, small: all().find(p => p.id === bySku('mosi-30').productId)!.detailJson };
+    set('mosi-200', '사과와 레몬 껍질 향이 나고 바닐라와 비슷한 단향이 남습니다.'); set('mosi-30', '직접 고친 설명');
+    createTeaCatalog(sqlite); createTeaCatalog(sqlite);
+    assert.deepEqual(detail('mosi-200'), { description: '사과와 레몬제스트 향미 그리고 바닐라의 은은한 단향', specifications: '그대로' });
+    assert.equal(detail('mosi-30').description, '직접 고친 설명');
+    db.update(products).set({ detailJson: first.bulk }).where(eq(products.id, bySku('mosi-200').productId!)).run();
+    db.update(products).set({ detailJson: first.small }).where(eq(products.id, bySku('mosi-30').productId!)).run();
+  });
   test('등록 뒤 고친 가격은 덮어쓰지 않고, 지운 것만 다시 만든다', () => {
     db.update(products).set({ price: 11000 }).where(eq(products.id, bySku('som-30').productId!)).run();
     db.delete(products).where(eq(products.id, bySku('mosi-200').productId!)).run();
