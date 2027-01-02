@@ -18,3 +18,23 @@ export function staffColor(staffId: number): { bg: string; fg: string } {
   if (!staffId) return { bg: "transparent", fg: "inherit" };
   return PALETTE[Math.abs(staffId) % PALETTE.length];
 }
+
+// 본사 월간 근무표의 '찻잎과 원두' 색(2027-01-02 대표 결정). 직원 앱은 위 색을 그대로 쓴다.
+const TEA_AND_BEANS = [
+  { bg: "#d3dfae", fg: "#3a4313" },
+  { bg: "#93a468", fg: "#1b2107" },
+  { bg: "#edd3a4", fg: "#553a0c" },
+  { bg: "#c39a70", fg: "#2a1706" },
+  { bg: "#6b4630", fg: "#ffffff" },
+  { bg: "#55602f", fg: "#ffffff" },
+  { bg: "#e3b79c", fg: "#4d2510" },
+  { bg: "#a8a48c", fg: "#23210f" },
+];
+const LINEN = { bg: "#eee9df", fg: "#51483a" };
+
+/** 재직 중인 직원 순서대로 나눠 8명까지 색이 겹치지 않는다. 대표와 퇴사한 직원은 옅은 색이다. */
+export function rosterColors(staff: { id: number; active: number; staffRole: string }[]) {
+  const people = staff.filter(s => s.active === 1 && s.staffRole !== "owner").sort((a, b) => a.id - b.id);
+  const colors = new Map(people.map((s, i) => [s.id, TEA_AND_BEANS[i % TEA_AND_BEANS.length]]));
+  return (id: number) => colors.get(id) ?? LINEN;
+}
