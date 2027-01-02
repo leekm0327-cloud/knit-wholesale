@@ -42,16 +42,21 @@ try {
       ['tea_200', '테니타', '잎차 200g', 0, 0, 0], ['tea_30', '테니타', '잎차 30g', 0, 0, 6]]);
     assert(all().filter(p => p.category.startsWith('tea_')).every(p => p.available === 1 && p.hidden === 0 && p.costPrice === 0 && JSON.parse(p.detailJson).thumbnailImage.startsWith('/tea/')));
   });
-  test('모시의 예전 설명만 새 문구로 바꾸고 직접 고친 설명은 둔다', () => {
-    const set = (sku: string, description: string) => db.update(products).set({ detailJson: JSON.stringify({ description, specifications: '그대로' }) }).where(eq(products.id, bySku(sku).productId!)).run();
-    const detail = (sku: string) => JSON.parse(all().find(p => p.id === bySku(sku).productId)!.detailJson);
-    const first = { bulk: all().find(p => p.id === bySku('mosi-200').productId)!.detailJson, small: all().find(p => p.id === bySku('mosi-30').productId)!.detailJson };
-    set('mosi-200', '사과와 레몬 껍질 향이 나고 바닐라와 비슷한 단향이 남습니다.'); set('mosi-30', '직접 고친 설명');
+  test('등록한 차의 예전 설명만 새 문구로 바꾸고 직접 고친 설명은 둔다', () => {
+    const id = (sku: string) => bySku(sku).productId!;
+    const raw = (sku: string) => all().find(p => p.id === id(sku))!.detailJson;
+    const set = (sku: string, detailJson: string) => db.update(products).set({ detailJson }).where(eq(products.id, id(sku))).run();
+    const first = all().filter(p => p.category.startsWith('tea_')).map(p => [p.id, p.detailJson] as const);
+    const cases = [
+      ['som-200', '호지차의 고소한 맛과 유자의 산미가 뚜렷합니다.', '호지차의 고소함과 유자의 상큼함, 계피와 생강의 은은한 향'],
+      ['mosi-200', '사과와 레몬 껍질 향이 나고 바닐라와 비슷한 단향이 남습니다.', '사과와 레몬제스트 향미 그리고 바닐라의 은은한 단향'],
+      ['bidan-200', '난꽃 향이 나고 질감이 부드럽습니다. 감칠맛이 오래 남습니다.', '맑은 흰 꽃향과 부드러운 차향, 오래 남는 감칠맛']];
+    for (const [sku, old] of cases) set(sku, JSON.stringify({ description: old, specifications: '그대로' }));
+    set('som-30', JSON.stringify({ description: '직접 고친 설명' }));
     createTeaCatalog(sqlite); createTeaCatalog(sqlite);
-    assert.deepEqual(detail('mosi-200'), { description: '사과와 레몬제스트 향미 그리고 바닐라의 은은한 단향', specifications: '그대로' });
-    assert.equal(detail('mosi-30').description, '직접 고친 설명');
-    db.update(products).set({ detailJson: first.bulk }).where(eq(products.id, bySku('mosi-200').productId!)).run();
-    db.update(products).set({ detailJson: first.small }).where(eq(products.id, bySku('mosi-30').productId!)).run();
+    for (const [sku, , text] of cases) assert.deepEqual(JSON.parse(raw(sku)), { description: text, specifications: '그대로' });
+    assert.equal(JSON.parse(raw('som-30')).description, '직접 고친 설명');
+    for (const [pid, detailJson] of first) db.update(products).set({ detailJson }).where(eq(products.id, pid)).run();
   });
   test('등록 뒤 고친 가격은 덮어쓰지 않고, 지운 것만 다시 만든다', () => {
     db.update(products).set({ price: 11000 }).where(eq(products.id, bySku('som-30').productId!)).run();

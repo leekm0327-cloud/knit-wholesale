@@ -10,16 +10,20 @@ const CATEGORIES = [
 ];
 const TEAS = [
   { id: "som", name: "솜 SOM", bulk: 52000, small: 10500, base: "제주 호지차 · 고흥 유자 · 생강 · 계피",
-    text: "호지차의 고소한 맛과 유자의 산미가 뚜렷합니다.",
+    text: "호지차의 고소함과 유자의 상큼함, 계피와 생강의 은은한 향",
     made: "호지차(국내산), 유자(국내산), 시나몬(베트남산), 생강", temperature: 80, minutes: 3 },
   { id: "mosi", name: "모시 MOSI", bulk: 48000, small: 9000, base: "캐모마일 · 레몬버베나 · 그린 루이보스",
     text: "사과와 레몬제스트 향미 그리고 바닐라의 은은한 단향",
     made: "캐모마일(크로아티아산), 레몬버베나(파라과이산), 그린루이보스(남아공산)", temperature: 85, minutes: 4 },
   { id: "bidan", name: "비단 BIDAN", bulk: 90000, small: 16500, base: "백모단 · 안계청향철관음",
-    text: "난꽃 향이 나고 질감이 부드럽습니다. 감칠맛이 오래 남습니다.",
+    text: "맑은 흰 꽃향과 부드러운 차향, 오래 남는 감칠맛",
     made: "안계청향철관음(중국산), 백모단(중국산)", temperature: 90, minutes: 3 },
 ];
-const OLD_MOSI = "사과와 레몬 껍질 향이 나고 바닐라와 비슷한 단향이 남습니다.";
+const OLD_TEXT: Record<string, string> = {
+  som: "호지차의 고소한 맛과 유자의 산미가 뚜렷합니다.",
+  mosi: "사과와 레몬 껍질 향이 나고 바닐라와 비슷한 단향이 남습니다.",
+  bidan: "난꽃 향이 나고 질감이 부드럽습니다. 감칠맛이 오래 남습니다.",
+};
 const PRODUCTS = CATEGORIES.flatMap((c) => TEAS.map((t) => {
   const small = c.key === "tea_30";
   return {
@@ -39,10 +43,10 @@ type Row = { id: number; name: string; price: number; available: number; hidden:
 
 export function createTeaCatalog(db: Database.Database, now = () => Date.now()) {
   db.exec("CREATE TABLE IF NOT EXISTS tea_catalog (sku TEXT PRIMARY KEY, product_id INTEGER NOT NULL)");
-  // 이미 등록한 모시의 예전 설명만 바꾼다. 직접 고친 설명은 그대로 둔다.
-  db.prepare(`UPDATE products SET detail_json=replace(detail_json,?,?)
-    WHERE id IN (SELECT product_id FROM tea_catalog WHERE sku LIKE 'mosi-%') AND instr(detail_json,?)>0`)
-    .run(OLD_MOSI, TEAS[1].text, OLD_MOSI);
+  // 이미 등록한 차의 예전 설명만 바꾼다. 직접 고친 설명은 그대로 둔다.
+  const refresh = db.prepare(`UPDATE products SET detail_json=replace(detail_json,?,?)
+    WHERE id IN (SELECT product_id FROM tea_catalog WHERE sku LIKE ?) AND instr(detail_json,?)>0`);
+  for (const t of TEAS) refresh.run(OLD_TEXT[t.id], t.text, `${t.id}-%`, OLD_TEXT[t.id]);
   const find = (sku: string) => db.prepare(`SELECT p.id,p.name,p.price,p.available,p.hidden FROM tea_catalog t
     JOIN products p ON p.id=t.product_id WHERE t.sku=?`).get(sku) as Row | undefined;
   const state = (row?: Row): TeaState => !row ? "none" : row.hidden ? "hidden" : row.available ? "on" : "soldout";
